@@ -1,0 +1,61 @@
+using Turtel.X86;
+
+namespace SDX86.Core;
+
+public sealed class BoardMemory : IPhysicalMemory
+{
+    public const int DefaultRamMiB = 256;
+    public const int SystemRomSize = 64 * 1024;
+    public const ulong ConventionalRamEnd = 0x000a_0000;
+    public const ulong SystemRomBase = 0x000f_0000;
+    public const ulong ExtendedRamBase = 0x0010_0000;
+    public const ulong ResetRomBase = 0xffff_0000;
+
+    private const ulong A20Bit = 1UL << 20;
+    private readonly byte[] ram;
+    private readonly byte[]? systemRom;
+
+    public BoardMemory(int ramMiB = DefaultRamMiB, ReadOnlySpan<byte> systemRom = default)
+    {
+        const int bytesPerMiB = 1024 * 1024;
+        if (ramMiB < 1 || ramMiB > Array.MaxLength / bytesPerMiB)
+            throw new ArgumentOutOfRangeException(nameof(ramMiB));
+        if (!systemRom.IsEmpty && systemRom.Length != SystemRomSize)
+            throw new ArgumentException("System ROM must be exactly 64 KiB.", nameof(systemRom));
+
+        ram = new byte[ramMiB * bytesPerMiB];
+        this.systemRom = systemRom.IsEmpty ? null : systemRom.ToArray();
+    }
+
+    public ulong RamEnd => (ulong)ram.Length;
+    public bool A20Enabled { get; set; } = true;
+
+    public byte ReadByte(ulong address)
+    {
+        address = ApplyA20(address);
+        if (IsRam(address))
+            return ram[(int)address];
+
+        if (systemRom is not null)
+        {
+            if (address >= SystemRomBase && address < ExtendedRamBase)
+                return systemRom[(int)(address - SystemRomBase)];
+            if (address >= ResetRomBase && address < ResetRomBase + SystemRomSize)
+                return systemRom[(int)(address - ResetRomBase)];
+        }
+
+        return 0xff;
+    }
+
+    public void WriteByte(ulong address, byte value)
+    {
+        address = ApplyA20(address);
+        if (IsRam(address))
+            ram[(int)address] = value;
+    }
+
+    private ulong ApplyA20(ulong address) => A20Enabled ? address : address & ~A20Bit;
+
+    private bool IsRam(ulong address) =>
+        address < ConventionalRamEnd || (address >= ExtendedRamBase && address < RamEnd);
+}
