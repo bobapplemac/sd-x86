@@ -40,8 +40,13 @@ public sealed partial class Processor
     private uint ResolveOperandAddress(Operand operand, int bytes, bool write)
     {
         SegmentState segment = GetSegment(operand.Segment);
-        if (write && (Cr0 & ProtectionEnable) != 0 && (segment.Attributes & 0x08) != 0)
-            throw new NotSupportedException("Delivery of a write fault on a code segment is not implemented.");
+        if ((Cr0 & ProtectionEnable) != 0)
+        {
+            if ((segment.Attributes & 0x80) == 0)
+                throw new NotSupportedException("Delivery of a fault on an unusable segment is not implemented.");
+            if (write && ((segment.Attributes & 0x08) != 0 || (segment.Attributes & 0x02) == 0))
+                throw new NotSupportedException("Delivery of a fault on a non-writable segment is not implemented.");
+        }
         RequireSegmentRange(segment.Limit, operand.Offset, bytes);
         return unchecked(segment.Base + operand.Offset);
     }
@@ -52,6 +57,11 @@ public sealed partial class Processor
             return ReadRegister(operand.Register, bytes);
 
         uint linear = ResolveOperandAddress(operand, bytes, write: false);
+        return ReadLinear(linear, bytes);
+    }
+
+    private uint ReadLinear(uint linear, int bytes)
+    {
         uint value = 0;
         for (int i = 0; i < bytes; i++)
             value |= (uint)memory.ReadByte(unchecked(linear + (uint)i)) << (8 * i);

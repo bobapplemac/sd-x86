@@ -1,0 +1,131 @@
+namespace Turtel.X86;
+
+public sealed partial class Processor
+{
+    private const uint InterruptEnable = 1 << 9;
+    private const uint Direction = 1 << 10;
+    private const uint Resume = 1 << 16;
+    private const uint Virtual8086 = 1 << 17;
+
+    private uint StackOffset => (Ss.Attributes & 0x4000) != 0 ? registers[4] : (ushort)registers[4];
+
+    private void Push(uint value, int bytes)
+    {
+        uint offset = unchecked(StackOffset - (uint)bytes);
+        if ((Ss.Attributes & 0x4000) == 0)
+            offset = (ushort)offset;
+        WriteOperand(new Operand(-1, Segment.Ss, offset), bytes, value);
+        SetStackOffset(offset);
+    }
+
+    private uint ReadStack(int bytes) => ReadOperand(new Operand(-1, Segment.Ss, StackOffset), bytes);
+
+    private uint Pop(int bytes)
+    {
+        uint value = ReadStack(bytes);
+        AdvanceStack((uint)bytes);
+        return value;
+    }
+
+    private void AdvanceStack(uint amount) => SetStackOffset(unchecked(StackOffset + amount));
+
+    private void SetStackOffset(uint offset) => WriteRegister(4, (Ss.Attributes & 0x4000) != 0 ? 4 : 2, offset);
+
+    private uint NearTarget(uint address, int operandBytes)
+    {
+        uint offset = operandBytes == 2 ? (ushort)address : address;
+        RequireSegmentRange(Cs.Limit, offset, 1);
+        return offset;
+    }
+
+    private uint RelativeTarget(ref uint next, int displacementBytes, int operandBytes)
+    {
+        int displacement = FetchRelativeDisplacement(ref next, displacementBytes);
+        return NearTarget(unchecked(next + (uint)displacement), operandBytes);
+    }
+
+    private void ConditionalJump(int condition, int displacementBytes, int operandBytes, ref uint next)
+    {
+        // Read the entire displacement even if the branch is not taken.
+        int displacement = FetchRelativeDisplacement(ref next, displacementBytes);
+        if (BranchCondition(condition))
+            next = NearTarget(unchecked(next + (uint)displacement), operandBytes);
+    }
+
+    private int FetchRelativeDisplacement(ref uint next, int bytes)
+    {
+        uint encoded = FetchImmediate(ref next, bytes);
+        return bytes switch
+        {
+            1 => unchecked((sbyte)encoded),
+            2 => unchecked((short)encoded),
+            _ => unchecked((int)encoded)
+        };
+    }
+
+    private bool BranchCondition(int condition)
+    {
+        bool carry = (EFlags & Carry) != 0;
+        bool zero = (EFlags & Zero) != 0;
+        bool sign = (EFlags & Sign) != 0;
+        bool overflow = (EFlags & Overflow) != 0;
+        bool matched = (condition >> 1) switch
+        {
+            0 => overflow,
+            1 => carry,
+            2 => zero,
+            3 => carry || zero,
+            4 => sign,
+            5 => (EFlags & Parity) != 0,
+            6 => sign != overflow,
+            7 => zero || sign != overflow,
+            _ => throw new ArgumentOutOfRangeException(nameof(condition))
+        };
+        return matched != ((condition & 1) != 0);
+    }
+
+    private void ReturnNear(byte opcode, int operandBytes, ref uint next)
+    {
+        uint extra = opcode == 0xc2 ? FetchImmediate(ref next, 2) : 0;
+        uint target = NearTarget(ReadStack(operandBytes), operandBytes);
+        AdvanceStack((uint)operandBytes + extra);
+        next = target;
+    }
+
+    private void ExecuteIndirect(int operandBytes, bool address32, Segment segmentOverride, ref uint next)
+    {
+        byte modRm = Fetch(ref next);
+        int operation = (modRm >> 3) & 7;
+        Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        switch (operation)
+        {
+            case 2: // CALL r/m
+                uint callTarget = NearTarget(ReadOperand(operand, operandBytes), operandBytes);
+                Push(next, operandBytes);
+                next = callTarget;
+                break;
+            case 4: // JMP r/m
+                next = NearTarget(ReadOperand(operand, operandBytes), operandBytes);
+                break;
+            case 6: // PUSH r/m
+                Push(ReadOperand(operand, operandBytes), operandBytes);
+                break;
+            default:
+                throw new NotSupportedException($"FF /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+        }
+    }
+
+    private void PopFlags(int bytes)
+    {
+        const uint Trap = 1 << 8;
+        const uint Writable16 = 0x0000_7fd5;
+        const uint Writable32 = 0x0024_7fd5;
+        uint value = ReadStack(bytes);
+        if ((value & Trap) != 0)
+            throw new NotSupportedException("Single-step traps are not implemented.");
+
+        AdvanceStack((uint)bytes);
+        uint writable = bytes == 2 ? Writable16 : Writable32;
+        EFlags = (EFlags & ~(writable | Resume)) | (value & writable);
+    }
+}

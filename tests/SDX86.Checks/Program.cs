@@ -26,7 +26,9 @@ if (args is ["--probe-linux", string kernelPath, string initrdPath])
     (nameof(ArithmeticChecks.ExhaustiveByteArithmetic), ArithmeticChecks.ExhaustiveByteArithmetic),
     (nameof(LinuxBootLayout), LinuxBootLayout),
     (nameof(LinuxBootRejectsInvalidInputs), LinuxBootRejectsInvalidInputs),
-    (nameof(LinuxBootProtectedEntry), LinuxBootProtectedEntry)
+    (nameof(LinuxBootProtectedEntry), LinuxBootProtectedEntry),
+    (nameof(ControlTransferChecks.RepeatedMovePreservesPartialProgress), ControlTransferChecks.RepeatedMovePreservesPartialProgress),
+    (nameof(ControlTransferChecks.ReloadsProtectedModeGdtAndSegment), ControlTransferChecks.ReloadsProtectedModeGdtAndSegment)
 ];
 int failures = 0;
 foreach ((string name, Action run) in checks)

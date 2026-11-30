@@ -12,6 +12,7 @@ public sealed partial class Processor
         bool default32 = (Cs.Attributes & 0x4000) != 0;
         int operandBytes = default32 ? 4 : 2;
         bool address32 = default32;
+        bool repeat = false;
         Segment segmentOverride = Segment.Default;
         byte opcode;
         while (true)
@@ -21,6 +22,7 @@ public sealed partial class Processor
             {
                 case 0x66: operandBytes = default32 ? 2 : 4; continue;
                 case 0x67: address32 = !default32; continue;
+                case 0xf3: repeat = true; continue;
                 case 0x26: segmentOverride = Segment.Es; continue;
                 case 0x2e: segmentOverride = Segment.Cs; continue;
                 case 0x36: segmentOverride = Segment.Ss; continue;
@@ -32,6 +34,9 @@ public sealed partial class Processor
             break;
         }
 
+        if (repeat && opcode is not (0xa4 or 0xa5 or 0xaa or 0xab))
+            throw new NotSupportedException($"F3 prefix on opcode {opcode:X2} is not implemented.");
+
         switch (opcode)
         {
             case <= 0x3d when (opcode & 7) <= 5:
@@ -39,6 +44,24 @@ public sealed partial class Processor
                 break;
             case >= 0x40 and <= 0x4f: // INC/DEC reg
                 IncrementOrDecrement(opcode, operandBytes);
+                break;
+            case 0x0f:
+                ExecuteTwoByteOpcode(operandBytes, address32, segmentOverride, ref next);
+                break;
+            case >= 0x50 and <= 0x57: // PUSH reg
+                Push(ReadRegister(opcode & 7, operandBytes), operandBytes);
+                break;
+            case >= 0x58 and <= 0x5f: // POP reg
+                WriteRegister(opcode & 7, operandBytes, Pop(operandBytes));
+                break;
+            case 0x68 or 0x6a: // PUSH imm
+                uint pushed = opcode == 0x6a
+                    ? unchecked((uint)(sbyte)Fetch(ref next))
+                    : FetchImmediate(ref next, operandBytes);
+                Push(pushed, operandBytes);
+                break;
+            case >= 0x70 and <= 0x7f:
+                ConditionalJump(opcode & 15, 1, operandBytes, ref next);
                 break;
             case 0x80 or 0x81 or 0x83:
                 ExecuteImmediateArithmetic(opcode, operandBytes, address32, segmentOverride, ref next);
@@ -60,6 +83,54 @@ public sealed partial class Processor
                 break;
             case >= 0x88 and <= 0x8b: // MOV r/m, reg or MOV reg, r/m
                 MoveRegisterOrMemory(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0x8d: // LEA
+                byte modRm = Fetch(ref next);
+                Operand address = DecodeOperand(modRm, address32, segmentOverride, ref next);
+                if (address.IsRegister)
+                    throw new NotSupportedException("Delivery of an invalid LEA encoding fault is not implemented.");
+                WriteRegister((modRm >> 3) & 7, operandBytes, address.Offset);
+                break;
+            case 0x8e: // MOV Sreg, r/m16
+                MoveToSegment(address32, segmentOverride, ref next);
+                break;
+            case 0x9c: // PUSHF
+                Push(EFlags & ~(Virtual8086 | Resume), operandBytes);
+                break;
+            case 0x9d: // POPF
+                PopFlags(operandBytes);
+                break;
+            case 0xa4 or 0xa5 or 0xaa or 0xab: // MOVS/STOS
+                ExecuteMoveOrStoreString(opcode, operandBytes, address32, segmentOverride, repeat, ref next);
+                break;
+            case 0xc0 or 0xc1 or >= 0xd0 and <= 0xd3:
+                ExecuteShift(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xc2 or 0xc3: // RET near
+                ReturnNear(opcode, operandBytes, ref next);
+                break;
+            case 0xe8: // CALL relative
+                uint target = RelativeTarget(ref next, operandBytes, operandBytes);
+                Push(next, operandBytes);
+                next = target;
+                break;
+            case 0xe9 or 0xeb: // JMP relative
+                next = RelativeTarget(ref next, opcode == 0xeb ? 1 : operandBytes, operandBytes);
+                break;
+            case 0xfa: // CLI
+                EFlags &= ~InterruptEnable;
+                break;
+            case 0xfc: // CLD
+                EFlags &= ~Direction;
+                break;
+            case 0xfd: // STD
+                EFlags |= Direction;
+                break;
+            case 0xf6 or 0xf7:
+                ExecuteUnaryArithmetic(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xff:
+                ExecuteIndirect(operandBytes, address32, segmentOverride, ref next);
                 break;
             case 0xea: // JMP far immediate
                 uint offset = FetchImmediate(ref next, operandBytes);

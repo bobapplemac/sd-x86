@@ -1,0 +1,59 @@
+namespace Turtel.X86;
+
+public sealed partial class Processor
+{
+    private void ExecuteShift(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
+    {
+        byte modRm = Fetch(ref next);
+        int operation = (modRm >> 3) & 7;
+        int bytes = (opcode & 1) == 0 ? 1 : operandBytes;
+        Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        int count = opcode switch
+        {
+            0xc0 or 0xc1 => Fetch(ref next) & 31,
+            0xd0 or 0xd1 => 1,
+            _ => (int)(registers[1] & 31)
+        };
+        if (operation is not (4 or 5 or 7))
+            throw new NotSupportedException($"Shift opcode {opcode:X2} /{operation} is not implemented.");
+
+        uint original = ReadOperand(operand, bytes);
+        if (count == 0)
+            return;
+
+        uint mask = uint.MaxValue >> (32 - bytes * 8);
+        uint signBit = 1u << (bytes * 8 - 1);
+        uint result = original;
+        uint carry = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (operation == 4) // SHL
+            {
+                carry = (result & signBit) != 0 ? Carry : 0;
+                result = (result << 1) & mask;
+            }
+            else
+            {
+                carry = result & Carry;
+                uint sign = operation == 7 ? result & signBit : 0;
+                result = (result >> 1) | sign;
+            }
+        }
+
+        uint flags = carry | ResultFlags(result, signBit);
+        if (count == 1)
+        {
+            bool overflow = operation switch
+            {
+                4 => ((result & signBit) != 0) != (carry != 0),
+                5 => (original & signBit) != 0,
+                _ => false
+            };
+            if (overflow)
+                flags |= Overflow;
+        }
+
+        WriteOperand(operand, bytes, result);
+        EFlags = (EFlags & ~ArithmeticFlags) | flags;
+    }
+}

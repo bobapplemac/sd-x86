@@ -64,6 +64,31 @@ public sealed partial class Processor
         ApplyArithmetic(ArithmeticOperation.Test, target, bytes, ReadRegister((modRm >> 3) & 7, bytes));
     }
 
+    private void ExecuteUnaryArithmetic(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
+    {
+        byte modRm = Fetch(ref next);
+        int operation = (modRm >> 3) & 7;
+        int bytes = opcode == 0xf6 ? 1 : operandBytes;
+        Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        switch (operation)
+        {
+            case 0: // TEST r/m, imm
+                uint immediate = FetchImmediate(ref next, bytes);
+                ApplyArithmetic(ArithmeticOperation.Test, operand, bytes, immediate);
+                break;
+            case 2: // NOT r/m
+                WriteOperand(operand, bytes, ~ReadOperand(operand, bytes));
+                break;
+            case 3: // NEG r/m
+                (uint result, uint flags) = CalculateArithmetic(ArithmeticOperation.Subtract, bytes, 0, ReadOperand(operand, bytes));
+                WriteOperand(operand, bytes, result);
+                EFlags = (EFlags & ~ArithmeticFlags) | flags;
+                break;
+            default:
+                throw new NotSupportedException($"Opcode {opcode:X2} /{operation} is not implemented.");
+        }
+    }
+
     private void ApplyArithmetic(ArithmeticOperation operation, Operand destination, int bytes, uint source)
     {
         uint left = ReadOperand(destination, bytes);
@@ -135,12 +160,18 @@ public sealed partial class Processor
                 throw new ArgumentOutOfRangeException(nameof(operation));
         }
 
+        return (result, flags | ResultFlags(result, signBit));
+    }
+
+    private static uint ResultFlags(uint result, uint signBit)
+    {
+        uint flags = 0;
         if (result == 0)
             flags |= Zero;
         if ((result & signBit) != 0)
             flags |= Sign;
         if ((BitOperations.PopCount((byte)result) & 1) == 0)
             flags |= Parity;
-        return (result, flags);
+        return flags;
     }
 }
