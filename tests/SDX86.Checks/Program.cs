@@ -1,4 +1,6 @@
 using SDX86.Core;
+using SDX86.Boot;
+using System.Buffers.Binary;
 using Turtel.X86;
 using System.Text.Json;
 
@@ -7,6 +9,9 @@ if (args is ["--rom", string path])
     PrintRomSnapshot(path);
     return 0;
 }
+
+if (args is ["--probe-linux", string kernelPath, string initrdPath])
+    return ProbeLinuxEntry(kernelPath, initrdPath);
 
 (string Name, Action Run)[] checks =
 [
@@ -17,7 +22,11 @@ if (args is ["--rom", string path])
     (nameof(ResetVectorExecution), ResetVectorExecution),
     (nameof(IncompleteInstruction), IncompleteInstruction),
     (nameof(InstructionTooLong), InstructionTooLong),
-    (nameof(MemoryOperandLimit), MemoryOperandLimit)
+    (nameof(MemoryOperandLimit), MemoryOperandLimit),
+    (nameof(ArithmeticChecks.ExhaustiveByteArithmetic), ArithmeticChecks.ExhaustiveByteArithmetic),
+    (nameof(LinuxBootLayout), LinuxBootLayout),
+    (nameof(LinuxBootRejectsInvalidInputs), LinuxBootRejectsInvalidInputs),
+    (nameof(LinuxBootProtectedEntry), LinuxBootProtectedEntry)
 ];
 int failures = 0;
 foreach ((string name, Action run) in checks)
@@ -55,6 +64,7 @@ static void PrintRomSnapshot(string path)
     int[] memory = new int[8];
     for (int index = 0; index < memory.Length; index++)
         memory[index] = board.ReadByte(0x200 + (ulong)index);
+    snapshot.Add("EFLAGS", cpu.EFlags);
     snapshot.Add("memory", memory);
     Console.WriteLine(JsonSerializer.Serialize(snapshot));
 }
@@ -193,6 +203,159 @@ static void MemoryOperandLimit()
     Throws<NotSupportedException>(cpu.Step);
     Equal(3u, cpu.Eip);
     Equal((byte)0, board.ReadByte(0xffff));
+}
+
+static int ProbeLinuxEntry(string kernelPath, string initrdPath)
+{
+    var board = new BoardMemory();
+    var cpu = new Processor(board);
+    LinuxBootEntry entry = LinuxBoot.Load(board, File.ReadAllBytes(kernelPath),
+        File.ReadAllBytes(initrdPath), "console=ttyS0,115200");
+    entry.Enter(cpu);
+    Console.WriteLine($"Entry EIP=0x{cpu.Eip:X8} CS=0x{cpu.Cs.Selector:X4} ESI=0x{cpu.GeneralRegisters[6]:X8}");
+    for (int step = 0; step < 1000; step++)
+    {
+        try
+        {
+            cpu.Step();
+        }
+        catch (NotSupportedException error)
+        {
+            Console.Error.WriteLine($"Stopped after {step} instructions at EIP=0x{cpu.Eip:X8}. {error.Message}");
+            return 2;
+        }
+    }
+
+    Console.WriteLine("Probe reached its 1000-instruction limit.");
+    return 0;
+}
+
+static void LinuxBootLayout()
+{
+    var board = new BoardMemory(16);
+    byte[] image = TestKernelImage();
+    var result = LinuxBoot.Load(board, image, [0x33, 0x70, 0xcc], "quiet é");
+    Equal(0x80_0000u, result.InstructionPointer);
+    Equal(0x1_0000u, result.BootParamsAddress);
+    Equal(0x1_0000u, result.StackPointer);
+    Equal(0x8000u, result.GdtBase);
+    Equal((ushort)31, result.GdtLimit);
+    Equal(0x00cf_9b00_0000_ffffUL, ReadLittleEndian(board, 0x8010, 8));
+    Equal(0x00cf_9300_0000_ffffUL, ReadLittleEndian(board, 0x8018, 8));
+    Equal(0UL, ReadLittleEndian(board, 0x8000, 8));
+
+    const uint zeroPage = 0x1_0000;
+    Equal((byte)0, board.ReadByte(zeroPage + 0x1ef));
+    Equal(3UL, ReadLittleEndian(board, zeroPage + 0x1e8, 1));
+    Equal(0xffUL, ReadLittleEndian(board, zeroPage + 0x210, 1));
+    Equal(0x80_0000UL, ReadLittleEndian(board, zeroPage + 0x214, 4));
+    Equal(0xff_f000UL, ReadLittleEndian(board, zeroPage + 0x218, 4));
+    Equal(3UL, ReadLittleEndian(board, zeroPage + 0x21c, 4));
+    Equal(0x2_0000UL, ReadLittleEndian(board, zeroPage + 0x228, 4));
+    Equal(0xa_0000UL, ReadLittleEndian(board, zeroPage + 0x2d8, 8));
+    Equal(2UL, ReadLittleEndian(board, zeroPage + 0x2f4, 4));
+    Equal(0x10_0000UL, ReadLittleEndian(board, zeroPage + 0x2f8, 8));
+    Equal(0xf0_0000UL, ReadLittleEndian(board, zeroPage + 0x300, 8));
+    Equal(1UL, ReadLittleEndian(board, zeroPage + 0x308, 4));
+    Equal(0xa9c3_2074_6569_7571UL, ReadLittleEndian(board, 0x2_0000, 8));
+    Equal((byte)0, board.ReadByte(0x2_0008));
+    Equal(0xcc_7033UL, ReadLittleEndian(board, 0xff_f000, 3));
+    Equal(0xefbe_addeUL, ReadLittleEndian(board, result.InstructionPointer, 4));
+
+    var fallbackBoard = new BoardMemory(8);
+    result = LinuxBoot.Load(fallbackBoard, image, [], "");
+    Equal(0x20_0000u, result.InstructionPointer);
+    Equal(0UL, ReadLittleEndian(fallbackBoard, zeroPage + 0x218, 8));
+
+    image[0x234] = 0;
+    result = LinuxBoot.Load(board, image, [], "");
+    Equal(0x10_0000u, result.InstructionPointer);
+}
+
+static void LinuxBootProtectedEntry()
+{
+    var board = new BoardMemory(16) { A20Enabled = false };
+    var processor = new Processor(board);
+    var image = new byte[0xa20];
+    TestKernelImage().CopyTo(image, 0);
+    byte[] program =
+    [
+        0xb8, 0x78, 0x56, 0x34, 0x12,       // MOV EAX,12345678h
+        0x66, 0xbb, 0x44, 0x33,             // MOV BX,3344h
+        0x89, 0x05, 0, 0, 3, 0,            // MOV [30000h],EAX
+        0x2e, 0x89, 0x05, 0, 0, 3, 0       // MOV CS:[30000h],EAX (invalid write)
+    ];
+    program.CopyTo(image, 0xa00);
+    LinuxBootEntry entry = LinuxBoot.Load(board, image, [], "console=ttyS0");
+    Equal(true, board.A20Enabled);
+    entry.Enter(processor);
+    Equal(new DescriptorTable(0x8000, 31), processor.Gdtr);
+    Equal(new SegmentState(0x10, 0, uint.MaxValue, 0xc09b), processor.Cs);
+    Equal(new SegmentState(0x18, 0, uint.MaxValue, 0xc093), processor.Ss);
+    Equal(processor.Ss, processor.Ds);
+    Equal(processor.Ds, processor.Es);
+    Equal(2u, processor.EFlags);
+    Equal(0x6000_0011u, processor.Cr0);
+    ReadOnlySpan<uint> initialRegisters = [0, 0, 0, 0, entry.StackPointer, 0, entry.BootParamsAddress, 0];
+    for (int index = 0; index < initialRegisters.Length; index++)
+        Equal(initialRegisters[index], processor.GeneralRegisters[index]);
+
+    processor.Step();
+    processor.Step();
+    processor.Step();
+    Equal(0x1234_5678u, processor.GeneralRegisters[0]);
+    Equal(0x3344u, processor.GeneralRegisters[3]);
+    Equal(0x1234_5678UL, ReadLittleEndian(board, 0x30000, 4));
+    Equal(entry.InstructionPointer + 15, processor.Eip);
+    Throws<NotSupportedException>(processor.Step);
+    Equal(entry.InstructionPointer + 15, processor.Eip);
+}
+
+static void LinuxBootRejectsInvalidInputs()
+{
+    byte[] image = TestKernelImage();
+    var board = new BoardMemory(8);
+    board.WriteByte(0x10000, 0x5a);
+    Throws<InvalidDataException>(() => LinuxBoot.Load(board, image.AsSpan(0, 0x200), [], ""));
+    Throws<InvalidDataException>(() => LinuxBoot.Load(board, image.AsSpan(0, 0xa00), [], ""));
+    Throws<ArgumentException>(() => LinuxBoot.Load(board, image, [], new string('é', 9)));
+    Throws<ArgumentException>(() => LinuxBoot.Load(board, image, [], "x\0y"));
+    Throws<InvalidDataException>(() => LinuxBoot.Load(board, image, new byte[0x20_0001], ""));
+    image[0x236] = 1;
+    Throws<InvalidDataException>(() => LinuxBoot.Load(board, image, [], ""));
+    Equal((byte)0x5a, board.ReadByte(0x10000));
+
+    board.WriteByte(0x9ffff, 0x5a);
+    Throws<ArgumentOutOfRangeException>(() => board.LoadRam(0x9ffff, [0x22, 0x33]));
+    Equal((byte)0x5a, board.ReadByte(0x9ffff));
+}
+
+static byte[] TestKernelImage()
+{
+    var image = new byte[0xa04];
+    image[0x1ef] = 0xff; // The on-disk sentinel must stay out of boot_params.
+    image[0x200] = 0xeb;
+    image[0x201] = 0x6a;
+    image[0x211] = 1;
+    image[0x234] = 1;
+    BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(0x1fe), 0xaa55);
+    BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x202), 0x5372_6448);
+    BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(0x206), 0x020f);
+    BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x22c), 0xff_ffff);
+    BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x230), 0x20_0000);
+    BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x238), 16);
+    BinaryPrimitives.WriteUInt64LittleEndian(image.AsSpan(0x258), 0x80_0000);
+    BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x260), 0x40_0000);
+    BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0xa00), 0xefbe_adde);
+    return image;
+}
+
+static ulong ReadLittleEndian(BoardMemory board, ulong address, int bytes)
+{
+    ulong result = 0;
+    for (int index = 0; index < bytes; index++)
+        result |= (ulong)board.ReadByte(address + (uint)index) << (index * 8);
+    return result;
 }
 
 static void Equal<T>(T expected, T actual) where T : IEquatable<T>

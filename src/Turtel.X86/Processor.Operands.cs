@@ -18,6 +18,59 @@ public sealed partial class Processor
         _ => throw new ArgumentOutOfRangeException(nameof(segment))
     };
 
+    private readonly record struct Operand(int Register, Segment Segment = Segment.Default, uint Offset = 0)
+    {
+        public bool IsRegister => Register >= 0;
+    }
+
+    private Operand DecodeOperand(byte modRm, bool address32, Segment segmentOverride, ref uint next)
+    {
+        int mode = modRm >> 6;
+        int rm = modRm & 7;
+        if (mode == 3)
+            return new Operand(rm);
+
+        (uint offset, Segment defaultSegment) = address32
+            ? DecodeAddress32(mode, rm, ref next)
+            : DecodeAddress16(mode, rm, ref next);
+        Segment segment = segmentOverride == Segment.Default ? defaultSegment : segmentOverride;
+        return new Operand(-1, segment, offset);
+    }
+
+    private uint ResolveOperandAddress(Operand operand, int bytes, bool write)
+    {
+        SegmentState segment = GetSegment(operand.Segment);
+        if (write && (Cr0 & ProtectionEnable) != 0 && (segment.Attributes & 0x08) != 0)
+            throw new NotSupportedException("Delivery of a write fault on a code segment is not implemented.");
+        RequireSegmentRange(segment.Limit, operand.Offset, bytes);
+        return unchecked(segment.Base + operand.Offset);
+    }
+
+    private uint ReadOperand(Operand operand, int bytes)
+    {
+        if (operand.IsRegister)
+            return ReadRegister(operand.Register, bytes);
+
+        uint linear = ResolveOperandAddress(operand, bytes, write: false);
+        uint value = 0;
+        for (int i = 0; i < bytes; i++)
+            value |= (uint)memory.ReadByte(unchecked(linear + (uint)i)) << (8 * i);
+        return value;
+    }
+
+    private void WriteOperand(Operand operand, int bytes, uint value)
+    {
+        if (operand.IsRegister)
+        {
+            WriteRegister(operand.Register, bytes, value);
+            return;
+        }
+
+        uint linear = ResolveOperandAddress(operand, bytes, write: true);
+        for (int i = 0; i < bytes; i++)
+            memory.WriteByte(unchecked(linear + (uint)i), (byte)(value >> (8 * i)));
+    }
+
     private uint ReadRegister(int index, int bytes)
     {
         if (bytes == 1)

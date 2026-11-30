@@ -54,6 +54,10 @@ def qemu_snapshot(command, rom, data_directory):
             memory = execute("human-monitor-command", **{"command-line": "xp /8bx 0x200"})
             values = dict(re.findall(r"\b(EAX|ECX|EDX|EBX|ESP|EBP|ESI|EDI)=([0-9a-fA-F]{8})", registers))
             result = {name: int(value, 16) for name, value in values.items()}
+            flags = re.search(r"\bEFL=([0-9a-fA-F]{8})", registers)
+            if flags is None:
+                raise RuntimeError(f"Could not read QEMU EFLAGS:\n{registers}")
+            result["EFLAGS"] = int(flags.group(1), 16)
             result["memory"] = [int(value, 16) for value in re.findall(r"\b0x([0-9a-fA-F]{2})\b", memory)]
             return result
         finally:
@@ -67,6 +71,7 @@ def main():
     parser.add_argument("--qemu-data")
     parser.add_argument("--dotnet", default="dotnet")
     parser.add_argument("--checks", type=pathlib.Path)
+    parser.add_argument("--fixture", default="real-mode-mov.asm")
     options = parser.parse_args()
 
     root = pathlib.Path(__file__).resolve().parents[1]
@@ -74,15 +79,15 @@ def main():
     subprocess.run([options.nasm, "-v"], check=True)
     with tempfile.TemporaryDirectory() as directory:
         rom = pathlib.Path(directory) / "test.bin"
-        source = root / "tests" / "fixtures" / "real-mode-mov.asm"
+        source = root / "tests" / "fixtures" / options.fixture
         subprocess.run([options.nasm, "-f", "bin", str(source), "-o", str(rom)], check=True)
         checks = options.checks or root / "tests" / "SDX86.Checks" / "bin" / "Release" / "net10.0" / "SDX86.Checks.dll"
         observed = subprocess.check_output([options.dotnet, str(checks), "--rom", str(rom)], text=True)
         actual = json.loads(observed)
         reference = qemu_snapshot(options.qemu, rom, options.qemu_data)
-        if len(reference) != 9 or len(reference["memory"]) != 8 or actual != reference:
+        if len(reference) != 10 or len(reference["memory"]) != 8 or actual != reference:
             raise SystemExit(f"Snapshot mismatch\nTurtel: {actual}\nQEMU:   {reference}")
-        print(f"PASS reset-to-real-mode MOV snapshot: {actual}")
+        print(f"PASS {source.name} snapshot: {actual}")
 
 
 if __name__ == "__main__":

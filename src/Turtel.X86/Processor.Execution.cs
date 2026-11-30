@@ -2,15 +2,16 @@ namespace Turtel.X86;
 
 public sealed partial class Processor
 {
-    /// <summary>Executes the implemented instruction subset in real mode.</summary>
+    /// <summary>Executes one instruction from the implemented subset.</summary>
     public void Step()
     {
-        if ((Cr0 & 1) != 0)
-            throw new NotSupportedException("Protected-mode execution is not implemented.");
+        if ((Cr0 & PagingEnable) != 0)
+            throw new NotSupportedException("Paged execution is not implemented.");
 
         uint next = Eip;
-        int operandBytes = 2;
-        bool address32 = false;
+        bool default32 = (Cs.Attributes & 0x4000) != 0;
+        int operandBytes = default32 ? 4 : 2;
+        bool address32 = default32;
         Segment segmentOverride = Segment.Default;
         byte opcode;
         while (true)
@@ -18,8 +19,8 @@ public sealed partial class Processor
             opcode = Fetch(ref next);
             switch (opcode)
             {
-                case 0x66: operandBytes = 4; continue;
-                case 0x67: address32 = true; continue;
+                case 0x66: operandBytes = default32 ? 2 : 4; continue;
+                case 0x67: address32 = !default32; continue;
                 case 0x26: segmentOverride = Segment.Es; continue;
                 case 0x2e: segmentOverride = Segment.Cs; continue;
                 case 0x36: segmentOverride = Segment.Ss; continue;
@@ -33,6 +34,24 @@ public sealed partial class Processor
 
         switch (opcode)
         {
+            case <= 0x3d when (opcode & 7) <= 5:
+                ExecuteArithmetic(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case >= 0x40 and <= 0x4f: // INC/DEC reg
+                IncrementOrDecrement(opcode, operandBytes);
+                break;
+            case 0x80 or 0x81 or 0x83:
+                ExecuteImmediateArithmetic(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0x84 or 0x85 or 0xa8 or 0xa9: // TEST
+                ExecuteTest(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xf8: // CLC
+                EFlags &= ~Carry;
+                break;
+            case 0xf9: // STC
+                EFlags |= Carry;
+                break;
             case 0x90: // NOP
                 break;
             case >= 0xb0 and <= 0xbf: // MOV reg, immediate
@@ -45,6 +64,8 @@ public sealed partial class Processor
             case 0xea: // JMP far immediate
                 uint offset = FetchImmediate(ref next, operandBytes);
                 ushort selector = (ushort)FetchImmediate(ref next, 2);
+                if ((Cr0 & ProtectionEnable) != 0)
+                    throw new NotSupportedException("Protected-mode far transfers are not implemented.");
                 RequireSegmentRange(0xffff, offset, 1);
                 Cs = new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
                 next = offset;
@@ -60,37 +81,12 @@ public sealed partial class Processor
     {
         int bytes = (opcode & 1) == 0 ? 1 : operandBytes;
         byte modRm = Fetch(ref next);
-        int register = (modRm >> 3) & 7;
-        int rm = modRm & 7;
-        int mode = modRm >> 6;
-        bool toRegister = (opcode & 2) != 0;
-        if (mode == 3)
-        {
-            int source = toRegister ? rm : register;
-            int destination = toRegister ? register : rm;
-            WriteRegister(destination, bytes, ReadRegister(source, bytes));
-            return;
-        }
-
-        (uint offset, Segment defaultSegment) = address32
-            ? DecodeAddress32(mode, rm, ref next)
-            : DecodeAddress16(mode, rm, ref next);
-        SegmentState segment = GetSegment(segmentOverride == Segment.Default ? defaultSegment : segmentOverride);
-        RequireSegmentRange(segment.Limit, offset, bytes);
-        uint linear = unchecked(segment.Base + offset);
-        if (toRegister)
-        {
-            uint value = 0;
-            for (int i = 0; i < bytes; i++)
-                value |= (uint)memory.ReadByte(unchecked(linear + (uint)i)) << (8 * i);
-            WriteRegister(register, bytes, value);
-        }
+        Operand register = new((modRm >> 3) & 7);
+        Operand rm = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        if ((opcode & 2) == 0)
+            WriteOperand(rm, bytes, ReadOperand(register, bytes));
         else
-        {
-            uint value = ReadRegister(register, bytes);
-            for (int i = 0; i < bytes; i++)
-                memory.WriteByte(unchecked(linear + (uint)i), (byte)(value >> (8 * i)));
-        }
+            WriteOperand(register, bytes, ReadOperand(rm, bytes));
     }
 
     private byte Fetch(ref uint offset)

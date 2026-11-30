@@ -54,6 +54,21 @@ public sealed class BoardMemory : IPhysicalMemory
             ram[(int)address] = value;
     }
 
+    /// <summary>Copies host-loaded bytes into a contiguous range of installed RAM.</summary>
+    public void LoadRam(uint address, ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        ulong end = (ulong)address + (uint)data.Length;
+        bool inConventionalRam = end <= ConventionalRamEnd;
+        bool inExtendedRam = address >= ExtendedRamBase && end <= RamEnd;
+        if (!inConventionalRam && !inExtendedRam)
+            throw new ArgumentOutOfRangeException(nameof(address), "The data must fit in one RAM range.");
+
+        data.CopyTo(ram.AsSpan((int)address, data.Length));
+    }
+
     private ulong ApplyA20(ulong address) => A20Enabled ? address : address & ~A20Bit;
 
     private bool IsRam(ulong address) =>
