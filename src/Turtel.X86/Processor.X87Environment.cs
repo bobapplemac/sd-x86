@@ -39,13 +39,7 @@ public sealed partial class Processor
         }
 
         uint address = ResolveOperandAddress(operand, image.Length, write: true);
-        if ((Cr0 & PagingEnable) != 0)
-        {
-            WalkPages(address, write: true);
-            uint end = unchecked(address + (uint)image.Length - 1);
-            if ((address ^ end) > PageMask)
-                WalkPages(end, write: true);
-        }
+        ValidateX87Store(address, image.Length);
         for (int i = 0; i < image.Length; i++)
             WriteLinear(unchecked(address + (uint)i), 1, image[i]);
 

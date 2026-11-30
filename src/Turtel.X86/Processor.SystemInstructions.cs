@@ -45,7 +45,7 @@ public sealed partial class Processor
                 throw new NotSupportedException($"0F 01 /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
             case 0x06: // CLTS
                 RequireRingZero();
-                Cr0 &= ~(1u << 3);
+                Cr0 &= ~TaskSwitched;
                 break;
             case 0x08 or 0x09: // INVD / WBINVD
                 RequireRingZero();

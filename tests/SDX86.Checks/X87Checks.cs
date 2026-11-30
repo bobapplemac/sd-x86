@@ -79,6 +79,27 @@ internal static class X87Checks
         throw new InvalidOperationException("FWAIT must surface the pending unmasked x87 exception.");
     }
 
+    public static void UnmaskedInvalidDividePreservesStack()
+    {
+        byte[] code =
+        [
+            0xdb, 0xe3,            // FNINIT
+            0xd9, 0x2e, 0, 2,      // FLDCW [200h]
+            0xd9, 0xee,            // FLDZ
+            0xd9, 0xee,            // FLDZ
+            0xde, 0xf9             // FDIVP ST(1),ST(0)
+        ];
+        (BoardMemory board, Processor cpu) = Prepare(code);
+        board.LoadRam(0x200, [0x7e, 0x03]);
+        for (int i = 0; i < 5; i++)
+            cpu.Step();
+
+        Require(cpu.FpuStatusWord == 0xb081 && cpu.FpuTagWord == 0x5fff,
+            "Unmasked invalid division must record IE and preserve TOP and tags.");
+        Require(cpu.FpuRegisters[6] == default && cpu.FpuRegisters[7] == default,
+            "Unmasked invalid division must preserve both source operands.");
+    }
+
     public static void SavesAndRestoresX87Environment()
     {
         foreach (int stride in new[] { 2, 4 })

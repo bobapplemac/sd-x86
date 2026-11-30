@@ -14,7 +14,7 @@ internal enum X87Operation
 
 internal readonly record struct X87Result(Extended80 Value, ushort Exceptions = 0, bool RoundedUp = false);
 
-internal static class Extended80Math
+internal static partial class Extended80Math
 {
     internal const ushort ZeroDivide = 0x04;
     internal const ushort Overflow = 0x08;

@@ -2,6 +2,11 @@ namespace Turtel.X86;
 
 public sealed partial class Processor
 {
+    private const uint MonitorCoprocessor = 1 << 1;
+    private const uint EmulateCoprocessor = 1 << 2;
+    private const uint TaskSwitched = 1 << 3;
+    private const uint NativeFloatingPointExceptions = 1 << 5;
+
     private readonly X87State x87 = new();
 
     public ushort FpuControlWord => x87.Control;
@@ -11,23 +16,27 @@ public sealed partial class Processor
 
     private void WaitForFloatingPoint()
     {
-        if ((Cr0 & 0x0a) == 0x0a)
-            throw new NotSupportedException("Delivery of the FWAIT device-not-available fault is not implemented.");
+        if ((Cr0 & (MonitorCoprocessor | TaskSwitched)) == (MonitorCoprocessor | TaskSwitched))
+            throw new CpuFault(7, null, "FWAIT encountered CR0.MP and CR0.TS.");
         CheckPendingFloatingPointException();
     }
 
     private void CheckPendingFloatingPointException()
     {
-        if (x87.ExceptionPending)
-            throw new NotSupportedException("Delivery of the pending x87 exception is not implemented.");
+        if (!x87.ExceptionPending)
+            return;
+        if ((Cr0 & NativeFloatingPointExceptions) != 0)
+            throw new CpuFault(16, null, "Pending native x87 exception.");
+
+        throw new NotSupportedException("Delivery of the pending x87 exception through IRQ13 is not implemented.");
     }
 
     private void ExecuteX87(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
         byte modRm = Fetch(ref next);
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
-        if ((Cr0 & 0x0c) != 0)
-            throw new NotSupportedException("Delivery of an x87 device-not-available fault is not implemented.");
+        if ((Cr0 & (EmulateCoprocessor | TaskSwitched)) != 0)
+            throw new CpuFault(7, null, "An x87 instruction encountered CR0.EM or CR0.TS.");
 
         int operation = (modRm >> 3) & 7;
         bool noWait = operand.IsRegister
@@ -93,6 +102,16 @@ public sealed partial class Processor
             case (0xd9, 0xee): // FLDZ
                 x87.Push(default);
                 break;
+            case (0xd9, 0xfc): // FRNDINT
+                if (x87.ReadRegister(0, out Extended80 original) &&
+                    (!original.IsDenormal || x87.Signal(X87State.Denormal)))
+                {
+                    X87Result rounded = Extended80Math.RoundToInteger(original, x87.Control);
+                    x87.SetCondition1(rounded.RoundedUp);
+                    if (x87.Signal(rounded.Exceptions) || rounded.Exceptions == Extended80Math.Precision)
+                        x87.WriteRegister(0, rounded.Value);
+                }
+                break;
             case (0xd9, 0xf6 or 0xf7): // FDECSTP / FINCSTP
                 x87.AdjustTop(modRm == 0xf6 ? -1 : 1);
                 break;
@@ -152,6 +171,17 @@ public sealed partial class Processor
             return;
         }
 
+        if (opcode is 0xda or 0xde)
+        {
+            int bytes = opcode == 0xda ? 4 : 2;
+            Extended80 value = Extended80Math.FromInteger(ReadX87Integer(operand, bytes));
+            if (operation is 2 or 3)
+                CompareX87Value(value, unordered: false, integerFlags: false, pops: operation == 3 ? 1 : 0);
+            else
+                ApplyX87Arithmetic(0, value, DecodeX87Operation(operation, destinationIsTop: true), pop: false);
+            return;
+        }
+
         switch ((opcode, operation))
         {
             case (0xd9, 0): // FLD m32fp
@@ -159,6 +189,17 @@ public sealed partial class Processor
                 break;
             case (0xdd, 0): // FLD m64fp
                 LoadIeeeFloat(ReadLinearValue(ResolveOperandAddress(operand, 8, write: false), 8), 52, 11);
+                break;
+            case (0xd9 or 0xdd, 2 or 3): // FST / FSTP m32fp or m64fp
+                StoreX87NarrowFloat(operand, opcode == 0xd9 ? 4 : 8, pop: operation == 3);
+                break;
+            case (0xdb, 0) or (0xdf, 0) or (0xdf, 5): // FILD
+                int integerBytes = opcode == 0xdb ? 4 : operation == 0 ? 2 : 8;
+                x87.Push(Extended80Math.FromInteger(ReadX87Integer(operand, integerBytes)));
+                break;
+            case (0xdb or 0xdf, 2 or 3) or (0xdf, 7): // FIST / FISTP
+                int storeBytes = opcode == 0xdb ? 4 : operation == 7 ? 8 : 2;
+                StoreX87Integer(operand, storeBytes, pop: operation != 2);
                 break;
             case (0xdb, 5): // FLD m80fp
                 uint sourceAddress = ResolveOperandAddress(operand, 10, write: false);
@@ -168,14 +209,9 @@ public sealed partial class Processor
                 break;
             case (0xdb, 7): // FSTP m80fp
                 uint destinationAddress = ResolveOperandAddress(operand, 10, write: true);
+                ValidateX87Store(destinationAddress, 10);
                 if (x87.ReadRegister(0, out Extended80 value))
                 {
-                    // Check both pages before writing a split extended operand.
-                    if ((Cr0 & PagingEnable) != 0 && (destinationAddress & PageMask) > PageMask - 9)
-                    {
-                        WalkPages(destinationAddress, write: true);
-                        WalkPages(unchecked(destinationAddress + 9), write: true);
-                    }
                     WriteLinear(destinationAddress, 8, value.Significand);
                     WriteLinear(unchecked(destinationAddress + 8), 2, value.SignExponent);
                     x87.Pop();
@@ -200,6 +236,61 @@ public sealed partial class Processor
             default:
                 throw new NotSupportedException($"x87 memory encoding {opcode:X2} /{operation} is not implemented.");
         }
+    }
+
+    private long ReadX87Integer(Operand source, int bytes)
+    {
+        ulong encoded = ReadLinearValue(ResolveOperandAddress(source, bytes, write: false), bytes);
+        return bytes switch
+        {
+            2 => unchecked((short)encoded),
+            4 => unchecked((int)encoded),
+            _ => unchecked((long)encoded)
+        };
+    }
+
+    private void StoreX87Integer(Operand operand, int bytes, bool pop)
+    {
+        uint address = ResolveOperandAddress(operand, bytes, write: true);
+        ValidateX87Store(address, bytes);
+        if (!x87.ReadRegister(0, out Extended80 value))
+            return;
+
+        (ulong encoding, ushort exceptions, bool roundedUp) = Extended80Math.ToInteger(value, bytes * 8, x87.Control);
+        x87.SetCondition1(roundedUp);
+        if (!x87.Signal(exceptions) && exceptions != Extended80Math.Precision)
+            return;
+        WriteLinear(address, bytes, encoding);
+        if (pop)
+            x87.Pop();
+    }
+
+    private void StoreX87NarrowFloat(Operand operand, int bytes, bool pop)
+    {
+        uint address = ResolveOperandAddress(operand, bytes, write: true);
+        ValidateX87Store(address, bytes);
+        if (!x87.ReadRegister(0, out Extended80 value))
+            return;
+
+        (ulong encoding, ushort exceptions, bool roundedUp) = Extended80Math.ToIeee(
+            value, bytes == 4 ? 23 : 52, bytes == 4 ? 8 : 11, x87.Control);
+        x87.SetCondition1(roundedUp);
+        if (!x87.Signal(exceptions) && (exceptions & ~Extended80Math.Precision & ~x87.Control) != 0)
+            return;
+        WriteLinear(address, bytes, encoding);
+        if (pop)
+            x87.Pop();
+    }
+
+    private void ValidateX87Store(uint address, int bytes)
+    {
+        if ((Cr0 & PagingEnable) == 0)
+            return;
+
+        WalkPages(address, write: true);
+        uint end = unchecked(address + (uint)bytes - 1);
+        if ((address ^ end) > PageMask)
+            WalkPages(end, write: true);
     }
 
     private void LoadIeeeFloat(ulong encoding, int fractionBits, int exponentBits)
