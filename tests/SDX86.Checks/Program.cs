@@ -1,24 +1,63 @@
 using SDX86.Core;
 using Turtel.X86;
+using System.Text.Json;
 
-Action[] checks = [ResetState, RomAliases, PhysicalMap, A20Mask, ResetVectorExecution, IncompleteInstruction];
+if (args is ["--rom", string path])
+{
+    PrintRomSnapshot(path);
+    return 0;
+}
+
+(string Name, Action Run)[] checks =
+[
+    (nameof(ResetState), ResetState),
+    (nameof(RomAliases), RomAliases),
+    (nameof(PhysicalMap), PhysicalMap),
+    (nameof(A20Mask), A20Mask),
+    (nameof(ResetVectorExecution), ResetVectorExecution),
+    (nameof(IncompleteInstruction), IncompleteInstruction),
+    (nameof(InstructionTooLong), InstructionTooLong),
+    (nameof(MemoryOperandLimit), MemoryOperandLimit)
+];
 int failures = 0;
-foreach (Action check in checks)
+foreach ((string name, Action run) in checks)
 {
     try
     {
-        check();
-        Console.WriteLine($"PASS {check.Method.Name}");
+        run();
+        Console.WriteLine($"PASS {name}");
     }
     catch (Exception error)
     {
         failures++;
-        Console.Error.WriteLine($"FAIL {check.Method.Name}: {error}");
+        Console.Error.WriteLine($"FAIL {name}: {error}");
     }
 }
 
 Console.WriteLine($"{checks.Length - failures} passed, {failures} failed");
 return failures == 0 ? 0 : 1;
+
+static void PrintRomSnapshot(string path)
+{
+    var board = new BoardMemory(16, File.ReadAllBytes(path));
+    var cpu = new Processor(board);
+    for (int steps = 0; cpu.InstructionLinearAddress != 0xf0800; steps++)
+    {
+        if (steps == 100)
+            throw new InvalidOperationException("The ROM did not reach the fixture endpoint.");
+        cpu.Step();
+    }
+
+    string[] registerNames = ["EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI"];
+    var snapshot = new Dictionary<string, object>();
+    for (int index = 0; index < registerNames.Length; index++)
+        snapshot.Add(registerNames[index], cpu.GeneralRegisters[index]);
+    int[] memory = new int[8];
+    for (int index = 0; index < memory.Length; index++)
+        memory[index] = board.ReadByte(0x200 + (ulong)index);
+    snapshot.Add("memory", memory);
+    Console.WriteLine(JsonSerializer.Serialize(snapshot));
+}
 
 static void ResetState()
 {
@@ -122,6 +161,38 @@ static void IncompleteInstruction()
     Throws<NotSupportedException>(cpu.Step);
     Equal(0xffffu, cpu.Eip);
     Equal(0u, cpu.GeneralRegisters[0]);
+}
+
+static void InstructionTooLong()
+{
+    byte[] rom = new byte[65536];
+    new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+    // Fourteen operand-size prefixes and an opcode fit. Fifteen prefixes and an opcode do not.
+    Array.Fill(rom, (byte)0x66, 0, 14);
+    rom[14] = 0x90;
+    Array.Fill(rom, (byte)0x66, 15, 15);
+    rom[30] = 0x90;
+    var cpu = new Processor(new BoardMemory(2, rom));
+    cpu.Step();
+    cpu.Step();
+    Equal(15u, cpu.Eip);
+    Throws<NotSupportedException>(cpu.Step);
+    Equal(15u, cpu.Eip);
+}
+
+static void MemoryOperandLimit()
+{
+    byte[] rom = new byte[65536];
+    new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+    // MOV AX,1234; MOV [FFFF],AX. The whole word must fit before writing the first byte.
+    new byte[] { 0xb8, 0x34, 0x12, 0x89, 0x06, 0xff, 0xff }.CopyTo(rom, 0);
+    var board = new BoardMemory(2, rom);
+    var cpu = new Processor(board);
+    cpu.Step();
+    cpu.Step();
+    Throws<NotSupportedException>(cpu.Step);
+    Equal(3u, cpu.Eip);
+    Equal((byte)0, board.ReadByte(0xffff));
 }
 
 static void Equal<T>(T expected, T actual) where T : IEquatable<T>

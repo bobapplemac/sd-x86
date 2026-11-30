@@ -1,0 +1,89 @@
+"""Compare an assembled reset ROM in Turtel and QEMU's Pentium II model."""
+import argparse
+import json
+import pathlib
+import re
+import subprocess
+import tempfile
+import time
+
+
+def qemu_snapshot(command, rom, data_directory):
+    arguments = [
+        command, "-machine", "pc,accel=tcg", "-cpu", "pentium2", "-m", "16",
+        "-nodefaults", "-display", "none", "-nic", "none", "-bios", str(rom),
+        "-qmp", "stdio", "-S",
+    ]
+    if data_directory:
+        arguments.extend(["-L", data_directory])
+
+    with subprocess.Popen(arguments, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          text=True, bufsize=1) as emulator:
+        try:
+            def receive():
+                line = emulator.stdout.readline()
+                if not line:
+                    raise RuntimeError("QEMU closed its monitor")
+                return json.loads(line)
+
+            def execute(name, **parameters):
+                message = {"execute": name, "arguments": parameters}
+                emulator.stdin.write(json.dumps(message) + "\n")
+                emulator.stdin.flush()
+                while True:
+                    response = receive()
+                    if "return" in response:
+                        return response["return"]
+                    if "error" in response:
+                        raise RuntimeError(response["error"])
+
+            receive()
+            execute("qmp_capabilities")
+            execute("cont")
+            deadline = time.monotonic() + 3
+            while True:
+                registers = execute("human-monitor-command", **{"command-line": "info registers"})
+                if "HLT=1" in registers:
+                    break
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("ROM did not reach HLT")
+                time.sleep(0.01)
+
+            if "EIP=00000801" not in registers:
+                raise RuntimeError(f"QEMU halted outside the fixture endpoint:\n{registers}")
+            memory = execute("human-monitor-command", **{"command-line": "xp /8bx 0x200"})
+            values = dict(re.findall(r"\b(EAX|ECX|EDX|EBX|ESP|EBP|ESI|EDI)=([0-9a-fA-F]{8})", registers))
+            result = {name: int(value, 16) for name, value in values.items()}
+            result["memory"] = [int(value, 16) for value in re.findall(r"\b0x([0-9a-fA-F]{2})\b", memory)]
+            return result
+        finally:
+            emulator.kill()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--nasm", default="nasm")
+    parser.add_argument("--qemu", default="qemu-system-i386")
+    parser.add_argument("--qemu-data")
+    parser.add_argument("--dotnet", default="dotnet")
+    parser.add_argument("--checks", type=pathlib.Path)
+    options = parser.parse_args()
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    subprocess.run([options.qemu, "--version"], check=True)
+    subprocess.run([options.nasm, "-v"], check=True)
+    with tempfile.TemporaryDirectory() as directory:
+        rom = pathlib.Path(directory) / "test.bin"
+        source = root / "tests" / "fixtures" / "real-mode-mov.asm"
+        subprocess.run([options.nasm, "-f", "bin", str(source), "-o", str(rom)], check=True)
+        checks = options.checks or root / "tests" / "SDX86.Checks" / "bin" / "Release" / "net10.0" / "SDX86.Checks.dll"
+        observed = subprocess.check_output([options.dotnet, str(checks), "--rom", str(rom)], text=True)
+        actual = json.loads(observed)
+        reference = qemu_snapshot(options.qemu, rom, options.qemu_data)
+        if len(reference) != 9 or len(reference["memory"]) != 8 or actual != reference:
+            raise SystemExit(f"Snapshot mismatch\nTurtel: {actual}\nQEMU:   {reference}")
+        print(f"PASS reset-to-real-mode MOV snapshot: {actual}")
+
+
+if __name__ == "__main__":
+    main()
