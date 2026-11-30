@@ -5,12 +5,14 @@ public sealed partial class Processor
     private const uint Signature = 0x0610;
 
     private readonly IPhysicalMemory memory;
+    private readonly IPortBus? ports;
     private readonly uint[] registers = new uint[8];
 
-    public Processor(IPhysicalMemory memory)
+    public Processor(IPhysicalMemory memory, IPortBus? ports = null)
     {
         ArgumentNullException.ThrowIfNull(memory);
         this.memory = memory;
+        this.ports = ports;
         Reset();
     }
 
@@ -37,6 +39,10 @@ public sealed partial class Processor
         registers[2] = Signature; // EDX uses encoding index 2.
         Eip = 0xfff0;
         EFlags = 2;
+        Halted = false;
+        interruptInhibition = 0;
+        ResetTaskRegisters();
+        Array.Clear(directoryPointers);
         Cr0 = 0x6000_0010;
         Cr2 = Cr3 = Cr4 = 0;
 

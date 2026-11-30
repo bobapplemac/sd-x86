@@ -18,7 +18,13 @@ public sealed partial class Processor
         SetStackOffset(offset);
     }
 
-    private uint ReadStack(int bytes) => ReadOperand(new Operand(-1, Segment.Ss, StackOffset), bytes);
+    private uint ReadStack(int bytes, uint displacement = 0)
+    {
+        uint offset = unchecked(StackOffset + displacement);
+        if ((Ss.Attributes & 0x4000) == 0)
+            offset = (ushort)offset;
+        return ReadOperand(new Operand(-1, Segment.Ss, offset), bytes);
+    }
 
     private uint Pop(int bytes)
     {
@@ -84,6 +90,14 @@ public sealed partial class Processor
         return matched != ((condition & 1) != 0);
     }
 
+    private void Leave(int operandBytes)
+    {
+        uint frame = (Ss.Attributes & 0x4000) != 0 ? registers[5] : (ushort)registers[5];
+        uint previousFrame = ReadOperand(new Operand(-1, Segment.Ss, frame), operandBytes);
+        SetStackOffset(unchecked(frame + (uint)operandBytes));
+        WriteRegister(5, operandBytes, previousFrame);
+    }
+
     private void ReturnNear(byte opcode, int operandBytes, ref uint next)
     {
         uint extra = opcode == 0xc2 ? FetchImmediate(ref next, 2) : 0;
@@ -123,15 +137,16 @@ public sealed partial class Processor
 
     private void PopFlags(int bytes)
     {
-        const uint Trap = 1 << 8;
-        const uint Writable16 = 0x0000_7fd5;
-        const uint Writable32 = 0x0024_7fd5;
         uint value = ReadStack(bytes);
         if ((value & Trap) != 0)
             throw new NotSupportedException("Single-step traps are not implemented.");
 
         AdvanceStack((uint)bytes);
-        uint writable = bytes == 2 ? Writable16 : Writable32;
+        uint writable = bytes == 2 ? WritableFlags16 : WritableFlags32;
+        if (CurrentPrivilegeLevel != 0)
+            writable &= ~0x3000u;
+        if (CurrentPrivilegeLevel > ((EFlags >> 12) & 3))
+            writable &= ~InterruptEnable;
         EFlags = (EFlags & ~(writable | Resume)) | (value & writable);
     }
 }

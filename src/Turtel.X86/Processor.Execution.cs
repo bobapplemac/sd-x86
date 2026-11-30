@@ -5,8 +5,8 @@ public sealed partial class Processor
     /// <summary>Executes one instruction from the implemented subset.</summary>
     public void Step()
     {
-        if ((Cr0 & PagingEnable) != 0)
-            throw new NotSupportedException("Paged execution is not implemented.");
+        if (Halted)
+            throw new InvalidOperationException("The processor is waiting for an interrupt or reset.");
 
         uint next = Eip;
         bool default32 = (Cs.Attributes & 0x4000) != 0;
@@ -115,8 +115,25 @@ public sealed partial class Processor
             case 0xc0 or 0xc1 or >= 0xd0 and <= 0xd3:
                 ExecuteShift(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
+            case 0xc9: // LEAVE
+                Leave(operandBytes);
+                break;
+            case 0xcc or 0xcd: // INT3 / INT imm8
+                byte vector = opcode == 0xcc ? (byte)3 : Fetch(ref next);
+                next = EnterInterrupt(vector, next, software: true);
+                break;
+            case 0xce: // INTO
+                if ((EFlags & Overflow) != 0)
+                    next = EnterInterrupt(4, next, software: true);
+                break;
+            case 0xcf: // IRET
+                next = ReturnFromInterrupt(operandBytes);
+                break;
             case 0xc2 or 0xc3: // RET near
                 ReturnNear(opcode, operandBytes, ref next);
+                break;
+            case >= 0xe4 and <= 0xe7 or >= 0xec and <= 0xef: // IN/OUT
+                ExecutePortIo(opcode, operandBytes, ref next);
                 break;
             case 0xe8: // CALL relative
                 uint target = RelativeTarget(ref next, operandBytes, operandBytes);
@@ -126,8 +143,12 @@ public sealed partial class Processor
             case 0xe9 or 0xeb: // JMP relative
                 next = RelativeTarget(ref next, opcode == 0xeb ? 1 : operandBytes, operandBytes);
                 break;
-            case 0xfa: // CLI
-                EFlags &= ~InterruptEnable;
+            case 0xf4: // HLT
+                RequireRingZero();
+                Halted = true;
+                break;
+            case 0xfa or 0xfb: // CLI/STI
+                ChangeInterruptFlag(enable: opcode == 0xfb);
                 break;
             case 0xfc: // CLD
                 EFlags &= ~Direction;
@@ -145,9 +166,14 @@ public sealed partial class Processor
                 uint offset = FetchImmediate(ref next, operandBytes);
                 ushort selector = (ushort)FetchImmediate(ref next, 2);
                 if ((Cr0 & ProtectionEnable) != 0)
-                    throw new NotSupportedException("Protected-mode far transfers are not implemented.");
-                RequireSegmentRange(0xffff, offset, 1);
-                Cs = new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
+                {
+                    Cs = LoadProtectedCodeSegment(selector, offset);
+                }
+                else
+                {
+                    RequireSegmentRange(0xffff, offset, 1);
+                    Cs = new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
+                }
                 next = offset;
                 break;
             default:
@@ -155,6 +181,8 @@ public sealed partial class Processor
         }
 
         Eip = next;
+        if (interruptInhibition != 0)
+            interruptInhibition--;
     }
 
     private void MoveRegisterOrMemory(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
@@ -199,7 +227,7 @@ public sealed partial class Processor
             throw new NotSupportedException("Delivery of an instruction-length fault is not implemented.");
 
         RequireSegmentRange(Cs.Limit, offset, 1);
-        byte value = memory.ReadByte(unchecked(Cs.Base + offset));
+        byte value = memory.ReadByte(TranslateLinear(unchecked(Cs.Base + offset)));
         offset++;
         return value;
     }

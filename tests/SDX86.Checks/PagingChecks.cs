@@ -1,0 +1,245 @@
+using System.Buffers.Binary;
+using SDX86.Core;
+using Turtel.X86;
+
+internal static class PagingChecks
+{
+    public static void ClassicPagesTranslateAndSetAccessBits()
+    {
+        (BoardMemory board, Processor cpu) = StartPaged(
+        [
+            0x8b, 0x1d, 0, 0, 0x40, 0, // MOV EBX,[400000h]
+            0x89, 0x1d, 4, 0, 0x40, 0  // MOV [400004h],EBX
+        ]);
+
+        Write32(board, 0x1004, 0x3003);
+        Write32(board, 0x3000, 0x0030_0003);
+        Write32(board, 0x30_0000, 0x1234_5678);
+        cpu.Step();
+        Require(cpu.GeneralRegisters[3] == 0x1234_5678, "The read must use the non-identity physical mapping.");
+        Require(Read32(board, 0x1004) == 0x3023, "The PDE must acquire its accessed bit.");
+        Require(Read32(board, 0x3000) == 0x0030_0023, "The read must set accessed without setting dirty.");
+        cpu.Step();
+        Require(Read32(board, 0x30_0004) == 0x1234_5678, "The guest write must reach the mapped physical address.");
+        Require(Read32(board, 0x3000) == 0x0030_0063, "The write must set the PTE dirty bit.");
+    }
+
+    public static void PageProtectionAndSplitStoreRestart()
+    {
+        (BoardMemory board, Processor cpu) = StartPaged(
+        [
+            0xc7, 0x05, 0xff, 0x0f, 0x40, 0, 0x44, 0x33, 0x22, 0x11 // MOV dword [400FFFh],11223344h
+        ]);
+
+        Write32(board, 0x1004, 0x3003);
+        Write32(board, 0x3000, 0x0030_0001); // Supervisor read-only with CR0.WP set.
+        board.WriteByte(0x30_0fff, 0xab);
+        uint entry = cpu.Eip;
+        ExpectFault(cpu, 0x0040_0fff, 3);
+        Require(cpu.Eip == entry && board.ReadByte(0x30_0fff) == 0xab, "Write protection must prevent the data write.");
+
+        Write32(board, 0x3000, 0x0030_0003);
+        ExpectFault(cpu, 0x0040_1000, 2); // The second page is absent.
+        Require(cpu.Eip == entry && board.ReadByte(0x30_0fff) == 0xab, "A split store must preserve the first byte on fault.");
+        Require((Read32(board, 0x3000) & 0x40) == 0, "The first page must remain clean when the split store aborts.");
+
+        Write32(board, 0x3004, 0x0050_0003);
+        cpu.Step();
+        Require(board.ReadByte(0x30_0fff) == 0x44 && Read32(board, 0x50_0000) == 0x0011_2233,
+            "Retry must write both physical pages in little-endian order.");
+    }
+
+    public static void PseLargePageAndReservedBits()
+    {
+        (BoardMemory board, Processor cpu) = StartPaged(
+        [
+            0xa1, 0x34, 0x12, 0x80, 0, // MOV EAX,[801234h]
+            0xa3, 0x38, 0x12, 0x80, 0  // MOV [801238h],EAX
+        ], pse: true);
+
+        Write32(board, 0x1008, 0x0040_1083); // PAT bit reserved on this profile.
+        uint entry = cpu.Eip;
+        ExpectFault(cpu, 0x0080_1234, 9);
+        Require(cpu.Eip == entry, "The reserved-bit fault must preserve EIP.");
+
+        Write32(board, 0x1008, 0x0040_0083);
+        Write32(board, 0x40_1234, 0x89ab_cdef);
+        cpu.Step();
+        cpu.Step();
+        Require(cpu.GeneralRegisters[0] == 0x89ab_cdef && Read32(board, 0x40_1238) == 0x89ab_cdef,
+            "PSE must retain all 22 address offset bits.");
+        Require(Read32(board, 0x1008) == 0x0040_00e3, "The large-page PDE must record accessed and dirty.");
+    }
+
+    public static void PaeUsesCachedRootsAnd36BitFrames()
+    {
+        var bus = new ExtendedBus();
+        var board = bus.LowMemory;
+        byte[] gdt = new byte[32];
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(16), 0x00cf_9b00_0000_ffff);
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(24), 0x00cf_9300_0000_ffff);
+        board.LoadRam(0x8000, gdt);
+
+        byte[] program =
+        [
+            0xb8, 0, 0x10, 0, 0,      // MOV EAX,1000h
+            0x0f, 0x22, 0xd8,         // MOV CR3,EAX
+            0xb8, 0x20, 0, 0, 0,      // MOV EAX,PAE
+            0x0f, 0x22, 0xe0,         // MOV CR4,EAX
+            0xb8, 0x11, 0, 1, 0x80,   // MOV EAX,80010011h
+            0x0f, 0x22, 0xc0,         // MOV CR0,EAX
+            0xa1, 0, 2, 0, 0x40,      // MOV EAX,[40000200h]
+            0xa1, 0, 2, 0, 0x40,
+            0xb8, 0, 0x10, 0, 0,
+            0x0f, 0x22, 0xd8,         // Reload PDPTEs from the same CR3 address.
+            0xa1, 0, 2, 0, 0x40,
+            0xa3, 4, 2, 0, 0x40       // MOV [40000204h],EAX
+        ];
+        board.LoadRam(0x10_0000, program);
+
+        const ulong firstDirectory = 0x1_0000_3000;
+        const ulong firstTable = 0x2_0000_4000;
+        const ulong firstFrame = 0x9_0000_7000;
+        const ulong secondDirectory = 0x1_0000_5000;
+        const ulong largeFrame = 0xb_0040_0000;
+
+        bus.Write(0x1000, 0x2001, 8);
+        bus.Write(0x1008, firstDirectory | 1, 8);
+        bus.Write(0x2000, 0x3003, 8);
+        bus.Write(0x3800, 0x10_0003, 8);
+        bus.Write(firstDirectory, firstTable | 3, 8);
+        bus.Write(firstTable, firstFrame | 3 | (1UL << 36), 8);
+        bus.Write(firstFrame + 0x200, 0x7856_3412, 4);
+        bus.Write(secondDirectory, largeFrame | 0x83, 8);
+        bus.Write(largeFrame + 0x200, 0x4433_2211, 4);
+
+        var cpu = new Processor(bus);
+        cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 31), 0x10, 0x18, 0x0010_0000, new uint[8]);
+        for (int step = 0; step < 6; step++)
+            cpu.Step();
+
+        ExpectFault(cpu, 0x4000_0200, 9);
+        bus.Write(firstTable, firstFrame | 3, 8);
+        cpu.Step();
+        Require(cpu.GeneralRegisters[0] == 0x7856_3412, "PAE must retain physical bits 35:32.");
+        Require(bus.Read(firstTable, 8) == (firstFrame | 0x23), "The high PTE must record accessed.");
+
+        bus.Write(0x1008, secondDirectory | 0x03, 8); // PDPTE bit 1 is reserved.
+        cpu.Step();
+        Require(cpu.GeneralRegisters[0] == 0x7856_3412, "PDPTE writes do not replace the loaded pointer immediately.");
+        cpu.Step();
+        uint reloadEip = cpu.Eip;
+        try
+        {
+            cpu.Step();
+            throw new InvalidOperationException("A present PDPTE with a reserved bit must fail the reload.");
+        }
+        catch (NotSupportedException error) when (error.Message.Contains("PDPTE"))
+        {
+            Require(cpu.Eip == reloadEip && cpu.Cr3 == 0x1000, "An invalid PDPTE load must preserve EIP and CR3.");
+        }
+
+        bus.Write(0x1008, secondDirectory | 1, 8);
+        cpu.Step();
+        cpu.Step();
+        cpu.Step();
+        Require(cpu.GeneralRegisters[0] == 0x4433_2211 && bus.Read(largeFrame + 0x204, 4) == 0x4433_2211,
+            "PAE 2 MiB mapping must use the reloaded high frame without CR4.PSE.");
+        Require(bus.Read(secondDirectory, 8) == (largeFrame | 0xe3), "The large PAE PDE must record accessed and dirty.");
+    }
+
+    private sealed class ExtendedBus : IPhysicalMemory
+    {
+        private readonly Dictionary<ulong, byte> highMemory = [];
+        public BoardMemory LowMemory { get; } = new(8);
+
+        public byte ReadByte(ulong address) =>
+            address <= uint.MaxValue ? LowMemory.ReadByte(address) : highMemory.GetValueOrDefault(address);
+
+        public void WriteByte(ulong address, byte value)
+        {
+            if (address <= uint.MaxValue)
+                LowMemory.WriteByte(address, value);
+            else
+                highMemory[address] = value;
+        }
+
+        public void Write(ulong address, ulong value, int bytes)
+        {
+            for (int i = 0; i < bytes; i++)
+                WriteByte(address + (uint)i, (byte)(value >> (i * 8)));
+        }
+
+        public ulong Read(ulong address, int bytes)
+        {
+            ulong value = 0;
+            for (int i = 0; i < bytes; i++)
+                value |= (ulong)ReadByte(address + (uint)i) << (i * 8);
+            return value;
+        }
+    }
+
+    private static (BoardMemory Board, Processor Cpu) StartPaged(byte[] payload, bool pse = false)
+    {
+        var board = new BoardMemory(8);
+        byte[] gdt = new byte[32];
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(16), 0x00cf_9b00_0000_ffff);
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(24), 0x00cf_9300_0000_ffff);
+        board.LoadRam(0x8000, gdt);
+
+        byte[] setup =
+        [
+            0xb8, 0, 0x10, 0, 0,                            // MOV EAX,1000h
+            0x0f, 0x22, 0xd8,                               // MOV CR3,EAX
+            0xb8, pse ? (byte)0x10 : (byte)0, 0, 0, 0,      // MOV EAX,CR4 value
+            0x0f, 0x22, 0xe0,                               // MOV CR4,EAX
+            0xb8, 0x11, 0, 1, 0x80,                        // MOV EAX,80010011h
+            0x0f, 0x22, 0xc0                                // MOV CR0,EAX
+        ];
+        board.LoadRam(0x10_0000, setup);
+        board.LoadRam(0x10_0000u + (uint)setup.Length, payload);
+        Write32(board, 0x1000, 0x2003);
+        Write32(board, 0x2400, 0x0010_0003); // Identity-map the instruction page.
+        var cpu = new Processor(board);
+        cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 31), 0x10, 0x18, 0x10_0000, new uint[8]);
+        for (int step = 0; step < 6; step++)
+            cpu.Step();
+        return (board, cpu);
+    }
+
+    private static void ExpectFault(Processor cpu, uint address, uint errorCode)
+    {
+        try
+        {
+            cpu.Step();
+        }
+        catch (CpuPageFault fault)
+        {
+            Require(fault.Address == address && cpu.Cr2 == address && fault.ErrorCode == errorCode,
+                $"Expected page fault {errorCode:X} at {address:X8}, got {fault.ErrorCode:X} at {fault.Address:X8}.");
+            return;
+        }
+        throw new InvalidOperationException("The access should have raised a page fault.");
+    }
+
+    private static uint Read32(BoardMemory board, ulong address)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        for (int index = 0; index < bytes.Length; index++)
+            bytes[index] = board.ReadByte(address + (uint)index);
+        return BinaryPrimitives.ReadUInt32LittleEndian(bytes);
+    }
+
+    private static void Write32(BoardMemory board, uint address, uint value)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+        board.LoadRam(address, bytes);
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidOperationException(message);
+    }
+}

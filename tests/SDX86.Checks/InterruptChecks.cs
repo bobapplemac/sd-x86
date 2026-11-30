@@ -1,0 +1,134 @@
+using System.Buffers.Binary;
+using SDX86.Core;
+using Turtel.X86;
+
+internal static class InterruptChecks
+{
+    public static void PicInterruptWakesHaltedRealModeProcessor()
+    {
+        byte[] rom = new byte[65536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+        byte[] program =
+        [
+            0xbc, 0, 0x80, // MOV SP,8000h
+            0xb0, 0xfd,    // MOV AL,FDh
+            0xe6, 0x21,    // OUT 21h,AL
+            0xfb,           // STI
+            0xf4,           // HLT
+            0xbb, 0x42, 0x42
+        ];
+        program.CopyTo(rom, 0);
+        byte[] handler = [0xb8, 0xcd, 0xab, 0xb0, 0x20, 0xe6, 0x20, 0xcf];
+        handler.CopyTo(rom, 0x100);
+
+        var board = new BoardMemory(2, rom);
+        board.LoadRam(9 * 4, [0, 1, 0, 0xf0]); // IRQ1's reset vector points to F000:0100.
+        var ports = new AtPortBus(board);
+        var cpu = new Processor(board, ports);
+        for (int step = 0; step < 4; step++)
+            cpu.Step();
+        ports.Pic.SetIrq(1, asserted: true);
+        Require(ports.Pic.InterruptPending && !cpu.CanAcceptMaskableInterrupt, "IF must initially mask the PIC.");
+        cpu.Step(); // STI
+        Require(!cpu.CanAcceptMaskableInterrupt && !cpu.DeliverMaskableInterrupt(9),
+            "STI must inhibit interrupts at the following instruction boundary.");
+        cpu.Step(); // HLT
+        Require(cpu.Halted && cpu.CanAcceptMaskableInterrupt, "HLT must retire before the interrupt is delivered.");
+        Require(cpu.DeliverMaskableInterrupt(ports.Pic.Acknowledge()), "The CPU must accept the PIC vector.");
+        ports.Pic.SetIrq(1, asserted: false);
+        Require(!cpu.Halted && !cpu.CanAcceptMaskableInterrupt && cpu.Eip == 0x100,
+            "Real-address entry must wake the CPU and clear IF.");
+        Require(cpu.GeneralRegisters[4] == 0x7ffa && board.ReadByte(0x7ffa) == 9,
+            "The interrupt frame must save the address immediately after HLT.");
+
+        for (int step = 0; step < 4; step++)
+            cpu.Step();
+        Require(cpu.Eip == 9 && cpu.CanAcceptMaskableInterrupt && cpu.GeneralRegisters[4] == 0x8000,
+            "IRET must restore IF, IP and SP.");
+        cpu.Step();
+        Require(cpu.GeneralRegisters[3] == 0x4242, "Execution must resume after the halt.");
+        ports.Pic.WritePort(0x20, 0x0b);
+        Require(ports.Pic.ReadPort(0x20) == 0, "The guest's EOI must clear the PIC ISR.");
+    }
+
+    public static void ProtectedInterruptAndTrapGateFrames()
+    {
+        var board = new BoardMemory(2);
+        byte[] gdt = new byte[32];
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(16), 0x00cf_9b00_0000_ffff);
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(24), 0x00cf_9300_0000_ffff);
+        board.LoadRam(0x8000, gdt);
+        board.LoadRam(0x25000, [0xff, 0x03, 0, 0x60, 2, 0]); // IDTR at 26000h, limit 03FFh.
+        board.LoadRam(0x26180, [0, 1, 0x10, 0, 0, 0x8e, 0x10, 0]); // 32-bit interrupt gate.
+        board.LoadRam(0x26188, [0, 1, 0x10, 0, 0, 0x8f, 0x10, 0]); // 32-bit trap gate.
+        board.LoadRam(0x10_0000, [0x0f, 1, 0x1d, 0, 0x50, 2, 0, 0xfb, 0x90, 0xcd, 0x30, 0xcd, 0x31]);
+        board.LoadRam(0x10_0100, [0xcf]); // IRETD uses the current code segment operand size.
+        var cpu = new Processor(board);
+        uint[] registers = [0, 0, 0, 0, 0x20000, 0, 0, 0];
+        cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 31), 0x10, 0x18, 0x10_0000, registers);
+        for (int step = 0; step < 4; step++)
+            cpu.Step();
+
+        Require(cpu.Eip == 0x10_0100 && !cpu.CanAcceptMaskableInterrupt, "Interrupt gates must clear IF.");
+        Require(cpu.GeneralRegisters[4] == 0x1fff4, "A same-level 32-bit gate must push three doublewords.");
+        cpu.Step();
+        Require(cpu.Eip == 0x10_000b && cpu.CanAcceptMaskableInterrupt, "IRETD must restore the first return address and IF.");
+        cpu.Step();
+        Require(cpu.Eip == 0x10_0100 && cpu.CanAcceptMaskableInterrupt, "Trap gates must preserve IF.");
+        cpu.Step();
+        Require(cpu.Eip == 0x10_000d && cpu.GeneralRegisters[4] == 0x20000, "The second IRETD must restore EIP and ESP.");
+    }
+
+    public static void ByteAndWidePortIo()
+    {
+        byte[] image = new byte[65536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(image, 0xfff0);
+        byte[] program =
+        [
+            0x66, 0xb8, 0x78, 0x56, 0x34, 0x12, // MOV EAX,12345678h
+            0xe4, 0x92,                         // IN AL,92h
+            0xba, 0xc0, 0x03,                   // MOV DX,03C0h
+            0xef,                               // OUT DX,AX
+            0x66, 0xed                         // IN EAX,DX
+        ];
+        program.CopyTo(image, 0);
+        var board = new BoardMemory(2, image);
+        var ports = new ProbePorts();
+        var cpu = new Processor(board, ports);
+        for (int step = 0; step < 6; step++)
+            cpu.Step();
+        Require(ports.Accesses.SequenceEqual(new[]
+        {
+            (Port: (ushort)0x92, Width: 1, Written: (uint?)null),
+            (Port: (ushort)0x3c0, Width: 2, Written: (uint?)0x56fe),
+            (Port: (ushort)0x3c0, Width: 4, Written: (uint?)null)
+        }), "The CPU must use the encoded port, direction and operand width.");
+        Require(cpu.GeneralRegisters[0] == 0x7654_3210, "A dword IN must replace EAX.");
+
+        var at = new AtPortBus(board);
+        at.Write(0x92, 1, 1);
+        Require(!board.A20Enabled && at.Read(0x92, 1) == 0, "Fast A20 must follow bit 1 of port 92h.");
+        Require(at.ConsumeResetRequest() && !at.ConsumeResetRequest(), "Fast reset must latch one request.");
+        at.Write(0x92, 2, 3);
+        Require(!at.ConsumeResetRequest() && !board.A20Enabled, "Wide writes must not address byte-only AT glue.");
+    }
+
+    private sealed class ProbePorts : IPortBus
+    {
+        public List<(ushort Port, int Width, uint? Written)> Accesses { get; } = [];
+
+        public uint Read(ushort port, int bytes)
+        {
+            Accesses.Add((port, bytes, null));
+            return bytes == 1 ? 0xfeu : 0x7654_3210u;
+        }
+
+        public void Write(ushort port, int bytes, uint value) => Accesses.Add((port, bytes, value));
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidOperationException(message);
+    }
+}

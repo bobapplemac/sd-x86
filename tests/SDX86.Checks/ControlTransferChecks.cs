@@ -77,6 +77,47 @@ internal static class ControlTransferChecks
         Require(processor.GeneralRegisters[3] == 0x7856_3412, "The data read must use the new segment base.");
     }
 
+    public static void LoadsLocalAndTaskDescriptors()
+    {
+        var board = new BoardMemory(2);
+        byte[] gdt = new byte[48];
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(16), 0x00cf_9b00_0000_ffff);
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(24), 0x00cf_9300_0000_ffff);
+        // 32-bit TSS at 30000h, limit 67h. LDT at 28000h with one entry.
+        gdt[32] = 0x67;
+        gdt[36] = 3;
+        gdt[37] = 0x89;
+        gdt[40] = 7;
+        gdt[43] = 0x80;
+        gdt[44] = 2;
+        gdt[45] = 0x82;
+        board.LoadRam(0x8000, gdt);
+        board.LoadRam(0x28000, [0xff, 0, 0, 0, 4, 0x92, 0x40, 0]);
+        board.LoadRam(0x40000, [0x56, 0x34, 0x12, 0x78]);
+        board.LoadRam(0x10_0000,
+        [
+            0xb8, 0x20, 0, 0, 0, // MOV EAX,20h
+            0x0f, 0x00, 0xd8,    // LTR AX
+            0x0f, 0x00, 0xc9,    // STR ECX
+            0xb8, 0x28, 0, 0, 0, // MOV EAX,28h
+            0x0f, 0x00, 0xd0,    // LLDT AX
+            0xb8, 4, 0, 0, 0,    // MOV EAX,4h (index 0 in the LDT)
+            0x8e, 0xd8,          // MOV DS,AX
+            0xa1, 0, 0, 0, 0     // MOV EAX,[0]
+        ]);
+        var cpu = new Processor(board);
+        cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 47), 0x10, 0x18, 0x10_0000, new uint[8]);
+        for (int step = 0; step < 8; step++)
+            cpu.Step();
+
+        Require(cpu.TaskRegister == new SegmentState(0x20, 0x30000, 0x67, 0x8b), "LTR must cache the busy TSS descriptor.");
+        Require(board.ReadByte(0x8025) == 0x8b && cpu.GeneralRegisters[1] == 0x20,
+            "LTR must set the busy bit, and STR must read back the selector.");
+        Require(cpu.Ldtr == new SegmentState(0x28, 0x28000, 7, 0x82) && cpu.Ds.Selector == 4,
+            "LLDT must permit loading a data selector from the LDT.");
+        Require(cpu.GeneralRegisters[0] == 0x7812_3456, "The data access must use the LDT descriptor base.");
+    }
+
     private static void Require(bool condition, string message)
     {
         if (!condition)

@@ -7,12 +7,16 @@ public sealed partial class Processor
         byte opcode = Fetch(ref next);
         switch (opcode)
         {
+            case 0x00:
+                ExecuteTaskRegisterInstruction(operandBytes, address32, segmentOverride, ref next);
+                break;
             case 0x01:
                 byte modRm = Fetch(ref next);
                 int operation = (modRm >> 3) & 7;
                 Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
                 if (!operand.IsRegister && operation is 2 or 3)
                 {
+                    RequireRingZero();
                     uint address = ResolveOperandAddress(operand, 6, write: false);
                     ushort limit = (ushort)ReadLinear(address, 2);
                     uint tableBase = ReadLinear(unchecked(address + 2), 4);
@@ -25,7 +29,18 @@ public sealed partial class Processor
                     break;
                 }
 
+                if (!operand.IsRegister && operation == 7) // INVLPG
+                {
+                    RequireRingZero();
+                    ResolveOperandAddress(operand, 1, write: false);
+                    // No translation cache is kept by Turtel.
+                    break;
+                }
+
                 throw new NotSupportedException($"0F 01 /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+            case 0x20 or 0x22: // MOV to/from control registers
+                MoveControlRegister(opcode, ref next);
+                break;
             case >= 0x40 and <= 0x4f: // CMOVcc
                 byte cmovModRm = Fetch(ref next);
                 Operand cmovSource = DecodeOperand(cmovModRm, address32, segmentOverride, ref next);
@@ -79,35 +94,106 @@ public sealed partial class Processor
         ushort selector = (ushort)ReadOperand(operand, 2);
         SegmentState state = (Cr0 & ProtectionEnable) == 0
             ? GetSegment(destination) with { Selector = selector, Base = (uint)selector << 4 }
-            : LoadRingZeroDataSegment(destination, selector);
+            : LoadProtectedDataSegment(destination, selector);
 
         switch (destination)
         {
             case Segment.Es: Es = state; break;
-            case Segment.Ss: Ss = state; break;
+            case Segment.Ss:
+                Ss = state;
+                interruptInhibition = 2;
+                break;
             case Segment.Ds: Ds = state; break;
             case Segment.Fs: Fs = state; break;
             case Segment.Gs: Gs = state; break;
         }
     }
 
-    private SegmentState LoadRingZeroDataSegment(Segment destination, ushort selector)
+    private int CurrentPrivilegeLevel => (Cr0 & ProtectionEnable) == 0 ? 0 : Cs.Selector & 3;
+
+    private void RequireRingZero()
+    {
+        if (CurrentPrivilegeLevel != 0)
+            throw new NotSupportedException("Delivery of a privilege fault is not implemented.");
+    }
+
+    private SegmentState LoadProtectedDataSegment(Segment destination, ushort selector)
     {
         if (destination != Segment.Ss && (selector & ~3) == 0)
             return new SegmentState(selector, 0, 0, 0);
 
-        // The current protected-mode interpreter runs at ring 0 with a GDT.
-        if (selector == 0 || (selector & 7) != 0 || (uint)selector + 7 > Gdtr.Limit)
-            throw new NotSupportedException("Delivery of a segment selector fault is not implemented.");
+        SegmentState segment = ReadSegmentDescriptor(selector, out uint address);
+        if ((segment.Attributes & 0x90) != 0x90)
+            throw new NotSupportedException("Delivery of a fault for an absent or system descriptor is not implemented.");
 
-        uint address = unchecked(Gdtr.Base + selector);
+        int requestedPrivilege = selector & 3;
+        int descriptorPrivilege = (segment.Attributes >> 5) & 3;
+        bool code = (segment.Attributes & 8) != 0;
+        bool writableOrReadable = (segment.Attributes & 2) != 0;
+        bool conformingCode = code && (segment.Attributes & 4) != 0;
+        if (destination == Segment.Ss)
+        {
+            if (code || !writableOrReadable || requestedPrivilege != CurrentPrivilegeLevel ||
+                descriptorPrivilege != CurrentPrivilegeLevel)
+                throw new NotSupportedException("Delivery of a stack-segment load fault is not implemented.");
+        }
+        else if ((code && !writableOrReadable) ||
+            (!conformingCode && Math.Max(CurrentPrivilegeLevel, requestedPrivilege) > descriptorPrivilege))
+        {
+            throw new NotSupportedException("Delivery of a data-segment load fault is not implemented.");
+        }
+
+        return MarkDescriptorAccessed(segment, address);
+    }
+
+    private SegmentState LoadProtectedCodeSegment(ushort selector, uint offset)
+    {
+        SegmentState segment = ReadSegmentDescriptor(selector, out uint address);
+        if ((segment.Attributes & 0x98) != 0x98)
+            throw new NotSupportedException("Far transfers through system or absent descriptors are not implemented.");
+
+        int descriptorPrivilege = (segment.Attributes >> 5) & 3;
+        bool conforming = (segment.Attributes & 4) != 0;
+        int privilege = CurrentPrivilegeLevel;
+        if (conforming ? descriptorPrivilege > privilege : descriptorPrivilege != privilege || (selector & 3) > privilege)
+            throw new NotSupportedException("Delivery of a code-segment privilege fault is not implemented.");
+
+        RequireSegmentRange(segment.Limit, offset, 1);
+        return MarkDescriptorAccessed(segment, address) with { Selector = (ushort)((selector & ~3) | privilege) };
+    }
+
+    private SegmentState ReadSegmentDescriptor(ushort selector, out uint address, bool globalOnly = false)
+    {
+        uint offset = (uint)selector & 0xfff8;
+        bool local = (selector & 4) != 0;
+        uint tableBase;
+        uint tableLimit;
+        if (local)
+        {
+            if (globalOnly || (Ldtr.Selector & ~3) == 0 || (Ldtr.Attributes & 0x9f) != 0x82)
+                throw new NotSupportedException("Delivery of an LDT selector fault is not implemented.");
+            tableBase = Ldtr.Base;
+            tableLimit = Ldtr.Limit;
+        }
+        else
+        {
+            if (offset == 0)
+                throw new NotSupportedException("Delivery of a null selector fault is not implemented.");
+            tableBase = Gdtr.Base;
+            tableLimit = Gdtr.Limit;
+        }
+
+        if (offset + 7 > tableLimit)
+            throw new NotSupportedException("Delivery of a segment selector limit fault is not implemented.");
+        address = unchecked(tableBase + offset);
         ulong descriptor = ReadLinear(address, 4) | ((ulong)ReadLinear(unchecked(address + 4), 4) << 32);
-        SegmentState segment = DecodeDescriptor(selector, descriptor);
-        if ((segment.Attributes & 0xfc) != 0x90 || (destination == Segment.Ss && (segment.Attributes & 2) == 0))
-            throw new NotSupportedException("Only ring-0 normal data segment loads are implemented.");
+        return DecodeDescriptor(selector, descriptor);
+    }
 
+    private SegmentState MarkDescriptorAccessed(SegmentState segment, uint address)
+    {
         if ((segment.Attributes & 1) == 0)
-            memory.WriteByte(unchecked(address + 5), (byte)(segment.Attributes | 1));
+            WriteLinear(unchecked(address + 5), 1, (byte)(segment.Attributes | 1));
         return segment with { Attributes = (ushort)(segment.Attributes | 1) };
     }
 }

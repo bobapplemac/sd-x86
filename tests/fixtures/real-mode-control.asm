@@ -19,11 +19,14 @@ org 0
     jmp 0xf000:0x0800
 
 calculate:
+    push bp
+    mov bp, sp
     lea ax, [si+3]
     shl ax, 1
     pushf
     pop bx
     and bx, 0xffeF         ; AF is undefined after SHL.
+    leave
     ret
 
 unexpected:

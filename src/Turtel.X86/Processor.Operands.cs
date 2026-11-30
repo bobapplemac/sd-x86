@@ -44,10 +44,23 @@ public sealed partial class Processor
         {
             if ((segment.Attributes & 0x80) == 0)
                 throw new NotSupportedException("Delivery of a fault on an unusable segment is not implemented.");
+            if (!write && (segment.Attributes & 0x0a) == 0x08)
+                throw new NotSupportedException("Delivery of a fault on an execute-only segment is not implemented.");
             if (write && ((segment.Attributes & 0x08) != 0 || (segment.Attributes & 0x02) == 0))
                 throw new NotSupportedException("Delivery of a fault on a non-writable segment is not implemented.");
         }
-        RequireSegmentRange(segment.Limit, operand.Offset, bytes);
+        bool expandDown = (Cr0 & ProtectionEnable) != 0 && (segment.Attributes & 0x0c) == 4;
+        if (expandDown)
+        {
+            uint upperBound = (segment.Attributes & 0x4000) != 0 ? uint.MaxValue : ushort.MaxValue;
+            if (operand.Offset <= segment.Limit)
+                throw new NotSupportedException("Delivery of an expand-down segment-limit fault is not implemented.");
+            RequireSegmentRange(upperBound, operand.Offset, bytes);
+        }
+        else
+        {
+            RequireSegmentRange(segment.Limit, operand.Offset, bytes);
+        }
         return unchecked(segment.Base + operand.Offset);
     }
 
@@ -60,14 +73,6 @@ public sealed partial class Processor
         return ReadLinear(linear, bytes);
     }
 
-    private uint ReadLinear(uint linear, int bytes)
-    {
-        uint value = 0;
-        for (int i = 0; i < bytes; i++)
-            value |= (uint)memory.ReadByte(unchecked(linear + (uint)i)) << (8 * i);
-        return value;
-    }
-
     private void WriteOperand(Operand operand, int bytes, uint value)
     {
         if (operand.IsRegister)
@@ -77,8 +82,7 @@ public sealed partial class Processor
         }
 
         uint linear = ResolveOperandAddress(operand, bytes, write: true);
-        for (int i = 0; i < bytes; i++)
-            memory.WriteByte(unchecked(linear + (uint)i), (byte)(value >> (8 * i)));
+        WriteLinear(linear, bytes, value);
     }
 
     private uint ReadRegister(int index, int bytes)

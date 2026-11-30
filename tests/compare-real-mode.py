@@ -1,4 +1,4 @@
-"""Compare an assembled reset ROM in Turtel and QEMU's Pentium II model."""
+"""Compare an assembled reset ROM in SD-X86 and QEMU's Pentium II model."""
 import argparse
 import json
 import pathlib
@@ -8,12 +8,14 @@ import tempfile
 import time
 
 
-def qemu_snapshot(command, rom, data_directory):
+def qemu_snapshot(command, rom, data_directory, halted_eip, serial):
     arguments = [
         command, "-machine", "pc,accel=tcg", "-cpu", "pentium2", "-m", "16",
         "-nodefaults", "-display", "none", "-nic", "none", "-bios", str(rom),
         "-qmp", "stdio", "-S",
     ]
+    if serial:
+        arguments.extend(["-serial", "null"])
     if data_directory:
         arguments.extend(["-L", data_directory])
 
@@ -49,7 +51,7 @@ def qemu_snapshot(command, rom, data_directory):
                     raise RuntimeError("ROM did not reach HLT")
                 time.sleep(0.01)
 
-            if "EIP=00000801" not in registers:
+            if f"EIP={halted_eip:08X}" not in registers.upper():
                 raise RuntimeError(f"QEMU halted outside the fixture endpoint:\n{registers}")
             memory = execute("human-monitor-command", **{"command-line": "xp /8bx 0x200"})
             values = dict(re.findall(r"\b(EAX|ECX|EDX|EBX|ESP|EBP|ESI|EDI)=([0-9a-fA-F]{8})", registers))
@@ -72,6 +74,8 @@ def main():
     parser.add_argument("--dotnet", default="dotnet")
     parser.add_argument("--checks", type=pathlib.Path)
     parser.add_argument("--fixture", default="real-mode-mov.asm")
+    parser.add_argument("--halted-eip", type=lambda text: int(text, 0), default=0x801)
+    parser.add_argument("--serial", action="store_true")
     options = parser.parse_args()
 
     root = pathlib.Path(__file__).resolve().parents[1]
@@ -84,7 +88,7 @@ def main():
         checks = options.checks or root / "tests" / "SDX86.Checks" / "bin" / "Release" / "net10.0" / "SDX86.Checks.dll"
         observed = subprocess.check_output([options.dotnet, str(checks), "--rom", str(rom)], text=True)
         actual = json.loads(observed)
-        reference = qemu_snapshot(options.qemu, rom, options.qemu_data)
+        reference = qemu_snapshot(options.qemu, rom, options.qemu_data, options.halted_eip, options.serial)
         if len(reference) != 10 or len(reference["memory"]) != 8 or actual != reference:
             raise SystemExit(f"Snapshot mismatch\nTurtel: {actual}\nQEMU:   {reference}")
         print(f"PASS {source.name} snapshot: {actual}")

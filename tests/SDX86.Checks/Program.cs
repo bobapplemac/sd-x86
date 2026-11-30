@@ -44,7 +44,18 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(PicChecks.EdgePriorityAndEndOfInterrupt), PicChecks.EdgePriorityAndEndOfInterrupt),
     (nameof(PicChecks.CascadeServiceAndSpuriousSlave), PicChecks.CascadeServiceAndSpuriousSlave),
     (nameof(PicChecks.LevelInputAndAutoEoiRotation), PicChecks.LevelInputAndAutoEoiRotation),
-    (nameof(PicChecks.PollAndSpecialMask), PicChecks.PollAndSpecialMask)
+    (nameof(PicChecks.PollAndSpecialMask), PicChecks.PollAndSpecialMask),
+    (nameof(PagingChecks.ClassicPagesTranslateAndSetAccessBits), PagingChecks.ClassicPagesTranslateAndSetAccessBits),
+    (nameof(PagingChecks.PageProtectionAndSplitStoreRestart), PagingChecks.PageProtectionAndSplitStoreRestart),
+    (nameof(PagingChecks.PseLargePageAndReservedBits), PagingChecks.PseLargePageAndReservedBits),
+    (nameof(PagingChecks.PaeUsesCachedRootsAnd36BitFrames), PagingChecks.PaeUsesCachedRootsAnd36BitFrames),
+    (nameof(InterruptChecks.PicInterruptWakesHaltedRealModeProcessor), InterruptChecks.PicInterruptWakesHaltedRealModeProcessor),
+    (nameof(InterruptChecks.ProtectedInterruptAndTrapGateFrames), InterruptChecks.ProtectedInterruptAndTrapGateFrames),
+    (nameof(InterruptChecks.ByteAndWidePortIo), InterruptChecks.ByteAndWidePortIo),
+    (nameof(ControlTransferChecks.LoadsLocalAndTaskDescriptors), ControlTransferChecks.LoadsLocalAndTaskDescriptors),
+    (nameof(UartChecks.DivisorAndTransmitTiming), UartChecks.DivisorAndTransmitTiming),
+    (nameof(UartChecks.ReceiveFifoAndTimeout), UartChecks.ReceiveFifoAndTimeout),
+    (nameof(UartChecks.SerialLoopbackAndIrqRouting), UartChecks.SerialLoopbackAndIrqRouting)
 ];
 int failures = 0;
 foreach ((string name, Action run) in checks)
@@ -67,7 +78,7 @@ return failures == 0 ? 0 : 1;
 static void PrintRomSnapshot(string path)
 {
     var board = new BoardMemory(16, File.ReadAllBytes(path));
-    var cpu = new Processor(board);
+    var cpu = new Processor(board, new AtPortBus(board));
     for (int steps = 0; cpu.InstructionLinearAddress != 0xf0800; steps++)
     {
         if (steps == 100)
@@ -109,7 +120,7 @@ static void ReportsCurrentProcessorIdentity()
     cpu.Step();
     cpu.Step();
     Equal(0x610u, cpu.GeneralRegisters[0]);
-    Equal(1u << 15, cpu.GeneralRegisters[2]);
+    Equal((1u << 15) | (1u << 6) | (1u << 3), cpu.GeneralRegisters[2]);
     Equal(0u, cpu.GeneralRegisters[1]);
     Equal(0u, cpu.GeneralRegisters[3]);
 
@@ -260,7 +271,7 @@ static void MemoryOperandLimit()
 static int ProbeLinuxEntry(string kernelPath, string initrdPath, int limit)
 {
     var board = new BoardMemory();
-    var cpu = new Processor(board);
+    var cpu = new Processor(board, new AtPortBus(board));
     LinuxBootEntry entry = LinuxBoot.Load(board, File.ReadAllBytes(kernelPath),
         File.ReadAllBytes(initrdPath), "console=ttyS0,115200");
     entry.Enter(cpu);
@@ -271,7 +282,7 @@ static int ProbeLinuxEntry(string kernelPath, string initrdPath, int limit)
         {
             cpu.Step();
         }
-        catch (NotSupportedException error)
+        catch (Exception error) when (error is NotSupportedException or CpuPageFault)
         {
             Console.Error.WriteLine($"Stopped after {step} instructions at EIP=0x{cpu.Eip:X8}. {error.Message}");
             return 2;

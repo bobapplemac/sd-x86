@@ -19,6 +19,10 @@ public sealed partial class Processor
         initialRegisters.CopyTo(registers);
         Eip = instructionPointer;
         EFlags = 2;
+        Halted = false;
+        interruptInhibition = 0;
+        ResetTaskRegisters();
+        Array.Clear(directoryPointers);
         Cr0 = 0x6000_0010 | ProtectionEnable;
         Cr2 = Cr3 = Cr4 = 0;
         Gdtr = gdt;
