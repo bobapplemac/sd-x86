@@ -17,6 +17,9 @@ internal sealed class X87State
     public ushort Control { get; private set; }
     public ushort Status { get; private set; }
     public ushort Tags { get; private set; }
+    public X87Pointer InstructionPointer { get; set; }
+    public X87Pointer DataPointer { get; set; }
+    public ushort LastOpcode { get; set; }
     public bool ExceptionPending => (Status & ErrorSummary) != 0;
     public ReadOnlySpan<Extended80> Storage => registers;
 
@@ -28,6 +31,8 @@ internal sealed class X87State
         Control = 0x0040;
         Status = 0;
         Tags = 0x5555;
+        InstructionPointer = DataPointer = default;
+        LastOpcode = 0;
     }
 
     public void Initialize()
@@ -35,6 +40,28 @@ internal sealed class X87State
         Control = 0x037f;
         Status = 0;
         Tags = 0xffff;
+        InstructionPointer = DataPointer = default;
+        LastOpcode = 0;
+    }
+
+    public Extended80 ReadRawRegister(int logicalIndex) => registers[(Top + logicalIndex) & 7];
+
+    public void RestoreRegisters(ushort status, ReadOnlySpan<Extended80> saved)
+    {
+        int top = (status >> 11) & 7;
+        for (int i = 0; i < registers.Length; i++)
+            registers[(top + i) & 7] = saved[i];
+    }
+
+    public void RestoreStatus(ushort control, ushort status, ushort tags)
+    {
+        Status = status;
+        LoadControl(control);
+        for (int i = 0; i < registers.Length; i++)
+        {
+            bool empty = ((tags >> (i * 2)) & 3) == Empty;
+            SetTag(i, empty ? Empty : registers[i].Tag);
+        }
     }
 
     public void LoadControl(ushort value)
@@ -150,3 +177,5 @@ internal sealed class X87State
             Status &= unchecked((ushort)~(ErrorSummary | Busy));
     }
 }
+
+internal readonly record struct X87Pointer(uint Offset, ushort Selector, uint Linear);

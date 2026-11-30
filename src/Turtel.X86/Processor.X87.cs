@@ -22,7 +22,7 @@ public sealed partial class Processor
             throw new NotSupportedException("Delivery of the pending x87 exception is not implemented.");
     }
 
-    private void ExecuteX87(byte opcode, bool address32, Segment segmentOverride, ref uint next)
+    private void ExecuteX87(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
         byte modRm = Fetch(ref next);
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
@@ -32,14 +32,20 @@ public sealed partial class Processor
         int operation = (modRm >> 3) & 7;
         bool noWait = operand.IsRegister
             ? (opcode == 0xdb && modRm is 0xe2 or 0xe3) || (opcode == 0xdf && modRm == 0xe0)
-            : operation == 7 && opcode is 0xd9 or 0xdd;
+            : operation is 6 or 7 && opcode is 0xd9 or 0xdd;
         if (!noWait)
             CheckPendingFloatingPointException();
 
         if (operand.IsRegister)
             ExecuteX87Register(opcode, modRm);
         else
-            ExecuteX87Memory(opcode, operation, operand);
+            ExecuteX87Memory(opcode, operation, operand, format32: operandBytes == 4);
+
+        bool control = operand.IsRegister
+            ? noWait
+            : (opcode == 0xd9 && operation >= 4) || (opcode == 0xdd && operation is 4 or 6 or 7);
+        if (!control)
+            RecordX87Pointers(opcode, modRm, operand);
     }
 
     private void ExecuteX87Register(byte opcode, byte modRm)
@@ -130,7 +136,7 @@ public sealed partial class Processor
         }
     }
 
-    private void ExecuteX87Memory(byte opcode, int operation, Operand operand)
+    private void ExecuteX87Memory(byte opcode, int operation, Operand operand, bool format32)
     {
         if (opcode is 0xd8 or 0xdc)
         {
@@ -175,6 +181,12 @@ public sealed partial class Processor
                     x87.Pop();
                 }
                 x87.SetCondition1(false);
+                break;
+            case (0xd9, 4) or (0xdd, 4): // FLDENV / FRSTOR
+                LoadX87Environment(operand, format32, restoreRegisters: opcode == 0xdd);
+                break;
+            case (0xd9, 6) or (0xdd, 6): // FNSTENV / FNSAVE
+                SaveX87Environment(operand, format32, saveRegisters: opcode == 0xdd);
                 break;
             case (0xd9, 5): // FLDCW
                 x87.LoadControl((ushort)ReadOperand(operand, 2));

@@ -43,6 +43,14 @@ public sealed partial class Processor
                 }
 
                 throw new NotSupportedException($"0F 01 /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+            case 0x06: // CLTS
+                RequireRingZero();
+                Cr0 &= ~(1u << 3);
+                break;
+            case 0x08 or 0x09: // INVD / WBINVD
+                RequireRingZero();
+                // All writes are already visible to the physical bus.
+                break;
             case 0x0b: // UD2
                 throw new CpuFault(6, null, "UD2.");
             case 0x20 or 0x22: // MOV to/from control registers
@@ -71,6 +79,12 @@ public sealed partial class Processor
                 Operand setTarget = DecodeOperand(Fetch(ref next), address32, segmentOverride, ref next);
                 WriteOperand(setTarget, 1, BranchCondition(opcode & 15) ? 1u : 0);
                 break;
+            case 0xa0 or 0xa8: // PUSH FS/GS
+                Push(GetSegment(opcode == 0xa0 ? Segment.Fs : Segment.Gs).Selector, operandBytes);
+                break;
+            case 0xa1 or 0xa9: // POP FS/GS
+                PopSegment(opcode == 0xa1 ? Segment.Fs : Segment.Gs, operandBytes);
+                break;
             case 0xa2: // CPUID
                 IdentifyProcessor();
                 break;
@@ -85,6 +99,15 @@ public sealed partial class Processor
                 break;
             case 0xaf: // IMUL r, r/m
                 ExecuteSignedMultiply(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xb2 or 0xb4 or 0xb5: // LSS / LFS / LGS
+                Segment pointerSegment = opcode switch
+                {
+                    0xb2 => Segment.Ss,
+                    0xb4 => Segment.Fs,
+                    _ => Segment.Gs
+                };
+                LoadFarPointer(pointerSegment, operandBytes, address32, segmentOverride, ref next);
                 break;
             case 0xb0 or 0xb1:
                 CompareExchange(opcode, operandBytes, address32, segmentOverride, ref next);
@@ -150,21 +173,7 @@ public sealed partial class Processor
         };
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
         ushort selector = (ushort)ReadOperand(operand, 2);
-        SegmentState state = (Cr0 & ProtectionEnable) == 0
-            ? GetSegment(destination) with { Selector = selector, Base = (uint)selector << 4 }
-            : LoadProtectedDataSegment(destination, selector, CurrentPrivilegeLevel);
-
-        switch (destination)
-        {
-            case Segment.Es: Es = state; break;
-            case Segment.Ss:
-                Ss = state;
-                interruptInhibition = 2;
-                break;
-            case Segment.Ds: Ds = state; break;
-            case Segment.Fs: Fs = state; break;
-            case Segment.Gs: Gs = state; break;
-        }
+        SetDataSegment(destination, PrepareDataSegment(destination, selector));
     }
 
     private int CurrentPrivilegeLevel => (Cr0 & ProtectionEnable) == 0 ? 0 : Cs.Selector & 3;

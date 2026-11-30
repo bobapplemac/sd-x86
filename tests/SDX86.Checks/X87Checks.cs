@@ -79,6 +79,60 @@ internal static class X87Checks
         throw new InvalidOperationException("FWAIT must surface the pending unmasked x87 exception.");
     }
 
+    public static void SavesAndRestoresX87Environment()
+    {
+        foreach (int stride in new[] { 2, 4 })
+        {
+            byte[] prefix = stride == 4 ? [0x66] : [];
+            byte[] code =
+            [
+                0xdb, 0xe3,                           // FNINIT
+                0xd9, 0xe8,                           // FLD1
+                0xdb, 0x2e, 0, 3,                     // FLD tword [300h]
+                .. prefix, 0xd9, 0x36, 0, 4,           // FNSTENV [400h]
+                .. prefix, 0xdd, 0x36, 0x20, 4,        // FNSAVE [420h]
+                .. prefix, 0xdd, 0x26, 0x20, 4,        // FRSTOR [420h]
+                0xdb, 0x3e, 0x10, 3,                  // FSTP tword [310h]
+                0xdb, 0x3e, 0x20, 3,                  // FSTP tword [320h]
+                .. prefix, 0xd9, 0x26, 0, 4            // FLDENV [400h]
+            ];
+            (BoardMemory board, Processor cpu) = Prepare(code);
+            var negativeZero = new Extended80(0, 0x8000);
+            WriteExtended(board, 0x300, negativeZero);
+            for (int i = 0; i < 4; i++)
+                cpu.Step();
+
+            Require(ReadWord(board, 0x400) == 0x037f && ReadWord(board, 0x400 + (uint)stride) == 0x3000 &&
+                ReadWord(board, 0x400 + (uint)(stride * 2)) == 0x1fff, "FNSTENV must save the control words and physical tags.");
+            Require(ReadWord(board, 0x400 + (uint)(stride * 3)) == 4 &&
+                ReadWord(board, 0x400 + (uint)(stride * 4)) == 0xf32e &&
+                ReadWord(board, 0x400 + (uint)(stride * 5)) == 0x300,
+                "The real-mode environment must encode the last IP, opcode and data pointer.");
+
+            cpu.Step(); // FNSAVE
+            uint savedRegisters = 0x420 + (uint)(stride * 7);
+            Require(ReadExtended(board, savedRegisters) == negativeZero &&
+                ReadExtended(board, savedRegisters + 10) == new Extended80(1ul << 63, 0x3fff),
+                "FNSAVE must store registers in logical stack order.");
+            Require(cpu.FpuStatusWord == 0 && cpu.FpuTagWord == 0xffff, "FNSAVE must reinitialize the live state.");
+            cpu.Step(); // FRSTOR
+            Require(cpu.FpuStatusWord == 0x3000 && cpu.FpuTagWord == 0x1fff, "FRSTOR must reload TOP and reconstruct tags.");
+            cpu.Step();
+            cpu.Step();
+            Require(ReadExtended(board, 0x310) == negativeZero &&
+                ReadExtended(board, 0x320) == new Extended80(1ul << 63, 0x3fff), "The restored stack values must round-trip.");
+
+            // Claim both occupied registers hold normal numbers. The actual negative zero still classifies as zero.
+            board.LoadRam(0x400 + (uint)(stride * 2), [0xff, 0x0f]);
+            cpu.Step();
+            Require(cpu.FpuTagWord == 0x1fff && cpu.FpuStatusWord == 0x3000,
+                "FLDENV must reclassify the actual non-empty values without replacing the register payloads.");
+        }
+    }
+
+    private static ushort ReadWord(BoardMemory board, uint address) =>
+        (ushort)(board.ReadByte(address) | (board.ReadByte(address + 1) << 8));
+
     public static void CompareSoftFloat(string path)
     {
         var fixtures = Enumerable.Range(0, 4).Select(PrepareArithmetic).ToArray();

@@ -51,13 +51,19 @@ public sealed partial class Processor
 
         if (repeat == RepeatPrefix.NotEqual && opcode is not (0xa6 or 0xa7 or 0xae or 0xaf))
             throw new NotSupportedException($"F2 prefix on opcode {opcode:X2} is not implemented.");
-        if (repeat == RepeatPrefix.Equal && opcode is not (0x0f or >= 0x6c and <= 0x6f or >= 0xa4 and <= 0xa7 or >= 0xaa and <= 0xaf))
+        if (repeat == RepeatPrefix.Equal && opcode is not (0x0f or 0x90 or >= 0x6c and <= 0x6f or >= 0xa4 and <= 0xa7 or >= 0xaa and <= 0xaf))
             throw new NotSupportedException($"F3 prefix on opcode {opcode:X2} is not implemented.");
 
         switch (opcode)
         {
             case <= 0x3d when (opcode & 7) <= 5:
                 ExecuteArithmetic(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0x06 or 0x0e or 0x16 or 0x1e: // PUSH ES/CS/SS/DS
+                Push(GetSegment((Segment)(1 + (opcode >> 3))).Selector, operandBytes);
+                break;
+            case 0x07 or 0x17 or 0x1f: // POP ES/SS/DS
+                PopSegment((Segment)(1 + (opcode >> 3)), operandBytes);
                 break;
             case >= 0x40 and <= 0x4f: // INC/DEC reg
                 IncrementOrDecrement(new Operand(opcode & 7), operandBytes, decrement: opcode >= 0x48);
@@ -148,6 +154,9 @@ public sealed partial class Processor
             case >= 0xa0 and <= 0xa3: // MOV accumulator, moffs or MOV moffs, accumulator
                 MoveAccumulatorOffset(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
+            case 0xc4 or 0xc5: // LES / LDS
+                LoadFarPointer(opcode == 0xc4 ? Segment.Es : Segment.Ds, operandBytes, address32, segmentOverride, ref next);
+                break;
             case 0xc6 or 0xc7: // MOV r/m, immediate
                 MoveImmediateToOperand(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
@@ -181,7 +190,7 @@ public sealed partial class Processor
                 ReturnNear(opcode, operandBytes, ref next);
                 break;
             case >= 0xd8 and <= 0xdf:
-                ExecuteX87(opcode, address32, segmentOverride, ref next);
+                ExecuteX87(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
             case >= 0xe4 and <= 0xe7 or >= 0xec and <= 0xef: // IN/OUT
                 ExecutePortIo(opcode, operandBytes, ref next);

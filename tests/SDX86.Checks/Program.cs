@@ -72,6 +72,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(ControlTransferChecks.LockRejectsRegisterDestination), ControlTransferChecks.LockRejectsRegisterDestination),
     (nameof(X87Checks.ResetAndExtendedRegisterTransfer), X87Checks.ResetAndExtendedRegisterTransfer),
     (nameof(X87Checks.PrecisionAndDirectedRounding), X87Checks.PrecisionAndDirectedRounding),
+    (nameof(X87Checks.SavesAndRestoresX87Environment), X87Checks.SavesAndRestoresX87Environment),
     (nameof(X87Checks.MaskedAndUnmaskedStackOverflow), X87Checks.MaskedAndUnmaskedStackOverflow)
 ];
 int failures = 0;
