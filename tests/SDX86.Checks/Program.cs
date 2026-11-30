@@ -57,6 +57,8 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(PagingChecks.PaeUsesCachedRootsAnd36BitFrames), PagingChecks.PaeUsesCachedRootsAnd36BitFrames),
     (nameof(InterruptChecks.PicInterruptWakesHaltedRealModeProcessor), InterruptChecks.PicInterruptWakesHaltedRealModeProcessor),
     (nameof(InterruptChecks.ProtectedInterruptAndTrapGateFrames), InterruptChecks.ProtectedInterruptAndTrapGateFrames),
+    (nameof(InterruptChecks.DoubleFaultFrameAndShutdownReset), InterruptChecks.DoubleFaultFrameAndShutdownReset),
+    (nameof(InterruptChecks.GeneralDetectFaultRestartsDebugRegisterAccess), InterruptChecks.GeneralDetectFaultRestartsDebugRegisterAccess),
     (nameof(InterruptChecks.ByteAndWidePortIo), InterruptChecks.ByteAndWidePortIo),
     (nameof(ControlTransferChecks.LoadsLocalAndTaskDescriptors), ControlTransferChecks.LoadsLocalAndTaskDescriptors),
     (nameof(UartChecks.DivisorAndTransmitTiming), UartChecks.DivisorAndTransmitTiming),

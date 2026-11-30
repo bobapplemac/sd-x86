@@ -28,9 +28,9 @@ internal static class ArithmeticChecks
         cpu.Step();
         try
         {
-            cpu.Step();
+            cpu.ExecuteInstruction();
         }
-        catch (NotSupportedException error) when (error.Message.Contains("divide-overflow"))
+        catch (CpuFault error) when (error.Vector == 0)
         {
             if (cpu.Eip == 5 && cpu.GeneralRegisters[0] == 0x100 && cpu.GeneralRegisters[3] == 1 && cpu.EFlags == 2)
                 return;

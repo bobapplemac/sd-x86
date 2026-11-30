@@ -71,7 +71,7 @@ public sealed partial class Processor
             ? ReadRegister(0, 2)
             : ReadRegister(0, bytes) | ((ulong)ReadRegister(2, bytes) << width);
         if (source == 0)
-            throw new NotSupportedException("Delivery of a divide-by-zero fault is not implemented.");
+            throw new CpuFault(0, null, "Divide by zero.");
 
         uint quotient;
         uint remainder;
@@ -86,10 +86,10 @@ public sealed partial class Processor
             long divisor = SignExtend(source, bytes);
             long limit = 1L << (width - 1);
             if (dividend == long.MinValue && divisor == -1)
-                throw new NotSupportedException("Delivery of a divide-overflow fault is not implemented.");
+                throw new CpuFault(0, null, "Divide overflow.");
             long signedQuotient = dividend / divisor;
             if (signedQuotient < -limit || signedQuotient >= limit)
-                throw new NotSupportedException("Delivery of a divide-overflow fault is not implemented.");
+                throw new CpuFault(0, null, "Divide overflow.");
             quotient = unchecked((uint)signedQuotient);
             remainder = unchecked((uint)(dividend % divisor));
         }
@@ -97,7 +97,7 @@ public sealed partial class Processor
         {
             ulong unsignedQuotient = packed / source;
             if (unsignedQuotient > (uint.MaxValue >> (32 - width)))
-                throw new NotSupportedException("Delivery of a divide-overflow fault is not implemented.");
+                throw new CpuFault(0, null, "Divide overflow.");
             quotient = (uint)unsignedQuotient;
             remainder = (uint)(packed % source);
         }

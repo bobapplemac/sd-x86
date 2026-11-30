@@ -9,7 +9,7 @@ public sealed partial class Processor
         if (repeat == RepeatPrefix.Equal && opcode is not (0xbc or 0xbd))
             throw new NotSupportedException($"F3 prefix on opcode 0F {opcode:X2} is not implemented.");
         if (lockPrefix && opcode is not (0xab or 0xb0 or 0xb1 or 0xb3 or 0xba or 0xbb or 0xc0 or 0xc1 or 0xc7))
-            throw new NotSupportedException("Delivery of an invalid LOCK opcode fault is not implemented.");
+            throw new CpuFault(6, null, "Invalid LOCK opcode.");
         switch (opcode)
         {
             case 0x00:
@@ -43,8 +43,13 @@ public sealed partial class Processor
                 }
 
                 throw new NotSupportedException($"0F 01 /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+            case 0x0b: // UD2
+                throw new CpuFault(6, null, "UD2.");
             case 0x20 or 0x22: // MOV to/from control registers
                 MoveControlRegister(opcode, ref next);
+                break;
+            case 0x21 or 0x23: // MOV to/from debug registers
+                MoveDebugRegister(opcode, ref next);
                 break;
             case 0x30 or 0x32: // WRMSR / RDMSR
                 AccessModelSpecificRegister(write: opcode == 0x30);
@@ -167,7 +172,7 @@ public sealed partial class Processor
     private void RequireRingZero()
     {
         if (CurrentPrivilegeLevel != 0)
-            throw new NotSupportedException("Delivery of a privilege fault is not implemented.");
+            throw new CpuFault(13, 0, "The instruction requires ring zero.");
     }
 
     private SegmentState LoadProtectedDataSegment(Segment destination, ushort selector, int privilege)

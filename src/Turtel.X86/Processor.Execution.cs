@@ -2,8 +2,8 @@ namespace Turtel.X86;
 
 public sealed partial class Processor
 {
-    /// <summary>Executes one instruction from the implemented subset.</summary>
-    public void Step()
+    // The directed tests can examine the faulting state before vector delivery.
+    internal void ExecuteInstruction()
     {
         if (Halted)
             throw new InvalidOperationException("The processor is waiting for an interrupt or reset.");
@@ -11,6 +11,8 @@ public sealed partial class Processor
         if (pendingString is PendingString started)
         {
             ContinueString(started);
+            if (pendingString is null)
+                EFlags &= ~Resume;
             RetireBoundary();
             return;
         }
@@ -45,7 +47,7 @@ public sealed partial class Processor
         }
 
         if (lockPrefix && (repeat != RepeatPrefix.None || !CanDecodeLockedOpcode(opcode)))
-            throw new NotSupportedException("Delivery of an invalid LOCK opcode fault is not implemented.");
+            throw new CpuFault(6, null, "Invalid LOCK opcode.");
 
         if (repeat == RepeatPrefix.NotEqual && opcode is not (0xa6 or 0xa7 or 0xae or 0xaf))
             throw new NotSupportedException($"F2 prefix on opcode {opcode:X2} is not implemented.");
@@ -166,11 +168,11 @@ public sealed partial class Processor
                 break;
             case 0xcc or 0xcd: // INT3 / INT imm8
                 byte vector = opcode == 0xcc ? (byte)3 : Fetch(ref next);
-                next = EnterInterrupt(vector, next, software: true);
+                next = EnterInterrupt(vector, next, InterruptSource.Software);
                 break;
             case 0xce: // INTO
                 if ((EFlags & Overflow) != 0)
-                    next = EnterInterrupt(4, next, software: true);
+                    next = EnterInterrupt(4, next, InterruptSource.Software);
                 break;
             case 0xcf: // IRET
                 next = ReturnFromInterrupt(operandBytes);
@@ -230,6 +232,8 @@ public sealed partial class Processor
         }
 
         Eip = next;
+        if (opcode != 0xcf && pendingString is null)
+            EFlags &= ~Resume;
         RetireBoundary();
     }
 

@@ -133,16 +133,15 @@ public sealed partial class Processor
     }
 }
 
-/// <summary>Diagnostic for a page fault until the interpreter can deliver the guest exception.</summary>
-public sealed class CpuPageFault : Exception
+/// <summary>Page-fault address and error code.</summary>
+public sealed class CpuPageFault : CpuFault
 {
     public CpuPageFault(uint address, uint errorCode)
-        : base($"Page fault at linear address {address:X8}, error code {errorCode:X2}.")
+        : base(14, errorCode, $"Page fault at linear address {address:X8}, error code {errorCode:X2}.")
     {
         Address = address;
-        ErrorCode = errorCode;
     }
 
     public uint Address { get; }
-    public uint ErrorCode { get; }
+    public uint ErrorCode => PushedErrorCode.GetValueOrDefault();
 }

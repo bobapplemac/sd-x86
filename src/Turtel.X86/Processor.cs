@@ -40,10 +40,12 @@ public sealed partial class Processor
         Eip = 0xfff0;
         EFlags = 2;
         Halted = false;
+        Shutdown = false;
         pendingString = null;
         TimeStampCounter = 0;
         interruptInhibition = 0;
         ResetTaskRegisters();
+        ResetDebugRegisters();
         x87.Reset();
         Array.Clear(directoryPointers);
         Cr0 = 0x6000_0010;

@@ -153,10 +153,10 @@ internal static class ControlTransferChecks
         cpu.Step();
         try
         {
-            cpu.Step();
+            cpu.ExecuteInstruction();
             throw new InvalidOperationException("LOCK XCHG with a register destination must fail.");
         }
-        catch (NotSupportedException error) when (error.Message.Contains("LOCK"))
+        catch (CpuFault error) when (error.Vector == 6)
         {
             Require(cpu.Eip == 3 && cpu.GeneralRegisters[0] == 0x1234 && cpu.EFlags == 2,
                 "An invalid LOCK encoding must preserve EIP, the operand and flags.");

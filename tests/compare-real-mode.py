@@ -76,6 +76,8 @@ def main():
     parser.add_argument("--fixture", default="real-mode-mov.asm")
     parser.add_argument("--halted-eip", type=lambda text: int(text, 0), default=0x801)
     parser.add_argument("--serial", action="store_true")
+    parser.add_argument("--fault-resume-image", action="store_true",
+                        help="Check the required saved RF in ESI even when QEMU omits it")
     options = parser.parse_args()
 
     root = pathlib.Path(__file__).resolve().parents[1]
@@ -89,6 +91,14 @@ def main():
         observed = subprocess.check_output([options.dotnet, str(checks), "--rom", str(rom)], text=True)
         actual = json.loads(observed)
         reference = qemu_snapshot(options.qemu, rom, options.qemu_data, options.halted_eip, options.serial)
+        if options.fault_resume_image:
+            resume = 1 << 16
+            if not actual["ESI"] & resume:
+                raise SystemExit(f"Turtel did not save RF on #PF: {actual['ESI']:#x}")
+            if not reference["ESI"] & resume:
+                print(f"QEMU omitted saved RF: QEMU={reference['ESI']:#x}, Turtel={actual['ESI']:#x}")
+                reference["ESI"] |= resume
+
         if len(reference) != 10 or len(reference["memory"]) != 8 or actual != reference:
             raise SystemExit(f"Snapshot mismatch\nTurtel: {actual}\nQEMU:   {reference}")
         print(f"PASS {source.name} snapshot: {actual}")

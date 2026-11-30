@@ -25,7 +25,7 @@ public sealed class AtMachine
     /// <returns>Whether virtual execution could advance without new host input.</returns>
     public bool Advance()
     {
-        if (Ports.ConsumeResetRequest())
+        if (Ports.ConsumeResetRequest() || Processor.Shutdown)
         {
             Memory.A20Enabled = true;
             Processor.Reset();

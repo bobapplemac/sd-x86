@@ -12,14 +12,21 @@ public sealed partial class Processor
     private int interruptInhibition;
 
     public bool Halted { get; private set; }
-    public bool CanAcceptMaskableInterrupt => (EFlags & InterruptEnable) != 0 && interruptInhibition == 0;
+    public bool CanAcceptMaskableInterrupt => !Shutdown && (EFlags & InterruptEnable) != 0 && interruptInhibition == 0;
 
     public bool DeliverMaskableInterrupt(byte vector)
     {
         if (!CanAcceptMaskableInterrupt)
             return false;
 
-        Eip = EnterInterrupt(vector, Eip, software: false);
+        try
+        {
+            Eip = EnterInterrupt(vector, Eip, InterruptSource.Hardware, external: true);
+        }
+        catch (CpuFault fault)
+        {
+            DeliverFault(fault, external: true);
+        }
         Halted = false;
         pendingString = null;
         return true;
@@ -42,12 +49,14 @@ public sealed partial class Processor
         }
     }
 
-    private uint EnterInterrupt(byte vector, uint returnAddress, bool software)
+    private uint EnterInterrupt(byte vector, uint returnAddress, InterruptSource source,
+        uint? errorCode = null, bool external = false)
     {
         if ((Cr0 & ProtectionEnable) == 0)
         {
             uint vectorOffset = (uint)vector * 4;
-            RequireSegmentRange(Idtr.Limit, vectorOffset, 4);
+            if (vectorOffset + 3 > Idtr.Limit)
+                throw new CpuFault(13, 0, "Real-address interrupt vector exceeds the IDT limit.");
             uint entry = ReadLinear(unchecked(Idtr.Base + vectorOffset), 4);
             Push(EFlags, 2);
             Push(Cs.Selector, 2);
@@ -60,16 +69,22 @@ public sealed partial class Processor
         }
 
         uint gateOffset = (uint)vector * 8;
-        RequireSegmentRange(Idtr.Limit, gateOffset, 8);
+        uint gateError = gateOffset | 2u | (external ? 1u : 0u);
+        if (gateOffset + 7 > Idtr.Limit)
+            throw new CpuFault(13, gateError, "Interrupt gate exceeds the IDT limit.");
         uint gateAddress = unchecked(Idtr.Base + gateOffset);
         uint low = ReadLinear(gateAddress, 4, supervisor: true);
         uint high = ReadLinear(unchecked(gateAddress + 4), 4, supervisor: true);
         int descriptor = (int)(high >> 8) & 0xff;
         int type = descriptor & 0x1f;
-        if ((descriptor & 0x80) == 0 || type is not (0x6 or 0x7 or 0xe or 0xf))
-            throw new NotSupportedException("Only present interrupt and trap gates are implemented.");
-        if (software && CurrentPrivilegeLevel > ((descriptor >> 5) & 3))
-            throw new NotSupportedException("Delivery of a software-interrupt privilege fault is not implemented.");
+        if (type is not (0x5 or 0x6 or 0x7 or 0xe or 0xf))
+            throw new CpuFault(13, gateError, "Invalid interrupt gate type.");
+        if (source == InterruptSource.Software && CurrentPrivilegeLevel > ((descriptor >> 5) & 3))
+            throw new CpuFault(13, gateError, "Interrupt gate privilege check failed.");
+        if ((descriptor & 0x80) == 0)
+            throw new CpuFault(11, gateError, "Interrupt gate is not present.");
+        if (type == 0x5)
+            throw new NotSupportedException("Interrupt delivery through a task gate is not implemented.");
 
         int width = (type & 8) != 0 ? 4 : 2;
         uint offset = low & 0xffff;
@@ -84,19 +99,24 @@ public sealed partial class Processor
 
         int privilege = (target.Attributes & 4) != 0 ? oldPrivilege : descriptorPrivilege;
         target = MarkDescriptorAccessed(target, descriptorAddress) with { Selector = (ushort)((codeSelector & ~3) | privilege) };
+        uint savedFlags = source == InterruptSource.Fault ? EFlags | Resume : EFlags;
+        Span<uint> frame = stackalloc uint[6];
+        int entries = 0;
+        SegmentState stack = Ss;
+        uint pointer = registers[4];
         if (privilege < oldPrivilege)
         {
-            (SegmentState stack, uint pointer) = ReadInterruptStack(privilege);
-            pointer = PushInterruptFrame(stack, pointer, width, supervisor: true,
-                [Ss.Selector, registers[4], EFlags, Cs.Selector, returnAddress]);
-            Ss = stack;
-            registers[4] = pointer;
+            (stack, pointer) = ReadInterruptStack(privilege);
+            frame[entries++] = Ss.Selector;
+            frame[entries++] = registers[4];
         }
-        else
-        {
-            registers[4] = PushInterruptFrame(Ss, registers[4], width, supervisor: false,
-                [EFlags, Cs.Selector, returnAddress]);
-        }
+        frame[entries++] = savedFlags;
+        frame[entries++] = Cs.Selector;
+        frame[entries++] = returnAddress;
+        if (errorCode is uint error)
+            frame[entries++] = error;
+        registers[4] = PushInterruptFrame(stack, pointer, width, supervisor: privilege < 3, frame[..entries]);
+        Ss = stack;
         Cs = target;
         EFlags &= ~(Trap | NestedTask | Resume | Virtual8086);
         if ((type & 1) == 0)

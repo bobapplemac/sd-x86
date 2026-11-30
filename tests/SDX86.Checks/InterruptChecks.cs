@@ -79,6 +79,72 @@ internal static class InterruptChecks
         Require(cpu.Eip == 0x10_000d && cpu.GeneralRegisters[4] == 0x20000, "The second IRETD must restore EIP and ESP.");
     }
 
+    public static void DoubleFaultFrameAndShutdownReset()
+    {
+        const uint code = 0x100000;
+        const uint stack = 0x20000;
+        var machine = new AtMachine(2);
+        BoardMemory board = machine.Memory;
+        Processor cpu = machine.Processor;
+        byte[] gdt = new byte[32];
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(16), 0x00cf_9b00_0000_ffff);
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(24), 0x00cf_9300_0000_ffff);
+        board.LoadRam(0x8000, gdt);
+        board.LoadRam(0x25000, [0x6f, 0, 0, 0x60, 2, 0]); // IDT through vector 13.
+        board.LoadRam(code,
+        [
+            0x0f, 1, 0x1d, 0, 0x50, 2, 0, // LIDT [25000h]
+            0x0f, 0x0b                    // UD2
+        ]);
+        board.LoadRam(0x26040, [0, 1, 0x10, 0, 0, 0x8e, 0x10, 0]); // Vector 8.
+        board.LoadRam(code + 0x100, [0x0f, 0x0b]);
+        uint[] registers = [0, 0, 0, 0, stack, 0, 0, 0];
+        cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 31), 0x10, 0x18, code, registers);
+
+        machine.Advance(); // LIDT
+        machine.Advance(); // #UD, then #GP during #UD and #GP delivery.
+        Require(cpu.Eip == code + 0x100 && cpu.GeneralRegisters[4] == stack - 16,
+            "The two contributory failures must dispatch through the double-fault gate.");
+        for (uint index = 0; index < 4; index++)
+            Require(board.ReadByte(stack - 16 + index) == 0, "The double-fault error code must be zero.");
+
+        board.LoadRam(0x26040, new byte[8]); // A failure delivering the next #DF shuts down the CPU.
+        machine.Advance();
+        Require(cpu.Shutdown && !cpu.CanAcceptMaskableInterrupt, "A failure during #DF delivery must shut down the core.");
+        machine.Advance();
+        Require(!cpu.Shutdown && cpu.InstructionLinearAddress == 0xfffffff0 && machine.Tick == 4,
+            "The AT board must reset a shut-down core on its next boundary.");
+        Require(board.ReadByte(code) == 0x0f, "This board reset must preserve RAM.");
+    }
+
+    public static void GeneralDetectFaultRestartsDebugRegisterAccess()
+    {
+        byte[] rom = new byte[65536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+        byte[] program =
+        [
+            0xbc, 0, 0x90,                // MOV SP,9000h
+            0x66, 0xb8, 0, 0x20, 0, 0,    // MOV EAX,2000h
+            0x0f, 0x23, 0xf8,             // MOV DR7,EAX
+            0x0f, 0x21, 0xc0              // MOV EAX,DR0
+        ];
+        program.CopyTo(rom, 0);
+        new byte[] { 0x0f, 0x21, 0xf1, 0xcf }.CopyTo(rom, 0x100); // MOV ECX,DR6; IRET.
+        var board = new BoardMemory(2, rom);
+        board.LoadRam(4, [0, 1, 0, 0xf0]);
+        var cpu = new Processor(board);
+        for (int i = 0; i < 5; i++)
+            cpu.Step();
+        Require(cpu.Eip == 0x100 && cpu.GeneralRegisters[0] == 0x2000 && board.ReadByte(0x8ffa) == 12,
+            "DR7.GD must raise #DB before the debug register access commits.");
+        cpu.Step();
+        Require(cpu.GeneralRegisters[1] == 0xffff2ff0, "DR6.BD must identify the general-detect fault.");
+        cpu.Step();
+        cpu.Step();
+        Require(cpu.Eip == 15 && cpu.GeneralRegisters[0] == 0 && cpu.GeneralRegisters[4] == 0x9000,
+            "Vector delivery clears GD so the original debug register read can restart.");
+    }
+
     public static void ByteAndWidePortIo()
     {
         byte[] image = new byte[65536];

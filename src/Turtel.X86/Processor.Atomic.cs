@@ -7,7 +7,7 @@ public sealed partial class Processor
     private void RequireLockableMemory(Operand operand, bool modifiesDestination = true)
     {
         if (lockPrefix && (operand.IsRegister || !modifiesDestination))
-            throw new NotSupportedException("Delivery of an invalid LOCK encoding fault is not implemented.");
+            throw new CpuFault(6, null, "Invalid LOCK encoding.");
     }
 
     private void Exchange(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)

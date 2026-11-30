@@ -211,7 +211,7 @@ internal static class PagingChecks
     {
         try
         {
-            cpu.Step();
+            cpu.ExecuteInstruction();
         }
         catch (CpuPageFault fault)
         {
