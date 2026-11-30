@@ -1,0 +1,53 @@
+# .NET / IDE
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+TestResults/
+artifacts/
+**/artifacts/
+# Local fixtures and guest media
+/fixtures/**
+!/fixtures/README.md
+/local/
+/roms/
+/images/
+*.img
+*.iso
+*.raw
+*.qcow2
+*.vhd
+*.vhdx
+*.vmdk
+*.bin
+*.rom
+*.fd
+*.bzImage
+bzImage
+vmlinuz*
+*.cpio
+*.cpio.gz
+*.zip
+*.tar.gz
+*.tar.xz
+*.vcd
+*.trace
+*.log
+*.pcap
+*.pcapng
+# Firmware output
+*.lst
+*.map
+# Secrets and machine-local config
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+id_rsa*
+id_ed25519*
+*.local.json
+*.local.yaml
+*.local.yml

@@ -1,0 +1,20 @@
+# Validation strategy
+
+Establish a requirements matrix mapping architectural guarantees and device contracts to implementation and independent tests. Record coverage for encodings, operands, prefixes, modes, privileges, flags, faults, state changes and invalid instructions; a mnemonic alone is not coverage. Track implemented and qualified separately. Pin all reference versions, fixture checksums and seeds. Record commands, host OS/runtime, pass/fail/skip counts and evidence. Optional fixtures may be skipped only with explicit reason; required qualification cannot pass with missing evidence.
+
+| Layer | Evidence |
+|---|---|
+| Decoder | Valid/invalid encodings, widths, prefixes, addressing, boundary fetches |
+| Scalar instructions | Directed edge cases, exhaustive small domains, seeded randomized differential cases |
+| System CPU | Reset, descriptors, segmentation, paging/PSE/PAE, privilege transitions, task switches, interrupts and exceptions, restart and partial completion, atomicity |
+| x87 | Exact arithmetic where required, allowed numerical intervals otherwise, stack/tags, rounding/precision, exceptions, formats, environment |
+| Devices | Independent register/command tests, interrupt assertion/deassertion, timing and error conditions |
+| Scheduler | Deterministic replay, halted wakeup, interrupt boundaries, virtual clock consistency |
+| Firmware | Reset-vector execution, BIOS service fixtures, memory map, disk boot and serial |
+| Integration | Reproducible direct Linux boot and Debian cold boot, process isolation, persistence and networking |
+| Host | Windows and Linux build/run/test matrix; isolated Ethernet then explicit external connectivity |
+| Source | Human readability, simplicity and architectural fidelity review |
+
+Compare against primary manuals and independent emulators (Bochs/QEMU) and physical CPUs where behavior is applicable. Do not rely on a single implementation or assume modern x86 equals P6. Mask undefined outputs only where documented; preserve exception semantics for invalid encodings. For FPU use independent arithmetic references and tests of full architectural state, not numeric results alone. Explore existing single-step corpora, bare-metal tests and SAT/SMT where practical; formal proof is not an initial requirement. Distinguish differential agreement from proof. Investigate first divergence and record unresolved uncertainties, never weaken expected results merely to pass.
+
+Maintain fixture provenance and license records. Do not track guest images, third-party binaries or large generated vectors. Provide scripts to reproduce them. Test actual production execution path. Validate negative cases and host isolation. Network qualification uses independent clients/servers with explicitly configured networking; protect credentials and host systems. Test cold boot and persistence with disposable disk copies. Keep regression suites runnable locally and reproducible. Human owner source acceptance cannot be delegated.

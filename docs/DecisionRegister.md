@@ -1,0 +1,24 @@
+# Approved decisions — initial baseline
+
+All D01–D14 approved by owner. Detailed engineering selections within these boundaries are delegated, not pre-qualified. Record subsequent decisions with ID, evidence, alternatives, rationale, impact and review status.
+
+| ID | Approved policy |
+|---|---|
+| D01 | Turtel 686 original P6-class scalar profile; real/protected/v8086, x87, PSE/PAE, debug, task switching, TSC, CPUID and applicable MSRs. Vendor TurtelInside, family 6, proposed model 1/stepping 0, 32-bit linear and 36-bit physical address profile subject to reconciliation. |
+| D02 | Omit local APIC, SMM, machine checks, performance counter hardware and caches initially; correct applicable instructions and faults, advertise only supported capabilities. No SIMD/SMP. Investigate optional facilities explicitly. |
+| D03 | Deterministic synthetic time, single-threaded guest scheduler, asynchronous host I/O allowed; specify time advancement and interrupt rules. |
+| D04 | Minimal AT-style motherboard, architectural/functional compatibility and compatible timing, no silicon or pin replication. Ordinary glue logic authorized. NE2000 preferred; investigate virtio-net MMIO and provisionally select it for Stage 2 only if compelling evidence justifies it. Both selectable controllers are a future opportunity, not an initial dual-controller requirement. No PCI expansion without approval. |
+| D05 | 256 MiB default configurable RAM. |
+| D06 | Linux 6.1 LTS for Stage 1; BusyBox, unmodified source, custom configuration allowed. |
+| D07 | Debian 12 i386 stock userspace and official GRUB; stock kernel preferred. Unmodified upstream driver module or official Debian kernel rebuild with configuration-only changes permitted to enable supported legacy hardware. No guest defect workarounds or source patches. Record delta. |
+| D08 | Readable managed x87; BigInteger permitted and preferred for investigation; independent arithmetic libraries as test references. |
+| D09 | Independent SD-BIOS ROM, NASM primarily, freestanding C permitted where justified. |
+| D10 | Linux TAP first, Windows Ethernet backend subsequently; isolated deterministic backend permitted. Shared raw-frame interface, opt-in external networking. |
+| D11 | Independent, reproducible architectural and device qualification, human source acceptance mandatory. |
+| D12 | Windows x64 and Linux x64 first-class hosts. |
+| D13 | One repository; independent processor library, motherboard, host and firmware boundaries. |
+| D14 | Option B: autonomous planning, provisional gates, both stages, incremental validated commits and pushes to verified GitHub origin; owner reserves final source acceptance, releases and material scope changes. |
+
+## Delegated initial investigations
+
+Exact architectural feature inventory and CPUID unknown-vendor handling; optional system facility implications; virtual timing; memory map and reset alias; kernel package/configuration verification; NIC selection; x87 numerical contracts; firmware ABI and build toolchain; validation corpora and references; Windows host Ethernet backend. No investigation has yet been experimentally qualified. Record findings before relying on them.
