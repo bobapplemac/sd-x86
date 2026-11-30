@@ -1,0 +1,207 @@
+using System.Globalization;
+using System.Text;
+using System.Threading.Channels;
+using SDX86.Boot;
+using SDX86.Core;
+using Turtel.X86;
+
+if (args is ["--help"] || args.Length == 0)
+{
+    Console.WriteLine("sd-x86 [--memory 256M] --kernel bzImage [--initrd rootfs.cpio.gz] [--append COMMAND_LINE]");
+    Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin");
+    Console.WriteLine("Use --steps N to bound interpreter execution. Press Ctrl+] to exit an interactive console.");
+    return 0;
+}
+
+try
+{
+    LaunchOptions options = ParseArguments(args);
+    byte[] rom = options.Bios is null ? [] : File.ReadAllBytes(options.Bios);
+    var machine = new AtMachine(options.MemoryMiB, rom);
+    if (options.Kernel is not null)
+    {
+        byte[] kernel = File.ReadAllBytes(options.Kernel);
+        byte[] initrd = options.Initrd is null ? [] : File.ReadAllBytes(options.Initrd);
+        LinuxBoot.Load(machine.Memory, kernel, initrd, options.CommandLine).Enter(machine.Processor);
+    }
+
+    return await RunSerialConsole(machine, options.Steps);
+}
+catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException
+    or NotSupportedException or CpuPageFault)
+{
+    Console.Error.WriteLine($"sd-x86: {error.Message}");
+    return 1;
+}
+
+static LaunchOptions ParseArguments(string[] args)
+{
+    int memory = BoardMemory.DefaultRamMiB;
+    string? kernel = null;
+    string? initrd = null;
+    string? bios = null;
+    string commandLine = "console=ttyS0,115200";
+    ulong? steps = null;
+    for (int i = 0; i < args.Length; i += 2)
+    {
+        string option = args[i];
+        if (i + 1 == args.Length)
+            throw new ArgumentException($"{option} requires a value.");
+        string value = args[i + 1];
+        switch (option)
+        {
+            case "--memory":
+                if (!int.TryParse(value.TrimEnd('M', 'm'), NumberStyles.None, CultureInfo.InvariantCulture, out memory) || memory < 1)
+                    throw new ArgumentException("Use a positive RAM size in MiB, such as 256M.");
+                break;
+            case "--kernel": kernel = value; break;
+            case "--initrd": initrd = value; break;
+            case "--bios": bios = value; break;
+            case "--append": commandLine = value; break;
+            case "--steps":
+                if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong maximum) || maximum == 0)
+                    throw new ArgumentException("The step limit must be a positive integer.");
+                steps = maximum;
+                break;
+            default:
+                throw new ArgumentException($"Unknown option {option}.");
+        }
+    }
+
+    if ((kernel is null) == (bios is null))
+        throw new ArgumentException("Choose exactly one of --kernel and --bios.");
+    if (initrd is not null && kernel is null)
+        throw new ArgumentException("--initrd requires --kernel.");
+    return new LaunchOptions(memory, kernel, initrd, bios, commandLine, steps);
+}
+
+static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps)
+{
+    using var stop = new CancellationTokenSource();
+    bool terminal = !Console.IsInputRedirected;
+    bool originalControlC = terminal && Console.TreatControlCAsInput;
+    if (terminal)
+        Console.TreatControlCAsInput = true;
+    ConsoleCancelEventHandler cancel = (_, args) =>
+    {
+        args.Cancel = true;
+        stop.Cancel();
+    };
+    Console.CancelKeyPress += cancel;
+    var incoming = Channel.CreateBounded<byte>(new BoundedChannelOptions(4096) { SingleWriter = true, SingleReader = true });
+    _ = Task.Run(() => ReadInput(incoming.Writer, terminal, stop));
+    using Stream output = Console.OpenStandardOutput();
+    try
+    {
+        ulong steps = 0;
+        while (!stop.IsCancellationRequested && (maximumSteps is null || steps < maximumSteps.Value))
+        {
+            if (machine.Ports.SerialInputReady && incoming.Reader.TryRead(out byte received))
+                machine.Ports.ReceiveSerialByte(received);
+
+            bool advanced = machine.Advance();
+            if (advanced)
+                steps++;
+
+            bool transmitted = false;
+            while (machine.Ports.TryReadSerialOutput(out byte sent))
+            {
+                output.WriteByte(sent);
+                transmitted = true;
+            }
+            if (transmitted)
+                output.Flush();
+
+            if (!advanced)
+            {
+                if (!machine.Ports.SerialInputReady)
+                {
+                    if (!terminal)
+                        break;
+                    await Task.Delay(Timeout.Infinite, stop.Token);
+                }
+                if (!await incoming.Reader.WaitToReadAsync(stop.Token))
+                    break;
+            }
+        }
+        return 0;
+    }
+    catch (OperationCanceledException) when (stop.IsCancellationRequested)
+    {
+        return 0;
+    }
+    catch (Exception error) when (error is NotSupportedException or CpuPageFault)
+    {
+        Console.Error.WriteLine($"sd-x86: stopped at {machine.Processor.Cs.Selector:X4}:{machine.Processor.Eip:X8}, tick {machine.Tick}.");
+        Console.Error.WriteLine($"sd-x86: {error.Message}");
+        return 2;
+    }
+    finally
+    {
+        stop.Cancel();
+        Console.CancelKeyPress -= cancel;
+        if (terminal)
+            Console.TreatControlCAsInput = originalControlC;
+    }
+}
+
+static async Task ReadInput(ChannelWriter<byte> writer, bool terminal, CancellationTokenSource stop)
+{
+    try
+    {
+        if (terminal)
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(intercept: true);
+                if (key.KeyChar == (char)0x1d)
+                {
+                    stop.Cancel();
+                    break;
+                }
+
+                foreach (byte value in EncodeKey(key))
+                    await writer.WriteAsync(value, stop.Token);
+            }
+        }
+        else
+        {
+            using Stream input = Console.OpenStandardInput();
+            byte[] buffer = new byte[256];
+            while (true)
+            {
+                int count = await input.ReadAsync(buffer, stop.Token);
+                if (count == 0)
+                    break;
+                for (int i = 0; i < count; i++)
+                    await writer.WriteAsync(buffer[i], stop.Token);
+            }
+        }
+        writer.TryComplete();
+    }
+    catch (OperationCanceledException) when (stop.IsCancellationRequested)
+    {
+        writer.TryComplete();
+    }
+    catch (Exception error) when (error is IOException or InvalidOperationException)
+    {
+        writer.TryComplete(error);
+    }
+}
+
+static byte[] EncodeKey(ConsoleKeyInfo key) => key.Key switch
+{
+    ConsoleKey.Enter => [13],
+    ConsoleKey.Backspace => [127],
+    ConsoleKey.UpArrow => [27, 91, 65],
+    ConsoleKey.DownArrow => [27, 91, 66],
+    ConsoleKey.RightArrow => [27, 91, 67],
+    ConsoleKey.LeftArrow => [27, 91, 68],
+    ConsoleKey.Home => [27, 91, 72],
+    ConsoleKey.End => [27, 91, 70],
+    ConsoleKey.Delete => [27, 91, 51, 126],
+    _ => key.KeyChar == 0 ? [] : Encoding.UTF8.GetBytes(key.KeyChar.ToString())
+};
+
+internal sealed record LaunchOptions(int MemoryMiB, string? Kernel, string? Initrd,
+    string? Bios, string CommandLine, ulong? Steps);

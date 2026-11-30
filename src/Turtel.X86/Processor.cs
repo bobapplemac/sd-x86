@@ -40,6 +40,8 @@ public sealed partial class Processor
         Eip = 0xfff0;
         EFlags = 2;
         Halted = false;
+        pendingString = null;
+        TimeStampCounter = 0;
         interruptInhibition = 0;
         ResetTaskRegisters();
         Array.Clear(directoryPointers);

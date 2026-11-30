@@ -49,7 +49,7 @@ public sealed partial class Processor
                 Cr3 = value;
                 break;
             case 4:
-                if ((value & ~(PageSizeExtensions | PhysicalAddressExtension)) != 0)
+                if ((value & ~(PageSizeExtensions | PhysicalAddressExtension | TimeStampDisable)) != 0)
                     throw new NotSupportedException($"CR4 value {value:X8} uses a feature that is not implemented.");
                 if ((Cr0 & PagingEnable) != 0 && (value & PhysicalAddressExtension) != 0 &&
                     ((Cr4 ^ value) & (PhysicalAddressExtension | PageSizeExtensions)) != 0)

@@ -31,6 +31,7 @@ public sealed partial class Processor
         byte modRm = Fetch(ref next);
         Operand register = new((modRm >> 3) & 7);
         Operand rm = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        RequireLockableMemory(rm);
         if ((opcode & 2) == 0)
             ApplyArithmetic(operation, rm, bytes, ReadOperand(register, bytes));
         else
@@ -46,6 +47,7 @@ public sealed partial class Processor
         uint immediate = opcode == 0x83
             ? unchecked((uint)(sbyte)Fetch(ref next))
             : FetchImmediate(ref next, bytes);
+        RequireLockableMemory(destination, modifiesDestination: operation != ArithmeticOperation.Compare);
         ApplyArithmetic(operation, destination, bytes, immediate);
     }
 
@@ -70,6 +72,7 @@ public sealed partial class Processor
         int operation = (modRm >> 3) & 7;
         int bytes = opcode == 0xf6 ? 1 : operandBytes;
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        RequireLockableMemory(operand, modifiesDestination: operation is 2 or 3);
         switch (operation)
         {
             case 0: // TEST r/m, imm

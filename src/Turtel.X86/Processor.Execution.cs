@@ -8,11 +8,19 @@ public sealed partial class Processor
         if (Halted)
             throw new InvalidOperationException("The processor is waiting for an interrupt or reset.");
 
+        if (pendingString is PendingString started)
+        {
+            ContinueString(started);
+            RetireBoundary();
+            return;
+        }
+
+        lockPrefix = false;
         uint next = Eip;
         bool default32 = (Cs.Attributes & 0x4000) != 0;
         int operandBytes = default32 ? 4 : 2;
         bool address32 = default32;
-        bool repeat = false;
+        RepeatPrefix repeat = RepeatPrefix.None;
         Segment segmentOverride = Segment.Default;
         byte opcode;
         while (true)
@@ -22,7 +30,9 @@ public sealed partial class Processor
             {
                 case 0x66: operandBytes = default32 ? 2 : 4; continue;
                 case 0x67: address32 = !default32; continue;
-                case 0xf3: repeat = true; continue;
+                case 0xf0: lockPrefix = true; continue;
+                case 0xf2: repeat = RepeatPrefix.NotEqual; continue;
+                case 0xf3: repeat = RepeatPrefix.Equal; continue;
                 case 0x26: segmentOverride = Segment.Es; continue;
                 case 0x2e: segmentOverride = Segment.Cs; continue;
                 case 0x36: segmentOverride = Segment.Ss; continue;
@@ -34,7 +44,12 @@ public sealed partial class Processor
             break;
         }
 
-        if (repeat && opcode is not (0xa4 or 0xa5 or 0xaa or 0xab))
+        if (lockPrefix && (repeat != RepeatPrefix.None || !CanDecodeLockedOpcode(opcode)))
+            throw new NotSupportedException("Delivery of an invalid LOCK opcode fault is not implemented.");
+
+        if (repeat == RepeatPrefix.NotEqual && opcode is not (0xa6 or 0xa7 or 0xae or 0xaf))
+            throw new NotSupportedException($"F2 prefix on opcode {opcode:X2} is not implemented.");
+        if (repeat == RepeatPrefix.Equal && opcode is not (>= 0x6c and <= 0x6f or >= 0xa4 and <= 0xa7 or >= 0xaa and <= 0xaf))
             throw new NotSupportedException($"F3 prefix on opcode {opcode:X2} is not implemented.");
 
         switch (opcode)
@@ -69,6 +84,9 @@ public sealed partial class Processor
             case 0x80 or 0x81 or 0x83:
                 ExecuteImmediateArithmetic(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
+            case 0x86 or 0x87: // XCHG r/m, r
+                Exchange(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
             case 0x84 or 0x85 or 0xa8 or 0xa9: // TEST
                 ExecuteTest(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
@@ -78,7 +96,13 @@ public sealed partial class Processor
             case 0xf9: // STC
                 EFlags |= Carry;
                 break;
-            case 0x90: // NOP
+            case >= 0x90 and <= 0x97: // XCHG accumulator, register; 90h is NOP.
+                if (opcode != 0x90)
+                {
+                    uint accumulator = ReadRegister(0, operandBytes);
+                    WriteRegister(0, operandBytes, ReadRegister(opcode & 7, operandBytes));
+                    WriteRegister(opcode & 7, operandBytes, accumulator);
+                }
                 break;
             case >= 0xb0 and <= 0xbf: // MOV reg, immediate
                 int bytes = opcode < 0xb8 ? 1 : operandBytes;
@@ -109,8 +133,14 @@ public sealed partial class Processor
             case 0xc6 or 0xc7: // MOV r/m, immediate
                 MoveImmediateToOperand(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
-            case 0xa4 or 0xa5 or 0xaa or 0xab: // MOVS/STOS
-                ExecuteMoveOrStoreString(opcode, operandBytes, address32, segmentOverride, repeat, ref next);
+            case >= 0x6c and <= 0x6f or >= 0xa4 and <= 0xa7 or >= 0xaa and <= 0xaf: // String instructions
+                if (repeat == RepeatPrefix.None)
+                    ExecuteString(opcode, operandBytes, address32, segmentOverride, repeat, ref next);
+                else
+                {
+                    ContinueString(new PendingString(opcode, operandBytes, address32, segmentOverride, repeat, next, EFlags));
+                    next = Eip;
+                }
                 break;
             case 0xc0 or 0xc1 or >= 0xd0 and <= 0xd3:
                 ExecuteShift(opcode, operandBytes, address32, segmentOverride, ref next);
@@ -181,9 +211,18 @@ public sealed partial class Processor
         }
 
         Eip = next;
+        RetireBoundary();
+    }
+
+    private void RetireBoundary()
+    {
         if (interruptInhibition != 0)
             interruptInhibition--;
     }
+
+    private static bool CanDecodeLockedOpcode(byte opcode) =>
+        opcode < 0x38 && (opcode & 7) <= 1 ||
+        opcode is 0x0f or 0x80 or 0x81 or 0x83 or 0x86 or 0x87 or 0xf6 or 0xf7 or 0xfe or 0xff;
 
     private void MoveRegisterOrMemory(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {

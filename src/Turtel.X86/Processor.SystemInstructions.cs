@@ -5,6 +5,8 @@ public sealed partial class Processor
     private void ExecuteTwoByteOpcode(int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
         byte opcode = Fetch(ref next);
+        if (lockPrefix && opcode is not (0xb0 or 0xb1 or 0xc0 or 0xc1 or 0xc7))
+            throw new NotSupportedException("Delivery of an invalid LOCK opcode fault is not implemented.");
         switch (opcode)
         {
             case 0x00:
@@ -41,6 +43,12 @@ public sealed partial class Processor
             case 0x20 or 0x22: // MOV to/from control registers
                 MoveControlRegister(opcode, ref next);
                 break;
+            case 0x30 or 0x32: // WRMSR / RDMSR
+                AccessModelSpecificRegister(write: opcode == 0x30);
+                break;
+            case 0x31: // RDTSC
+                ReadTimeStampCounter();
+                break;
             case >= 0x40 and <= 0x4f: // CMOVcc
                 byte cmovModRm = Fetch(ref next);
                 Operand cmovSource = DecodeOperand(cmovModRm, address32, segmentOverride, ref next);
@@ -60,6 +68,15 @@ public sealed partial class Processor
                 break;
             case 0xaf: // IMUL r, r/m
                 ExecuteSignedMultiply(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xb0 or 0xb1:
+                CompareExchange(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xc0 or 0xc1:
+                ExchangeAdd(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xc7:
+                CompareExchange8(address32, segmentOverride, ref next);
                 break;
             case 0xb6 or 0xb7 or 0xbe or 0xbf: // MOVZX, MOVSX
                 byte moveModRm = Fetch(ref next);

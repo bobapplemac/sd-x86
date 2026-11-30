@@ -111,6 +111,7 @@ public sealed partial class Processor
         byte modRm = Fetch(ref next);
         int operation = (modRm >> 3) & 7;
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        RequireLockableMemory(operand, modifiesDestination: operation is 0 or 1);
         if (opcode == 0xfe && operation > 1)
             throw new NotSupportedException($"FE /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
 

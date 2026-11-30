@@ -87,25 +87,27 @@ public sealed partial class Processor
         return value;
     }
 
-    private void WritePhysical(ulong address, int bytes, uint value)
+    private void WritePhysical(ulong address, int bytes, ulong value)
     {
         for (int i = 0; i < bytes; i++)
             memory.WriteByte(address + (uint)i, (byte)(value >> (8 * i)));
     }
 
-    private uint ReadLinear(uint linear, int bytes)
+    private uint ReadLinear(uint linear, int bytes) => (uint)ReadLinearValue(linear, bytes);
+
+    private ulong ReadLinearValue(uint linear, int bytes)
     {
         int firstBytes = Math.Min(bytes, (int)(PageMask + 1 - (linear & PageMask)));
-        uint value = (uint)ReadPhysical(TranslateLinear(linear), firstBytes);
+        ulong value = ReadPhysical(TranslateLinear(linear), firstBytes);
         if (firstBytes == bytes)
             return value;
 
         uint secondLinear = unchecked(linear + (uint)firstBytes);
-        uint high = (uint)ReadPhysical(TranslateLinear(secondLinear), bytes - firstBytes);
+        ulong high = ReadPhysical(TranslateLinear(secondLinear), bytes - firstBytes);
         return value | (high << (8 * firstBytes));
     }
 
-    private void WriteLinear(uint linear, int bytes, uint value)
+    private void WriteLinear(uint linear, int bytes, ulong value)
     {
         int firstBytes = Math.Min(bytes, (int)(PageMask + 1 - (linear & PageMask)));
         int secondBytes = bytes - firstBytes;

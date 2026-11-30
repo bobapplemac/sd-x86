@@ -38,6 +38,7 @@ public sealed class Uart16550A
     private ulong? receiveTimeoutAt;
 
     public bool InterruptPending => InterruptId != NoInterrupt;
+    public bool InputReady => divisor != 0 && !DivisorAccess && !Loopback && receive.Count < BufferCapacity;
     public bool Out2 => (modemControl & 0x08) != 0;
 
     public ulong? NextEvent

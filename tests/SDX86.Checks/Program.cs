@@ -55,7 +55,13 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(ControlTransferChecks.LoadsLocalAndTaskDescriptors), ControlTransferChecks.LoadsLocalAndTaskDescriptors),
     (nameof(UartChecks.DivisorAndTransmitTiming), UartChecks.DivisorAndTransmitTiming),
     (nameof(UartChecks.ReceiveFifoAndTimeout), UartChecks.ReceiveFifoAndTimeout),
-    (nameof(UartChecks.SerialLoopbackAndIrqRouting), UartChecks.SerialLoopbackAndIrqRouting)
+    (nameof(UartChecks.SerialLoopbackAndIrqRouting), UartChecks.SerialLoopbackAndIrqRouting),
+    (nameof(ClockChecks.PitRateGeneratorCountLatchAndReadBack), ClockChecks.PitRateGeneratorCountLatchAndReadBack),
+    (nameof(ClockChecks.PitOddSquareWaveAndBcdTerminalCount), ClockChecks.PitOddSquareWaveAndBcdTerminalCount),
+    (nameof(ClockChecks.RtcPeriodicCalendarAlarmAndSetMode), ClockChecks.RtcPeriodicCalendarAlarmAndSetMode),
+    (nameof(ClockChecks.HaltFastForwardAndTimestampReplay), ClockChecks.HaltFastForwardAndTimestampReplay),
+    (nameof(ControlTransferChecks.RepeatedCompareRestoresFlagsOnFault), ControlTransferChecks.RepeatedCompareRestoresFlagsOnFault),
+    (nameof(ControlTransferChecks.LockRejectsRegisterDestination), ControlTransferChecks.LockRejectsRegisterDestination)
 ];
 int failures = 0;
 foreach ((string name, Action run) in checks)
@@ -120,7 +126,7 @@ static void ReportsCurrentProcessorIdentity()
     cpu.Step();
     cpu.Step();
     Equal(0x610u, cpu.GeneralRegisters[0]);
-    Equal((1u << 15) | (1u << 6) | (1u << 3), cpu.GeneralRegisters[2]);
+    Equal((1u << 15) | (1u << 8) | (1u << 6) | (1u << 4) | (1u << 3), cpu.GeneralRegisters[2]);
     Equal(0u, cpu.GeneralRegisters[1]);
     Equal(0u, cpu.GeneralRegisters[3]);
 
@@ -270,9 +276,9 @@ static void MemoryOperandLimit()
 
 static int ProbeLinuxEntry(string kernelPath, string initrdPath, int limit)
 {
-    var board = new BoardMemory();
-    var cpu = new Processor(board, new AtPortBus(board));
-    LinuxBootEntry entry = LinuxBoot.Load(board, File.ReadAllBytes(kernelPath),
+    var machine = new AtMachine();
+    Processor cpu = machine.Processor;
+    LinuxBootEntry entry = LinuxBoot.Load(machine.Memory, File.ReadAllBytes(kernelPath),
         File.ReadAllBytes(initrdPath), "console=ttyS0,115200");
     entry.Enter(cpu);
     Console.WriteLine($"Entry EIP=0x{cpu.Eip:X8} CS=0x{cpu.Cs.Selector:X4} ESI=0x{cpu.GeneralRegisters[6]:X8}");
@@ -280,7 +286,11 @@ static int ProbeLinuxEntry(string kernelPath, string initrdPath, int limit)
     {
         try
         {
-            cpu.Step();
+            if (!machine.Advance())
+            {
+                Console.WriteLine($"Processor is idle at EIP=0x{cpu.Eip:X8}, tick {machine.Tick}.");
+                return 0;
+            }
         }
         catch (Exception error) when (error is NotSupportedException or CpuPageFault)
         {

@@ -21,6 +21,7 @@ public sealed partial class Processor
 
         Eip = EnterInterrupt(vector, Eip, software: false);
         Halted = false;
+        pendingString = null;
         return true;
     }
 

@@ -118,6 +118,51 @@ internal static class ControlTransferChecks
         Require(cpu.GeneralRegisters[0] == 0x7812_3456, "The data access must use the LDT descriptor base.");
     }
 
+    public static void RepeatedCompareRestoresFlagsOnFault()
+    {
+        byte[] rom = new byte[65536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+        // MOV DI,FFFDh; MOV CX,2; REPNE SCASW. The second element crosses the segment.
+        new byte[] { 0xbf, 0xfd, 0xff, 0xb9, 2, 0, 0xf2, 0xaf }.CopyTo(rom, 0);
+        var board = new BoardMemory(2, rom);
+        board.LoadRam(0xfffd, [1, 0, 0]);
+        var cpu = new Processor(board);
+        for (int step = 0; step < 4; step++)
+            cpu.Step();
+
+        Require(cpu.Eip == 6 && cpu.EFlags != 2, "The first comparison must update flags and retain EIP.");
+        try
+        {
+            cpu.Step();
+            throw new InvalidOperationException("The next compare must stop at the segment limit.");
+        }
+        catch (NotSupportedException error) when (error.Message.Contains("segment-limit"))
+        {
+            Require(cpu.EFlags == 2 && cpu.Eip == 6 && cpu.GeneralRegisters[1] == 1 && cpu.GeneralRegisters[7] == 0xffff,
+                "A repeat comparison fault must restore the original flags and preserve iteration progress.");
+        }
+    }
+
+    public static void LockRejectsRegisterDestination()
+    {
+        byte[] rom = new byte[65536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+        new byte[] { 0xb8, 0x34, 0x12, 0xf0, 0x87, 0xc0 }.CopyTo(rom, 0);
+        var cpu = new Processor(new BoardMemory(2, rom));
+        cpu.Step();
+        cpu.Step();
+        try
+        {
+            cpu.Step();
+            throw new InvalidOperationException("LOCK XCHG with a register destination must fail.");
+        }
+        catch (NotSupportedException error) when (error.Message.Contains("LOCK"))
+        {
+            Require(cpu.Eip == 3 && cpu.GeneralRegisters[0] == 0x1234 && cpu.EFlags == 2,
+                "An invalid LOCK encoding must preserve EIP, the operand and flags.");
+        }
+    }
+
     private static void Require(bool condition, string message)
     {
         if (!condition)

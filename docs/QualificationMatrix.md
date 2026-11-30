@@ -8,13 +8,13 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 |---|---|---|
 | S1-01 | Demonstrated on Windows | The direct loader entered the unmodified Linux 6.1.175 bzImage in protected mode and executed through kernel extraction. See the reproducible bounded probe in the engineering log. |
 | S1-02 | Partial | The real kernel enabled paging and executed at its high virtual address. Capture full memory management initialization. |
-| S1-03 | Open | Deliver timer interrupts, wake the halted CPU, and verify guest scheduling. The PIC can wake the halted CPU in directed real-address execution. The PIT and timing integration remain open. |
-| S1-04–S1-05 | Open on SD-X86 | The independent QEMU run reached the BusyBox shell and accepted serial input. Repeat on SD-X86. |
+| S1-03 | Partial | Directed PIT IRQ0 wakes the CPU with deterministic fast-forward. Verify timer interrupts and scheduling in Linux. |
+| S1-04–S1-05 | Open on SD-X86 | The independent QEMU run reached the BusyBox shell. The production CLI passes a synthetic COM1 echo on Windows and Ubuntu WSL2. Demonstrate an interactive SD-X86 Linux shell. |
 | S1-06 | Open | Show more than one guest process executing and terminating on SD-X86. |
 | S1-07 | Open on SD-X86 | The independent QEMU run exercised a RAM filesystem. Repeat on SD-X86. |
 | S1-08 | Partial | Directed and independent integer slices pass. Execute guest integer and x87 programs and verify results. |
 | S1-09 | Open | Demonstrate privilege separation and user/kernel transitions in production execution. |
-| S1-10 | Partial | Reset, scalar instruction slices, descriptor reload, REP partial completion, and standalone PIC have directed evidence. Six CPU ROMs, a serial register ROM and the PIC register script have QEMU comparisons. Finish the remaining encoding, system-mode, x87, peripheral and deterministic scheduler matrix. |
+| S1-10 | Partial | Reset, scalar instruction slices, descriptor reload, REP partial completion, and standalone PIC have directed evidence. Seven CPU ROMs, a serial register ROM and the PIC register script have QEMU comparisons. Finish the remaining encoding, system-mode, x87, peripheral and deterministic scheduler matrix. |
 | S1-11 | Partial | Two fresh Linux-host fixture builds agree. Windows x64 and Ubuntu 24.04 x64 under WSL2 build and execute the directed check suite. Full SD-X86 boot on each host remains open. |
 | S1-12 | Partial | The fixture script builds verified upstream sources with configuration changes. Demonstrate the complete boot path and review source. |
 
