@@ -25,26 +25,26 @@ public sealed partial class Processor
         entries.CopyTo(directoryPointers);
     }
 
-    private PageMapping WalkPaePages(uint address, bool write)
+    private PageMapping WalkPaePages(uint address, bool write, bool user)
     {
         ulong pointer = directoryPointers[address >> 30];
         if ((pointer & Present) == 0)
-            throw PageFault(address, write, present: false);
+            throw PageFault(address, write, user, present: false);
 
         ulong directoryAddress = (pointer & PaeFrameMask) + (((address >> 21) & 0x01ff) * 8);
         ulong directory = ReadPhysical(directoryAddress, 8);
         if ((directory & Present) == 0)
-            throw PageFault(address, write, present: false);
+            throw PageFault(address, write, user, present: false);
 
         bool large = (directory & LargePage) != 0;
         ulong reserved = large ? PaeHighReservedBits | 0x001f_f000 : PaeHighReservedBits;
         if ((directory & reserved) != 0)
-            throw PageFault(address, write, present: true, reserved: true);
+            throw PageFault(address, write, user, present: true, reserved: true);
 
         SetEntryBits(directoryAddress, directory, Accessed);
         if (large)
         {
-            CheckPagePermissions(address, write, directory);
+            CheckPagePermissions(address, write, user, directory);
             ulong frame = directory & (PaeFrameMask & ~((ulong)PaeLargePageMask));
             return new PageMapping(frame | (address & PaeLargePageMask), directoryAddress, directory);
         }
@@ -52,12 +52,12 @@ public sealed partial class Processor
         ulong tableAddress = (directory & PaeFrameMask) + (((address >> 12) & 0x01ff) * 8);
         ulong table = ReadPhysical(tableAddress, 8);
         if ((table & Present) == 0)
-            throw PageFault(address, write, present: false);
+            throw PageFault(address, write, user, present: false);
         if ((table & (PaeHighReservedBits | LargePage)) != 0)
-            throw PageFault(address, write, present: true, reserved: true);
+            throw PageFault(address, write, user, present: true, reserved: true);
 
         SetEntryBits(tableAddress, table, Accessed);
-        CheckPagePermissions(address, write, directory & table);
+        CheckPagePermissions(address, write, user, directory & table);
         return new PageMapping((table & PaeFrameMask) | (address & PageMask), tableAddress, table);
     }
 }

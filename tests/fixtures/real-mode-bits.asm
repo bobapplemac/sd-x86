@@ -8,7 +8,9 @@ org 0
     setc ch
     mov ebx, 33
     lock bts dword [0x200], ebx
+    db 0xf3
     bsf edx, dword [0x204]
+    db 0xf3
     bsr edi, dword [0x204]
     mov eax, 0x12345678
     bswap eax
@@ -16,6 +18,18 @@ org 0
     mov cl, 4
     shrd ebp, eax, cl
     shld eax, ebp, 4
+    mov esp, 0x200
+    push dword 0xdeadbeef
+    pop dword [esp + 4]
+    push dword 0x700
+    db 0x66, 0x8f, 0xc4           ; POP ESP via the ModR/M encoding
+    stc
+    rcl byte [0x207], 1
+    seto al
+    ror ebp, 1
+    rol ch, 8
+    setc ah
+    rcr edi, 1
     cmp edx, 1
     jmp 0xf000:0x0800
 

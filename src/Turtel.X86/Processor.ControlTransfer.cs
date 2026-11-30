@@ -33,6 +33,29 @@ public sealed partial class Processor
         return value;
     }
 
+    private void PopOperand(int bytes, bool address32, Segment segmentOverride, ref uint next)
+    {
+        byte modRm = Fetch(ref next);
+        if ((modRm & 0x38) != 0)
+            throw new NotSupportedException("Delivery of an invalid POP encoding fault is not implemented.");
+
+        uint stackDelta = (uint)bytes;
+        if ((Ss.Attributes & 0x4000) == 0)
+            stackDelta = unchecked((uint)((ushort)(StackOffset + (uint)bytes) - StackOffset));
+
+        // An ESP-based destination sees the incremented pointer. A store fault preserves ESP.
+        Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next, stackDelta);
+        if (destination.IsRegister)
+        {
+            WriteRegister(destination.Register, bytes, Pop(bytes));
+            return;
+        }
+
+        uint value = ReadStack(bytes);
+        WriteOperand(destination, bytes, value);
+        AdvanceStack((uint)bytes);
+    }
+
     private void AdvanceStack(uint amount) => SetStackOffset(unchecked(StackOffset + amount));
 
     private void SetStackOffset(uint offset) => WriteRegister(4, (Ss.Attributes & 0x4000) != 0 ? 4 : 2, offset);

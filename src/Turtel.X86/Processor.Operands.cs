@@ -23,7 +23,7 @@ public sealed partial class Processor
         public bool IsRegister => Register >= 0;
     }
 
-    private Operand DecodeOperand(byte modRm, bool address32, Segment segmentOverride, ref uint next)
+    private Operand DecodeOperand(byte modRm, bool address32, Segment segmentOverride, ref uint next, uint stackBaseDelta = 0)
     {
         int mode = modRm >> 6;
         int rm = modRm & 7;
@@ -31,15 +31,17 @@ public sealed partial class Processor
             return new Operand(rm);
 
         (uint offset, Segment defaultSegment) = address32
-            ? DecodeAddress32(mode, rm, ref next)
+            ? DecodeAddress32(mode, rm, ref next, stackBaseDelta)
             : DecodeAddress16(mode, rm, ref next);
         Segment segment = segmentOverride == Segment.Default ? defaultSegment : segmentOverride;
         return new Operand(-1, segment, offset);
     }
 
-    private uint ResolveOperandAddress(Operand operand, int bytes, bool write)
+    private uint ResolveOperandAddress(Operand operand, int bytes, bool write) =>
+        ResolveSegmentAddress(GetSegment(operand.Segment), operand.Offset, bytes, write);
+
+    private uint ResolveSegmentAddress(SegmentState segment, uint offset, int bytes, bool write)
     {
-        SegmentState segment = GetSegment(operand.Segment);
         if ((Cr0 & ProtectionEnable) != 0)
         {
             if ((segment.Attributes & 0x80) == 0)
@@ -53,15 +55,15 @@ public sealed partial class Processor
         if (expandDown)
         {
             uint upperBound = (segment.Attributes & 0x4000) != 0 ? uint.MaxValue : ushort.MaxValue;
-            if (operand.Offset <= segment.Limit)
+            if (offset <= segment.Limit)
                 throw new NotSupportedException("Delivery of an expand-down segment-limit fault is not implemented.");
-            RequireSegmentRange(upperBound, operand.Offset, bytes);
+            RequireSegmentRange(upperBound, offset, bytes);
         }
         else
         {
-            RequireSegmentRange(segment.Limit, operand.Offset, bytes);
+            RequireSegmentRange(segment.Limit, offset, bytes);
         }
-        return unchecked(segment.Base + operand.Offset);
+        return unchecked(segment.Base + offset);
     }
 
     private uint ReadOperand(Operand operand, int bytes)
@@ -139,7 +141,7 @@ public sealed partial class Processor
         return ((ushort)(offset + displacement), segment);
     }
 
-    private (uint Offset, Segment Segment) DecodeAddress32(int mode, int rm, ref uint next)
+    private (uint Offset, Segment Segment) DecodeAddress32(int mode, int rm, ref uint next, uint stackBaseDelta)
     {
         int baseRegister = rm;
         uint indexOffset = 0;
@@ -157,7 +159,10 @@ public sealed partial class Processor
 
         Segment segment = baseRegister is 4 or 5 ? Segment.Ss : Segment.Ds;
         uint displacement = FetchDisplacement(mode, 4, ref next);
-        return (unchecked(registers[baseRegister] + indexOffset + displacement), segment);
+        uint baseOffset = registers[baseRegister];
+        if (baseRegister == 4)
+            baseOffset = unchecked(baseOffset + stackBaseDelta);
+        return (unchecked(baseOffset + indexOffset + displacement), segment);
     }
 
     private uint FetchDisplacement(int mode, int bytes, ref uint next) => mode switch

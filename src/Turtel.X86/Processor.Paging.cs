@@ -14,28 +14,29 @@ public sealed partial class Processor
 
     private readonly record struct PageMapping(ulong Address, ulong LeafEntryAddress, ulong LeafEntry);
 
-    private ulong TranslateLinear(uint address) =>
-        (Cr0 & PagingEnable) == 0 ? address : WalkPages(address, write: false).Address;
+    private ulong TranslateLinear(uint address, bool supervisor = false) =>
+        (Cr0 & PagingEnable) == 0 ? address : WalkPages(address, write: false, supervisor).Address;
 
-    private PageMapping WalkPages(uint address, bool write)
+    private PageMapping WalkPages(uint address, bool write, bool supervisor = false)
     {
+        bool user = !supervisor && CurrentPrivilegeLevel == 3;
         if ((Cr4 & PhysicalAddressExtension) != 0)
-            return WalkPaePages(address, write);
+            return WalkPaePages(address, write, user);
 
         ulong directoryAddress = (Cr3 & ~PageMask) + ((address >> 22) * 4);
         uint directory = (uint)ReadPhysical(directoryAddress, 4);
         if ((directory & Present) == 0)
-            throw PageFault(address, write, present: false);
+            throw PageFault(address, write, user, present: false);
 
         bool large = (Cr4 & PageSizeExtensions) != 0 && (directory & LargePage) != 0;
         if (large)
         {
             // This profile has neither PSE-36 nor PAT.
             if ((directory & 0x003f_f000) != 0)
-                throw PageFault(address, write, present: true, reserved: true);
+                throw PageFault(address, write, user, present: true, reserved: true);
 
             SetEntryBits(directoryAddress, directory, Accessed);
-            CheckPagePermissions(address, write, directory);
+            CheckPagePermissions(address, write, user, directory);
             return new PageMapping((directory & 0xffc0_0000) | (address & 0x003f_ffff), directoryAddress, directory);
         }
 
@@ -43,30 +44,29 @@ public sealed partial class Processor
         ulong tableAddress = (directory & ~PageMask) + (((address >> 12) & 0x03ff) * 4);
         uint table = (uint)ReadPhysical(tableAddress, 4);
         if ((table & Present) == 0)
-            throw PageFault(address, write, present: false);
+            throw PageFault(address, write, user, present: false);
         if ((table & LargePage) != 0) // The PTE bit is reserved on a profile without PAT.
-            throw PageFault(address, write, present: true, reserved: true);
+            throw PageFault(address, write, user, present: true, reserved: true);
 
         SetEntryBits(tableAddress, table, Accessed);
-        CheckPagePermissions(address, write, directory & table);
+        CheckPagePermissions(address, write, user, directory & table);
         return new PageMapping((table & ~PageMask) | (address & PageMask), tableAddress, table);
     }
 
-    private void CheckPagePermissions(uint address, bool write, ulong permissions)
+    private void CheckPagePermissions(uint address, bool write, bool user, ulong permissions)
     {
-        bool user = (Cs.Selector & 3) == 3;
         if ((user && (permissions & User) == 0) ||
             (write && (user || (Cr0 & WriteProtect) != 0) && (permissions & Writable) == 0))
-            throw PageFault(address, write, present: true);
+            throw PageFault(address, write, user, present: true);
     }
 
-    private CpuPageFault PageFault(uint address, bool write, bool present, bool reserved = false)
+    private CpuPageFault PageFault(uint address, bool write, bool user, bool present, bool reserved = false)
     {
         Cr2 = address;
         uint error = present ? 1u : 0;
         if (write)
             error |= 2;
-        if ((Cs.Selector & 3) == 3)
+        if (user)
             error |= 4;
         if (reserved)
             error |= 8;
@@ -93,21 +93,21 @@ public sealed partial class Processor
             memory.WriteByte(address + (uint)i, (byte)(value >> (8 * i)));
     }
 
-    private uint ReadLinear(uint linear, int bytes) => (uint)ReadLinearValue(linear, bytes);
+    private uint ReadLinear(uint linear, int bytes, bool supervisor = false) => (uint)ReadLinearValue(linear, bytes, supervisor);
 
-    private ulong ReadLinearValue(uint linear, int bytes)
+    private ulong ReadLinearValue(uint linear, int bytes, bool supervisor = false)
     {
         int firstBytes = Math.Min(bytes, (int)(PageMask + 1 - (linear & PageMask)));
-        ulong value = ReadPhysical(TranslateLinear(linear), firstBytes);
+        ulong value = ReadPhysical(TranslateLinear(linear, supervisor), firstBytes);
         if (firstBytes == bytes)
             return value;
 
         uint secondLinear = unchecked(linear + (uint)firstBytes);
-        ulong high = ReadPhysical(TranslateLinear(secondLinear), bytes - firstBytes);
+        ulong high = ReadPhysical(TranslateLinear(secondLinear, supervisor), bytes - firstBytes);
         return value | (high << (8 * firstBytes));
     }
 
-    private void WriteLinear(uint linear, int bytes, ulong value)
+    private void WriteLinear(uint linear, int bytes, ulong value, bool supervisor = false)
     {
         int firstBytes = Math.Min(bytes, (int)(PageMask + 1 - (linear & PageMask)));
         int secondBytes = bytes - firstBytes;
@@ -120,8 +120,8 @@ public sealed partial class Processor
             return;
         }
 
-        PageMapping first = WalkPages(linear, write: true);
-        PageMapping second = secondBytes != 0 ? WalkPages(secondLinear, write: true) : default;
+        PageMapping first = WalkPages(linear, write: true, supervisor);
+        PageMapping second = secondBytes != 0 ? WalkPages(secondLinear, write: true, supervisor) : default;
         // Validate both pages before committing any part of a split store.
         SetEntryBits(first.LeafEntryAddress, first.LeafEntry, Accessed | Dirty);
         if (secondBytes != 0)

@@ -2,9 +2,12 @@ namespace Turtel.X86;
 
 public sealed partial class Processor
 {
-    private void ExecuteTwoByteOpcode(int operandBytes, bool address32, Segment segmentOverride, ref uint next)
+    private void ExecuteTwoByteOpcode(int operandBytes, bool address32, Segment segmentOverride, RepeatPrefix repeat, ref uint next)
     {
         byte opcode = Fetch(ref next);
+        // Later processors reuse these encodings for TZCNT and LZCNT.
+        if (repeat == RepeatPrefix.Equal && opcode is not (0xbc or 0xbd))
+            throw new NotSupportedException($"F3 prefix on opcode 0F {opcode:X2} is not implemented.");
         if (lockPrefix && opcode is not (0xab or 0xb0 or 0xb1 or 0xb3 or 0xba or 0xbb or 0xc0 or 0xc1 or 0xc7))
             throw new NotSupportedException("Delivery of an invalid LOCK opcode fault is not implemented.");
         switch (opcode)
@@ -111,6 +114,23 @@ public sealed partial class Processor
         }
     }
 
+    private void MoveFromSegment(int operandBytes, bool address32, Segment segmentOverride, ref uint next)
+    {
+        byte modRm = Fetch(ref next);
+        Segment source = ((modRm >> 3) & 7) switch
+        {
+            0 => Segment.Es,
+            1 => Segment.Cs,
+            2 => Segment.Ss,
+            3 => Segment.Ds,
+            4 => Segment.Fs,
+            5 => Segment.Gs,
+            _ => throw new NotSupportedException("Delivery of an invalid segment-register encoding fault is not implemented.")
+        };
+        Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        WriteOperand(destination, destination.IsRegister ? operandBytes : 2, GetSegment(source).Selector);
+    }
+
     private void MoveToSegment(bool address32, Segment segmentOverride, ref uint next)
     {
         byte modRm = Fetch(ref next);
@@ -127,7 +147,7 @@ public sealed partial class Processor
         ushort selector = (ushort)ReadOperand(operand, 2);
         SegmentState state = (Cr0 & ProtectionEnable) == 0
             ? GetSegment(destination) with { Selector = selector, Base = (uint)selector << 4 }
-            : LoadProtectedDataSegment(destination, selector);
+            : LoadProtectedDataSegment(destination, selector, CurrentPrivilegeLevel);
 
         switch (destination)
         {
@@ -150,7 +170,7 @@ public sealed partial class Processor
             throw new NotSupportedException("Delivery of a privilege fault is not implemented.");
     }
 
-    private SegmentState LoadProtectedDataSegment(Segment destination, ushort selector)
+    private SegmentState LoadProtectedDataSegment(Segment destination, ushort selector, int privilege)
     {
         if (destination != Segment.Ss && (selector & ~3) == 0)
             return new SegmentState(selector, 0, 0, 0);
@@ -166,12 +186,12 @@ public sealed partial class Processor
         bool conformingCode = code && (segment.Attributes & 4) != 0;
         if (destination == Segment.Ss)
         {
-            if (code || !writableOrReadable || requestedPrivilege != CurrentPrivilegeLevel ||
-                descriptorPrivilege != CurrentPrivilegeLevel)
+            if (code || !writableOrReadable || requestedPrivilege != privilege ||
+                descriptorPrivilege != privilege)
                 throw new NotSupportedException("Delivery of a stack-segment load fault is not implemented.");
         }
         else if ((code && !writableOrReadable) ||
-            (!conformingCode && Math.Max(CurrentPrivilegeLevel, requestedPrivilege) > descriptorPrivilege))
+            (!conformingCode && Math.Max(privilege, requestedPrivilege) > descriptorPrivilege))
         {
             throw new NotSupportedException("Delivery of a data-segment load fault is not implemented.");
         }
@@ -219,14 +239,14 @@ public sealed partial class Processor
         if (offset + 7 > tableLimit)
             throw new NotSupportedException("Delivery of a segment selector limit fault is not implemented.");
         address = unchecked(tableBase + offset);
-        ulong descriptor = ReadLinear(address, 4) | ((ulong)ReadLinear(unchecked(address + 4), 4) << 32);
+        ulong descriptor = ReadLinear(address, 4, supervisor: true) | ((ulong)ReadLinear(unchecked(address + 4), 4, supervisor: true) << 32);
         return DecodeDescriptor(selector, descriptor);
     }
 
     private SegmentState MarkDescriptorAccessed(SegmentState segment, uint address)
     {
         if ((segment.Attributes & 1) == 0)
-            WriteLinear(unchecked(address + 5), 1, (byte)(segment.Attributes | 1));
+            WriteLinear(unchecked(address + 5), 1, (byte)(segment.Attributes | 1), supervisor: true);
         return segment with { Attributes = (ushort)(segment.Attributes | 1) };
     }
 }

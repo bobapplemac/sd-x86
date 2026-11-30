@@ -62,8 +62,8 @@ public sealed partial class Processor
         uint gateOffset = (uint)vector * 8;
         RequireSegmentRange(Idtr.Limit, gateOffset, 8);
         uint gateAddress = unchecked(Idtr.Base + gateOffset);
-        uint low = ReadLinear(gateAddress, 4);
-        uint high = ReadLinear(unchecked(gateAddress + 4), 4);
+        uint low = ReadLinear(gateAddress, 4, supervisor: true);
+        uint high = ReadLinear(unchecked(gateAddress + 4), 4, supervisor: true);
         int descriptor = (int)(high >> 8) & 0xff;
         int type = descriptor & 0x1f;
         if ((descriptor & 0x80) == 0 || type is not (0x6 or 0x7 or 0xe or 0xf))
@@ -75,12 +75,28 @@ public sealed partial class Processor
         uint offset = low & 0xffff;
         if (width == 4)
             offset |= high & 0xffff_0000;
-        ushort codeSelector = (ushort)((low >> 16) & ~3u); // The gate selector RPL is ignored.
-        SegmentState target = LoadProtectedCodeSegment(codeSelector, offset);
+        ushort codeSelector = (ushort)(low >> 16);
+        int oldPrivilege = CurrentPrivilegeLevel;
+        SegmentState target = ReadInterruptCode(codeSelector, offset, out uint descriptorAddress);
+        int descriptorPrivilege = (target.Attributes >> 5) & 3;
+        if (descriptorPrivilege > oldPrivilege)
+            throw new NotSupportedException("Delivery of a gate code-privilege fault is not implemented.");
 
-        Push(EFlags, width);
-        Push(Cs.Selector, width);
-        Push(returnAddress, width);
+        int privilege = (target.Attributes & 4) != 0 ? oldPrivilege : descriptorPrivilege;
+        target = MarkDescriptorAccessed(target, descriptorAddress) with { Selector = (ushort)((codeSelector & ~3) | privilege) };
+        if (privilege < oldPrivilege)
+        {
+            (SegmentState stack, uint pointer) = ReadInterruptStack(privilege);
+            pointer = PushInterruptFrame(stack, pointer, width, supervisor: true,
+                [Ss.Selector, registers[4], EFlags, Cs.Selector, returnAddress]);
+            Ss = stack;
+            registers[4] = pointer;
+        }
+        else
+        {
+            registers[4] = PushInterruptFrame(Ss, registers[4], width, supervisor: false,
+                [EFlags, Cs.Selector, returnAddress]);
+        }
         Cs = target;
         EFlags &= ~(Trap | NestedTask | Resume | Virtual8086);
         if ((type & 1) == 0)
@@ -100,7 +116,11 @@ public sealed partial class Processor
         if ((restoredFlags & (Trap | Virtual8086)) != 0)
             throw new NotSupportedException("Single-step and virtual-8086 returns are not implemented.");
 
+        int oldPrivilege = CurrentPrivilegeLevel;
+        int newPrivilege = oldPrivilege;
         SegmentState target;
+        SegmentState returnStack = default;
+        uint returnPointer = 0;
         if ((Cr0 & ProtectionEnable) == 0)
         {
             RequireSegmentRange(0xffff, offset, 1);
@@ -108,9 +128,19 @@ public sealed partial class Processor
         }
         else
         {
-            if ((selector & 3) != CurrentPrivilegeLevel)
-                throw new NotSupportedException("IRET privilege changes are not implemented.");
-            target = LoadProtectedCodeSegment(selector, offset);
+            newPrivilege = selector & 3;
+            target = ReadInterruptCode(selector, offset, out uint descriptorAddress);
+            int descriptorPrivilege = (target.Attributes >> 5) & 3;
+            bool conforming = (target.Attributes & 4) != 0;
+            if (newPrivilege < oldPrivilege || (conforming ? descriptorPrivilege > newPrivilege : descriptorPrivilege != newPrivilege))
+                throw new NotSupportedException("Delivery of an IRET code-privilege fault is not implemented.");
+            if (newPrivilege > oldPrivilege)
+            {
+                returnPointer = ReadStack(width, (uint)(width * 3));
+                ushort returnSelector = (ushort)ReadStack(width, (uint)(width * 4));
+                returnStack = LoadProtectedDataSegment(Segment.Ss, returnSelector, newPrivilege);
+            }
+            target = MarkDescriptorAccessed(target, descriptorAddress);
         }
 
         uint writable = width == 2 ? WritableFlags16 : WritableFlags32 | Resume;
@@ -119,9 +149,78 @@ public sealed partial class Processor
         if (CurrentPrivilegeLevel > ((EFlags >> 12) & 3))
             writable &= ~InterruptEnable;
 
-        AdvanceStack((uint)(width * 3));
+        if (newPrivilege > oldPrivilege)
+        {
+            Ss = returnStack;
+            SetStackOffset(returnPointer);
+            Es = InvalidateOuterSegment(Es, newPrivilege);
+            Ds = InvalidateOuterSegment(Ds, newPrivilege);
+            Fs = InvalidateOuterSegment(Fs, newPrivilege);
+            Gs = InvalidateOuterSegment(Gs, newPrivilege);
+        }
+        else
+        {
+            AdvanceStack((uint)(width * 3));
+        }
         Cs = target;
         EFlags = (EFlags & ~writable) | (restoredFlags & writable);
         return offset;
+    }
+
+    private SegmentState ReadInterruptCode(ushort selector, uint offset, out uint descriptorAddress)
+    {
+        SegmentState code = ReadSegmentDescriptor(selector, out descriptorAddress);
+        if ((code.Attributes & 0x98) != 0x98)
+            throw new NotSupportedException("Delivery of a fault for an invalid interrupt code descriptor is not implemented.");
+        RequireSegmentRange(code.Limit, offset, 1);
+        return code;
+    }
+
+    private (SegmentState Stack, uint Pointer) ReadInterruptStack(int privilege)
+    {
+        int type = TaskRegister.Attributes & 0x9f;
+        if ((TaskRegister.Selector & ~3) == 0 || type is not (0x83 or 0x8b))
+            throw new NotSupportedException("Delivery of a fault for an invalid interrupt TSS is not implemented.");
+
+        int pointerBytes = type == 0x8b ? 4 : 2;
+        uint offset = (uint)(pointerBytes + privilege * pointerBytes * 2);
+        RequireSegmentRange(TaskRegister.Limit, offset, pointerBytes + 2);
+        uint address = unchecked(TaskRegister.Base + offset);
+        uint pointer = ReadLinear(address, pointerBytes, supervisor: true);
+        ushort selector = (ushort)ReadLinear(unchecked(address + (uint)pointerBytes), 2, supervisor: true);
+        return (LoadProtectedDataSegment(Segment.Ss, selector, privilege), pointer);
+    }
+
+    private uint PushInterruptFrame(SegmentState stack, uint pointer, int width, bool supervisor, ReadOnlySpan<uint> values)
+    {
+        Span<uint> addresses = stackalloc uint[values.Length];
+        bool stack32 = (stack.Attributes & 0x4000) != 0;
+        uint offset = stack32 ? pointer : (ushort)pointer;
+        for (int i = 0; i < values.Length; i++)
+        {
+            offset = unchecked(offset - (uint)width);
+            if (!stack32)
+                offset = (ushort)offset;
+            addresses[i] = ResolveSegmentAddress(stack, offset, width, write: true);
+            if ((Cr0 & PagingEnable) != 0)
+            {
+                WalkPages(addresses[i], write: true, supervisor);
+                uint end = unchecked(addresses[i] + (uint)width - 1);
+                if ((addresses[i] ^ end) > PageMask)
+                    WalkPages(end, write: true, supervisor);
+            }
+        }
+
+        for (int i = 0; i < values.Length; i++)
+            WriteLinear(addresses[i], width, values[i], supervisor);
+
+        return stack32 ? offset : (pointer & 0xffff_0000) | offset;
+    }
+
+    private static SegmentState InvalidateOuterSegment(SegmentState segment, int privilege)
+    {
+        bool conformingCode = (segment.Attributes & 0x0c) == 0x0c;
+        int descriptorPrivilege = (segment.Attributes >> 5) & 3;
+        return !conformingCode && privilege > descriptorPrivilege ? default : segment;
     }
 }

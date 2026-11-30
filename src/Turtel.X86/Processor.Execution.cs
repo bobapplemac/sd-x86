@@ -49,7 +49,7 @@ public sealed partial class Processor
 
         if (repeat == RepeatPrefix.NotEqual && opcode is not (0xa6 or 0xa7 or 0xae or 0xaf))
             throw new NotSupportedException($"F2 prefix on opcode {opcode:X2} is not implemented.");
-        if (repeat == RepeatPrefix.Equal && opcode is not (>= 0x6c and <= 0x6f or >= 0xa4 and <= 0xa7 or >= 0xaa and <= 0xaf))
+        if (repeat == RepeatPrefix.Equal && opcode is not (0x0f or >= 0x6c and <= 0x6f or >= 0xa4 and <= 0xa7 or >= 0xaa and <= 0xaf))
             throw new NotSupportedException($"F3 prefix on opcode {opcode:X2} is not implemented.");
 
         switch (opcode)
@@ -61,7 +61,7 @@ public sealed partial class Processor
                 IncrementOrDecrement(new Operand(opcode & 7), operandBytes, decrement: opcode >= 0x48);
                 break;
             case 0x0f:
-                ExecuteTwoByteOpcode(operandBytes, address32, segmentOverride, ref next);
+                ExecuteTwoByteOpcode(operandBytes, address32, segmentOverride, repeat, ref next);
                 break;
             case >= 0x50 and <= 0x57: // PUSH reg
                 Push(ReadRegister(opcode & 7, operandBytes), operandBytes);
@@ -111,6 +111,9 @@ public sealed partial class Processor
             case >= 0x88 and <= 0x8b: // MOV r/m, reg or MOV reg, r/m
                 MoveRegisterOrMemory(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
+            case 0x8c: // MOV r/m, Sreg
+                MoveFromSegment(operandBytes, address32, segmentOverride, ref next);
+                break;
             case 0x8d: // LEA
                 byte modRm = Fetch(ref next);
                 Operand address = DecodeOperand(modRm, address32, segmentOverride, ref next);
@@ -120,6 +123,9 @@ public sealed partial class Processor
                 break;
             case 0x8e: // MOV Sreg, r/m16
                 MoveToSegment(address32, segmentOverride, ref next);
+                break;
+            case 0x8f: // POP r/m
+                PopOperand(operandBytes, address32, segmentOverride, ref next);
                 break;
             case 0x98: // CBW / CWDE
                 WriteRegister(0, operandBytes, unchecked((uint)SignExtend(ReadRegister(0, operandBytes / 2), operandBytes / 2)));
