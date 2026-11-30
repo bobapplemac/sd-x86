@@ -112,7 +112,7 @@ internal static class InterruptChecks
         machine.Advance();
         Require(cpu.Shutdown && !cpu.CanAcceptMaskableInterrupt, "A failure during #DF delivery must shut down the core.");
         machine.Advance();
-        Require(!cpu.Shutdown && cpu.InstructionLinearAddress == 0xfffffff0 && machine.Tick == 4,
+        Require(!cpu.Shutdown && cpu.InstructionLinearAddress == 0xfffffff0 && machine.Tick == 0 && cpu.TimeStampCounter == 1,
             "The AT board must reset a shut-down core on its next boundary.");
         Require(board.ReadByte(code) == 0x0f, "This board reset must preserve RAM.");
     }

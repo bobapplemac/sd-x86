@@ -25,6 +25,10 @@ if (args is ["--pic-snapshot", string picScript])
 if (args is ["--probe-linux", string kernelPath, string initrdPath])
     return ProbeLinuxEntry(kernelPath, initrdPath, 1000);
 
+if (args is ["--probe-linux", string serialKernel, string serialInitrd, string serialLimit, string commandLine] &&
+    int.TryParse(serialLimit, out int parsedSerialLimit) && parsedSerialLimit > 0)
+    return ProbeLinuxEntry(serialKernel, serialInitrd, parsedSerialLimit, commandLine);
+
 if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, string stepLimit] &&
     int.TryParse(stepLimit, out int parsedLimit) && parsedLimit > 0)
     return ProbeLinuxEntry(detailedKernel, detailedInitrd, parsedLimit);
@@ -286,19 +290,26 @@ static void MemoryOperandLimit()
     Equal((byte)0, board.ReadByte(0xffff));
 }
 
-static int ProbeLinuxEntry(string kernelPath, string initrdPath, int limit)
+static int ProbeLinuxEntry(string kernelPath, string initrdPath, int limit, string? commandLine = null)
 {
     var machine = new AtMachine();
     Processor cpu = machine.Processor;
     LinuxBootEntry entry = LinuxBoot.Load(machine.Memory, File.ReadAllBytes(kernelPath),
-        File.ReadAllBytes(initrdPath), "console=ttyS0,115200");
+        File.ReadAllBytes(initrdPath), commandLine ?? "console=ttyS0,115200");
     entry.Enter(cpu);
     Console.WriteLine($"Entry EIP=0x{cpu.Eip:X8} CS=0x{cpu.Cs.Selector:X4} ESI=0x{cpu.GeneralRegisters[6]:X8}");
+    using Stream serial = Console.OpenStandardOutput();
     for (int step = 0; step < limit; step++)
     {
         try
         {
-            if (!machine.Advance())
+            bool advanced = machine.Advance();
+            if (commandLine is not null)
+            {
+                while (machine.Ports.TryReadSerialOutput(out byte value))
+                    serial.WriteByte(value);
+            }
+            if (!advanced)
             {
                 Console.WriteLine($"Processor is idle at EIP=0x{cpu.Eip:X8}, tick {machine.Tick}.");
                 return 0;
@@ -311,7 +322,9 @@ static int ProbeLinuxEntry(string kernelPath, string initrdPath, int limit)
         }
     }
 
-    Console.WriteLine($"Probe reached its {limit}-step limit at EIP=0x{cpu.Eip:X8}.");
+    serial.Flush();
+    Console.WriteLine($"Probe reached its {limit}-step limit at {cpu.Cs.Selector:X4}:{cpu.Eip:X8}, " +
+        $"EFLAGS={cpu.EFlags:X8}, ESP={cpu.GeneralRegisters[4]:X8}, tick {machine.Tick}, TSC={cpu.TimeStampCounter}.");
     return 0;
 }
 

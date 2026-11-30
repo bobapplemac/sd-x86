@@ -8,6 +8,8 @@ public sealed class AtMachine
     public const uint ClockRate = Uart16550A.BoardClockHz;
     public const uint TimeStampTicksPerClock = 100;
 
+    private uint clocksIntoTick;
+
     public AtMachine(int ramMiB = BoardMemory.DefaultRamMiB, ReadOnlySpan<byte> systemRom = default,
         DateTime? utcEpoch = null)
     {
@@ -29,14 +31,14 @@ public sealed class AtMachine
         {
             Memory.A20Enabled = true;
             Processor.Reset();
-            AdvanceClock(checked(Tick + 1));
+            AdvanceCpuBoundary();
             return true;
         }
 
         if (Processor.CanAcceptMaskableInterrupt && Ports.Pic.InterruptPending)
         {
             Processor.DeliverMaskableInterrupt(Ports.Pic.Acknowledge());
-            AdvanceClock(checked(Tick + 1));
+            AdvanceCpuBoundary();
             return true;
         }
 
@@ -45,18 +47,31 @@ public sealed class AtMachine
             if (Ports.NextEvent is not ulong deadline)
                 return false;
 
-            AdvanceClock(deadline);
+            ulong elapsed = unchecked((deadline - Tick) * TimeStampTicksPerClock - clocksIntoTick);
+            Processor.AdvanceTimeStampCounter(elapsed);
+            clocksIntoTick = 0;
+            AdvanceDevices(deadline);
             return true;
         }
 
         Processor.Step();
-        AdvanceClock(checked(Tick + 1));
+        AdvanceCpuBoundary();
         return true;
     }
 
-    private void AdvanceClock(ulong next)
+    private void AdvanceCpuBoundary()
     {
-        Processor.AdvanceTimeStampCounter(unchecked((next - Tick) * TimeStampTicksPerClock));
+        Processor.AdvanceTimeStampCounter(1);
+        clocksIntoTick++;
+        if (clocksIntoTick == TimeStampTicksPerClock)
+        {
+            clocksIntoTick = 0;
+            AdvanceDevices(checked(Tick + 1));
+        }
+    }
+
+    private void AdvanceDevices(ulong next)
+    {
         Tick = next;
         Ports.AdvanceTo(next);
     }

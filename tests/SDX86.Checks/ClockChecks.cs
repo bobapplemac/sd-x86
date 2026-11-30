@@ -93,11 +93,11 @@ internal static class ClockChecks
         var first = RunClockRom();
         var second = RunClockRom();
         Require(first.SequenceEqual(second), "Two runs with the same initial state must produce identical boundaries.");
-        Require(first.Contains((21UL, 5u, true)) && first.Contains((22UL, 256u, false)),
+        Require(first.Contains((21UL, 2100UL, 5u, true)) && first.Contains((21UL, 2101UL, 256u, false)),
             "The halted processor must fast-forward to IRQ0 and enter its handler on the next boundary.");
     }
 
-    private static List<(ulong Tick, uint Eip, bool Halted)> RunClockRom()
+    private static List<(ulong Tick, ulong Tsc, uint Eip, bool Halted)> RunClockRom()
     {
         byte[] rom = new byte[65_536];
         new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
@@ -109,15 +109,15 @@ internal static class ClockChecks
         machine.Ports.Write(0x43, 1, 0x30);
         machine.Ports.Write(0x40, 1, 20);
         machine.Ports.Write(0x40, 1, 0);
-        var trace = new List<(ulong, uint, bool)>();
+        var trace = new List<(ulong, ulong, uint, bool)>();
         while (machine.Advance())
         {
             Require(trace.Count < 20, $"The timer fixture must stop at its second halt. Trace: {string.Join(", ", trace)}");
-            trace.Add((machine.Tick, machine.Processor.Eip, machine.Processor.Halted));
-            Require(machine.Processor.TimeStampCounter == machine.Tick * 100, "The timestamp counter must track virtual time.");
+            trace.Add((machine.Tick, machine.Processor.TimeStampCounter, machine.Processor.Eip, machine.Processor.Halted));
+            Require(machine.Processor.TimeStampCounter / AtMachine.TimeStampTicksPerClock == machine.Tick, "The timestamp counter must track virtual time.");
         }
 
-        Require(machine.Processor.GeneralRegisters[0] == 2500, "RDTSC must observe the pre-retirement timestamp.");
+        Require(machine.Processor.GeneralRegisters[0] == 2104, "RDTSC must observe the pre-retirement timestamp.");
         return trace;
     }
 
