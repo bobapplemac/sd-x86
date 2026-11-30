@@ -121,6 +121,16 @@ public sealed partial class Processor
             case 0x8e: // MOV Sreg, r/m16
                 MoveToSegment(address32, segmentOverride, ref next);
                 break;
+            case 0x98: // CBW / CWDE
+                WriteRegister(0, operandBytes, unchecked((uint)SignExtend(ReadRegister(0, operandBytes / 2), operandBytes / 2)));
+                break;
+            case 0x99: // CWD / CDQ
+                uint highDividend = SignExtend(ReadRegister(0, operandBytes), operandBytes) < 0 ? uint.MaxValue : 0;
+                WriteRegister(2, operandBytes, highDividend);
+                break;
+            case 0x9b: // FWAIT
+                WaitForFloatingPoint();
+                break;
             case 0x9c: // PUSHF
                 Push(EFlags & ~(Virtual8086 | Resume), operandBytes);
                 break;
@@ -161,6 +171,9 @@ public sealed partial class Processor
                 break;
             case 0xc2 or 0xc3: // RET near
                 ReturnNear(opcode, operandBytes, ref next);
+                break;
+            case >= 0xd8 and <= 0xdf:
+                ExecuteX87(opcode, address32, segmentOverride, ref next);
                 break;
             case >= 0xe4 and <= 0xe7 or >= 0xec and <= 0xef: // IN/OUT
                 ExecutePortIo(opcode, operandBytes, ref next);

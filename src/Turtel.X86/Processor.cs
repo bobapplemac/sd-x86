@@ -44,6 +44,7 @@ public sealed partial class Processor
         TimeStampCounter = 0;
         interruptInhibition = 0;
         ResetTaskRegisters();
+        x87.Reset();
         Array.Clear(directoryPointers);
         Cr0 = 0x6000_0010;
         Cr2 = Cr3 = Cr4 = 0;

@@ -56,4 +56,30 @@ public sealed partial class Processor
         WriteOperand(operand, bytes, result);
         EFlags = (EFlags & ~ArithmeticFlags) | flags;
     }
+
+    private void ExecuteDoubleShift(byte opcode, int bytes, bool address32, Segment segmentOverride, ref uint next)
+    {
+        byte modRm = Fetch(ref next);
+        Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        int count = (opcode & 1) == 0 ? Fetch(ref next) & 31 : (int)(registers[1] & 31);
+        uint original = ReadOperand(destination, bytes);
+        if (count == 0)
+            return;
+
+        uint source = ReadRegister((modRm >> 3) & 7, bytes);
+        int width = bytes * 8;
+        uint mask = uint.MaxValue >> (32 - width);
+        uint signBit = 1u << (width - 1);
+        bool left = opcode is 0xa4 or 0xa5;
+        ulong concatenated = left ? ((ulong)original << width) | source : ((ulong)source << width) | original;
+        uint result = (uint)(left ? (concatenated << count) >> width : concatenated >> count) & mask;
+        int carryIndex = left ? width * 2 - count : count - 1;
+        uint carry = (uint)((concatenated >> carryIndex) & 1);
+        uint flags = carry | ResultFlags(result, signBit);
+        if (count == 1 && ((original ^ result) & signBit) != 0)
+            flags |= Overflow;
+
+        WriteOperand(destination, bytes, result);
+        EFlags = (EFlags & ~ArithmeticFlags) | flags;
+    }
 }

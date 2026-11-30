@@ -10,6 +10,12 @@ if (args is ["--rom", string path])
     return 0;
 }
 
+if (args is ["--x87-softfloat", string referenceVectors])
+{
+    X87Checks.CompareSoftFloat(referenceVectors);
+    return 0;
+}
+
 if (args is ["--pic-snapshot", string picScript])
 {
     Console.WriteLine(JsonSerializer.Serialize(PicChecks.RunPortScript(picScript)));
@@ -61,7 +67,10 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(ClockChecks.RtcPeriodicCalendarAlarmAndSetMode), ClockChecks.RtcPeriodicCalendarAlarmAndSetMode),
     (nameof(ClockChecks.HaltFastForwardAndTimestampReplay), ClockChecks.HaltFastForwardAndTimestampReplay),
     (nameof(ControlTransferChecks.RepeatedCompareRestoresFlagsOnFault), ControlTransferChecks.RepeatedCompareRestoresFlagsOnFault),
-    (nameof(ControlTransferChecks.LockRejectsRegisterDestination), ControlTransferChecks.LockRejectsRegisterDestination)
+    (nameof(ControlTransferChecks.LockRejectsRegisterDestination), ControlTransferChecks.LockRejectsRegisterDestination),
+    (nameof(X87Checks.ResetAndExtendedRegisterTransfer), X87Checks.ResetAndExtendedRegisterTransfer),
+    (nameof(X87Checks.PrecisionAndDirectedRounding), X87Checks.PrecisionAndDirectedRounding),
+    (nameof(X87Checks.MaskedAndUnmaskedStackOverflow), X87Checks.MaskedAndUnmaskedStackOverflow)
 ];
 int failures = 0;
 foreach ((string name, Action run) in checks)

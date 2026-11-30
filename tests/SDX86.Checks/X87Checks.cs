@@ -1,0 +1,175 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using SDX86.Core;
+using Turtel.X86;
+
+internal static class X87Checks
+{
+    public static void ResetAndExtendedRegisterTransfer()
+    {
+        byte[] code =
+        [
+            0xdb, 0xe3,             // FNINIT
+            0xdb, 0x2e, 0, 0x02,    // FLD tword [200h]
+            0xdb, 0x3e, 0x10, 0x02  // FSTP tword [210h]
+        ];
+        (BoardMemory board, Processor cpu) = Prepare(code);
+        Require(cpu.FpuControlWord == 0x40 && cpu.FpuStatusWord == 0 && cpu.FpuTagWord == 0x5555,
+            "Hardware reset must preserve the documented x87 reset words.");
+        foreach (Extended80 value in cpu.FpuRegisters)
+            Require(value == default, "Hardware reset must set every physical register to positive zero.");
+
+        cpu.Step();
+        Require(cpu.FpuControlWord == 0x037f && cpu.FpuTagWord == 0xffff, "FNINIT must set the default control and empty tags.");
+        var original = new Extended80(0x8000_0000_0000_0001, 0x3fff);
+        WriteExtended(board, 0x200, original);
+        cpu.Step();
+        Require(cpu.FpuRegisters[7] == original && cpu.FpuStatusWord == 0x3800 && cpu.FpuTagWord == 0x3fff,
+            "FLD must retain the 64th significand bit and set the physical stack tag.");
+        cpu.Step();
+        Require(ReadExtended(board, 0x210) == original && cpu.FpuTagWord == 0xffff && cpu.FpuStatusWord == 0,
+            "FSTP must preserve all 80 bits before popping the stack.");
+    }
+
+    public static void PrecisionAndDirectedRounding()
+    {
+        var one = new Extended80(0x8000_0000_0000_0000, 0x3fff);
+        var oneUlpAtExtendedPrecision = new Extended80(0x8000_0000_0000_0000, 0x3fc0);
+        var exact = Evaluate(0, 0x037f, one, oneUlpAtExtendedPrecision);
+        Require(exact == (new Extended80(0x8000_0000_0000_0001, 0x3fff), (ushort)0),
+            "The full extended calculation must retain the low significand bit.");
+        var rounded53 = Evaluate(0, 0x027f, one, oneUlpAtExtendedPrecision);
+        Require(rounded53 == (one, (ushort)0x20), "At 53-bit precision the addition must round to 1 and set PE.");
+        var rounded24Up = Evaluate(0, 0x087f, one, oneUlpAtExtendedPrecision);
+        Require(rounded24Up == (new Extended80(0x8000_0100_0000_0000, 0x3fff), (ushort)0x20),
+            "Round toward positive infinity at 24-bit precision must set the next single-precision bit.");
+
+        var three = new Extended80(0xc000_0000_0000_0000, 0x4000);
+        var division = Evaluate(3, 0x037f, one, three);
+        Require(division == (new Extended80(0xaaaa_aaaa_aaaa_aaab, 0x3ffd), (ushort)0x20),
+            "Division must round the exact rational 1/3 to the nearest extended significand.");
+    }
+
+    public static void MaskedAndUnmaskedStackOverflow()
+    {
+        byte[] code = [0xdb, 0xe3, 0xd9, 0x2e, 0, 2, .. Enumerable.Repeat(new byte[] { 0xd9, 0xe8 }, 9).SelectMany(x => x), 0x9b];
+        (BoardMemory board, Processor cpu) = Prepare(code);
+        board.LoadRam(0x200, [0x7f, 0x03]);
+        for (int i = 0; i < 11; i++)
+            cpu.Step();
+        Require(cpu.FpuStatusWord == 0x3a41 && cpu.FpuRegisters[7] == new Extended80(0xc000_0000_0000_0000, 0xffff),
+            "Masked stack overflow must write the indefinite value and record IE, SF and C1.");
+
+        (board, cpu) = Prepare(code);
+        board.LoadRam(0x200, [0x7e, 0x03]);
+        for (int i = 0; i < 11; i++)
+            cpu.Step();
+        Require(cpu.FpuStatusWord == 0x82c1 && cpu.FpuTagWord == 0,
+            "Unmasked stack overflow must retain the full stack and set the pending exception.");
+        uint waiting = cpu.Eip;
+        try
+        {
+            cpu.Step();
+        }
+        catch (NotSupportedException error) when (error.Message.Contains("pending x87 exception"))
+        {
+            Require(cpu.Eip == waiting, "FWAIT must retain the restart address on a pending exception.");
+            return;
+        }
+        throw new InvalidOperationException("FWAIT must surface the pending unmasked x87 exception.");
+    }
+
+    public static void CompareSoftFloat(string path)
+    {
+        var fixtures = Enumerable.Range(0, 4).Select(PrepareArithmetic).ToArray();
+        int count = 0;
+        foreach (string line in File.ReadLines(path))
+        {
+            string[] fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int operation = int.Parse(fields[0], CultureInfo.InvariantCulture);
+            ushort control = ushort.Parse(fields[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            var left = ParseExtended(fields[2], fields[3]);
+            var right = ParseExtended(fields[4], fields[5]);
+            var expected = ParseExtended(fields[6], fields[7]);
+            ushort flags = ushort.Parse(fields[8], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            var actual = RunArithmetic(fixtures[operation], control, left, right);
+            count++;
+            if (actual != (expected, flags))
+                throw new InvalidOperationException(
+                    $"SoftFloat vector {count}: {line}. Turtel returned {actual.Value.SignExponent:x4} " +
+                    $"{actual.Value.Significand:x16} {actual.Exceptions:x2}.");
+        }
+        Require(count == 3072, $"Expected 3072 independent arithmetic inputs, got {count}.");
+        Console.WriteLine($"PASS SoftFloat 3e arithmetic snapshots: {count} cases");
+    }
+
+    private static Extended80 ParseExtended(string signExponent, string significand) =>
+        new(ulong.Parse(significand, NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+            ushort.Parse(signExponent, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+
+    private static (Extended80 Value, ushort Exceptions) Evaluate(int operation, ushort control, Extended80 left, Extended80 right) =>
+        RunArithmetic(PrepareArithmetic(operation), control, left, right);
+
+    private static (BoardMemory Board, Processor Cpu) PrepareArithmetic(int operation)
+    {
+        byte arithmetic = operation switch { 0 => 0xc1, 1 => 0xc9, 2 => 0xe9, 3 => 0xf9, _ => throw new ArgumentOutOfRangeException(nameof(operation)) };
+        byte[] code =
+        [
+            0xdb, 0xe3,
+            0xd9, 0x2e, 0, 2,    // FLDCW [200h]
+            0xdb, 0x2e, 0x10, 2, // FLD tword [210h]
+            0xdb, 0x2e, 0x20, 2, // FLD tword [220h]
+            0xde, arithmetic,     // Compute ST(1) op ST(0), then pop.
+            0xdb, 0x3e, 0x30, 2  // FSTP tword [230h]
+        ];
+        return Prepare(code);
+    }
+
+    private static (Extended80 Value, ushort Exceptions) RunArithmetic(
+        (BoardMemory Board, Processor Cpu) fixture, ushort control, Extended80 left, Extended80 right)
+    {
+        (BoardMemory board, Processor cpu) = fixture;
+        cpu.Reset();
+        cpu.Step();
+        board.LoadRam(0x200, [(byte)control, (byte)(control >> 8)]);
+        WriteExtended(board, 0x210, left);
+        WriteExtended(board, 0x220, right);
+        for (int step = 0; step < 6; step++)
+            cpu.Step();
+        return (ReadExtended(board, 0x230), (ushort)(cpu.FpuStatusWord & 0x3f));
+    }
+
+    private static (BoardMemory Board, Processor Cpu) Prepare(byte[] code)
+    {
+        var rom = new byte[65536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+        code.CopyTo(rom, 0);
+        var board = new BoardMemory(2, rom);
+        var cpu = new Processor(board);
+        cpu.Step();
+        return (board, cpu);
+    }
+
+    private static void WriteExtended(BoardMemory board, uint address, Extended80 value)
+    {
+        Span<byte> bytes = stackalloc byte[10];
+        BinaryPrimitives.WriteUInt64LittleEndian(bytes, value.Significand);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes[8..], value.SignExponent);
+        board.LoadRam(address, bytes);
+    }
+
+    private static Extended80 ReadExtended(BoardMemory board, uint address)
+    {
+        Span<byte> bytes = stackalloc byte[10];
+        for (int index = 0; index < bytes.Length; index++)
+            bytes[index] = board.ReadByte(address + (uint)index);
+        return new Extended80(BinaryPrimitives.ReadUInt64LittleEndian(bytes),
+            BinaryPrimitives.ReadUInt16LittleEndian(bytes[8..]));
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidOperationException(message);
+    }
+}

@@ -5,7 +5,7 @@ public sealed partial class Processor
     private void ExecuteTwoByteOpcode(int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
         byte opcode = Fetch(ref next);
-        if (lockPrefix && opcode is not (0xb0 or 0xb1 or 0xc0 or 0xc1 or 0xc7))
+        if (lockPrefix && opcode is not (0xab or 0xb0 or 0xb1 or 0xb3 or 0xba or 0xbb or 0xc0 or 0xc1 or 0xc7))
             throw new NotSupportedException("Delivery of an invalid LOCK opcode fault is not implemented.");
         switch (opcode)
         {
@@ -66,6 +66,15 @@ public sealed partial class Processor
             case 0xa2: // CPUID
                 IdentifyProcessor();
                 break;
+            case 0xa4 or 0xa5 or 0xac or 0xad: // SHLD, SHRD
+                ExecuteDoubleShift(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xa3 or 0xab or 0xb3 or 0xba or 0xbb: // BT, BTS, BTR, BTC
+                ExecuteBitOperation(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xbc or 0xbd: // BSF, BSR
+                ExecuteBitScan(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
             case 0xaf: // IMUL r, r/m
                 ExecuteSignedMultiply(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
@@ -89,6 +98,13 @@ public sealed partial class Processor
                 if ((opcode & 8) != 0)
                     value = unchecked((uint)SignExtend(value, sourceBytes));
                 WriteRegister((moveModRm >> 3) & 7, operandBytes, value);
+                break;
+            case >= 0xc8 and <= 0xcf: // BSWAP r32
+                int swapped = opcode & 7;
+                if (operandBytes == 2)
+                    WriteRegister(swapped, 2, 0); // The 16-bit result is undefined.
+                else
+                    registers[swapped] = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(registers[swapped]);
                 break;
             default:
                 throw new NotSupportedException($"Opcode 0F {opcode:X2} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");

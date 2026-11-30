@@ -12,9 +12,9 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | S1-04–S1-05 | Open on SD-X86 | The independent QEMU run reached the BusyBox shell. The production CLI passes a synthetic COM1 echo on Windows and Ubuntu WSL2. Demonstrate an interactive SD-X86 Linux shell. |
 | S1-06 | Open | Show more than one guest process executing and terminating on SD-X86. |
 | S1-07 | Open on SD-X86 | The independent QEMU run exercised a RAM filesystem. Repeat on SD-X86. |
-| S1-08 | Partial | Directed and independent integer slices pass. Execute guest integer and x87 programs and verify results. |
+| S1-08 | Partial | Directed integer and x87 slices pass. A finite arithmetic sweep matches SoftFloat on both hosts. Execute guest integer and x87 programs and verify results. |
 | S1-09 | Open | Demonstrate privilege separation and user/kernel transitions in production execution. |
-| S1-10 | Partial | Reset, scalar instruction slices, descriptor reload, REP partial completion, and standalone PIC have directed evidence. Seven CPU ROMs, a serial register ROM and the PIC register script have QEMU comparisons. Finish the remaining encoding, system-mode, x87, peripheral and deterministic scheduler matrix. |
+| S1-10 | Partial | Reset, scalar instruction slices, descriptor reload, REP partial completion, and standalone PIC have directed evidence. Nine CPU ROMs, a serial register ROM and the PIC register script have QEMU comparisons. Finish the remaining encoding, system-mode, x87, peripheral and deterministic scheduler matrix. |
 | S1-11 | Partial | Two fresh Linux-host fixture builds agree. Windows x64 and Ubuntu 24.04 x64 under WSL2 build and execute the directed check suite. Full SD-X86 boot on each host remains open. |
 | S1-12 | Partial | The fixture script builds verified upstream sources with configuration changes. Demonstrate the complete boot path and review source. |
 
