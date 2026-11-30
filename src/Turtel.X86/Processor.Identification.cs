@@ -1,0 +1,27 @@
+namespace Turtel.X86;
+
+public sealed partial class Processor
+{
+    private void IdentifyProcessor()
+    {
+        switch (registers[0])
+        {
+            case 0:
+                registers[0] = 2;
+                registers[3] = 0x7472_7554; // EBX: Turt
+                registers[2] = 0x6e49_6c65; // EDX: elIn
+                registers[1] = 0x6564_6973; // ECX: side
+                break;
+            case 1:
+                registers[0] = Signature;
+                registers[3] = registers[1] = 0;
+                registers[2] = 1 << 15; // CMOVcc. Add feature bits as their facilities become available.
+                break;
+            default:
+                // Leaf 2 has one read and no cache or TLB descriptors. Out-of-range leaves use it too.
+                registers[0] = 1;
+                registers[3] = registers[1] = registers[2] = 0;
+                break;
+        }
+    }
+}

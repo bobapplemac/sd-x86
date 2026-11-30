@@ -43,7 +43,7 @@ public sealed partial class Processor
                 ExecuteArithmetic(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
             case >= 0x40 and <= 0x4f: // INC/DEC reg
-                IncrementOrDecrement(opcode, operandBytes);
+                IncrementOrDecrement(new Operand(opcode & 7), operandBytes, decrement: opcode >= 0x48);
                 break;
             case 0x0f:
                 ExecuteTwoByteOpcode(operandBytes, address32, segmentOverride, ref next);
@@ -53,6 +53,9 @@ public sealed partial class Processor
                 break;
             case >= 0x58 and <= 0x5f: // POP reg
                 WriteRegister(opcode & 7, operandBytes, Pop(operandBytes));
+                break;
+            case 0x69 or 0x6b: // IMUL r, r/m, imm
+                ExecuteSignedMultiply(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
             case 0x68 or 0x6a: // PUSH imm
                 uint pushed = opcode == 0x6a
@@ -100,6 +103,12 @@ public sealed partial class Processor
             case 0x9d: // POPF
                 PopFlags(operandBytes);
                 break;
+            case >= 0xa0 and <= 0xa3: // MOV accumulator, moffs or MOV moffs, accumulator
+                MoveAccumulatorOffset(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xc6 or 0xc7: // MOV r/m, immediate
+                MoveImmediateToOperand(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
             case 0xa4 or 0xa5 or 0xaa or 0xab: // MOVS/STOS
                 ExecuteMoveOrStoreString(opcode, operandBytes, address32, segmentOverride, repeat, ref next);
                 break;
@@ -129,8 +138,8 @@ public sealed partial class Processor
             case 0xf6 or 0xf7:
                 ExecuteUnaryArithmetic(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
-            case 0xff:
-                ExecuteIndirect(operandBytes, address32, segmentOverride, ref next);
+            case 0xfe or 0xff:
+                ExecuteIndirect(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
             case 0xea: // JMP far immediate
                 uint offset = FetchImmediate(ref next, operandBytes);
@@ -158,6 +167,30 @@ public sealed partial class Processor
             WriteOperand(rm, bytes, ReadOperand(register, bytes));
         else
             WriteOperand(register, bytes, ReadOperand(rm, bytes));
+    }
+
+    private void MoveAccumulatorOffset(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
+    {
+        uint offset = FetchImmediate(ref next, address32 ? 4 : 2);
+        Segment segment = segmentOverride == Segment.Default ? Segment.Ds : segmentOverride;
+        Operand operand = new(-1, segment, offset);
+        int bytes = (opcode & 1) == 0 ? 1 : operandBytes;
+        if ((opcode & 2) == 0)
+            WriteRegister(0, bytes, ReadOperand(operand, bytes));
+        else
+            WriteOperand(operand, bytes, ReadRegister(0, bytes));
+    }
+
+    private void MoveImmediateToOperand(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
+    {
+        byte modRm = Fetch(ref next);
+        if ((modRm & 0x38) != 0)
+            throw new NotSupportedException("Delivery of an invalid MOV immediate encoding fault is not implemented.");
+
+        Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        int bytes = opcode == 0xc6 ? 1 : operandBytes;
+        uint value = FetchImmediate(ref next, bytes);
+        WriteOperand(operand, bytes, value);
     }
 
     private byte Fetch(ref uint offset)

@@ -84,6 +84,12 @@ public sealed partial class Processor
                 WriteOperand(operand, bytes, result);
                 EFlags = (EFlags & ~ArithmeticFlags) | flags;
                 break;
+            case 4 or 5: // MUL, IMUL
+                MultiplyAccumulator(ReadOperand(operand, bytes), bytes, signed: operation == 5);
+                break;
+            case 6 or 7: // DIV, IDIV
+                DivideAccumulator(ReadOperand(operand, bytes), bytes, signed: operation == 7);
+                break;
             default:
                 throw new NotSupportedException($"Opcode {opcode:X2} /{operation} is not implemented.");
         }
@@ -98,12 +104,11 @@ public sealed partial class Processor
         EFlags = (EFlags & ~ArithmeticFlags) | flags;
     }
 
-    private void IncrementOrDecrement(byte opcode, int bytes)
+    private void IncrementOrDecrement(Operand operand, int bytes, bool decrement)
     {
-        int index = opcode & 7;
-        ArithmeticOperation operation = opcode < 0x48 ? ArithmeticOperation.Add : ArithmeticOperation.Subtract;
-        (uint result, uint flags) = CalculateArithmetic(operation, bytes, ReadRegister(index, bytes), 1);
-        WriteRegister(index, bytes, result);
+        ArithmeticOperation operation = decrement ? ArithmeticOperation.Subtract : ArithmeticOperation.Add;
+        (uint result, uint flags) = CalculateArithmetic(operation, bytes, ReadOperand(operand, bytes), 1);
+        WriteOperand(operand, bytes, result);
         EFlags = (EFlags & ~(ArithmeticFlags & ~Carry)) | (flags & ~Carry);
     }
 

@@ -26,8 +26,37 @@ public sealed partial class Processor
                 }
 
                 throw new NotSupportedException($"0F 01 /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+            case >= 0x40 and <= 0x4f: // CMOVcc
+                byte cmovModRm = Fetch(ref next);
+                Operand cmovSource = DecodeOperand(cmovModRm, address32, segmentOverride, ref next);
+                uint conditional = ReadOperand(cmovSource, operandBytes);
+                if (BranchCondition(opcode & 15))
+                    WriteRegister((cmovModRm >> 3) & 7, operandBytes, conditional);
+                break;
             case >= 0x80 and <= 0x8f:
                 ConditionalJump(opcode & 15, operandBytes, operandBytes, ref next);
+                break;
+            case >= 0x90 and <= 0x9f: // SETcc
+                Operand setTarget = DecodeOperand(Fetch(ref next), address32, segmentOverride, ref next);
+                WriteOperand(setTarget, 1, BranchCondition(opcode & 15) ? 1u : 0);
+                break;
+            case 0xa2: // CPUID
+                IdentifyProcessor();
+                break;
+            case 0xaf: // IMUL r, r/m
+                ExecuteSignedMultiply(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xb6 or 0xb7 or 0xbe or 0xbf: // MOVZX, MOVSX
+                byte moveModRm = Fetch(ref next);
+                int sourceBytes = (opcode & 1) == 0 ? 1 : 2;
+                if (sourceBytes == operandBytes)
+                    throw new NotSupportedException("An extending move with equal operand widths is not implemented.");
+
+                Operand moveSource = DecodeOperand(moveModRm, address32, segmentOverride, ref next);
+                uint value = ReadOperand(moveSource, sourceBytes);
+                if ((opcode & 8) != 0)
+                    value = unchecked((uint)SignExtend(value, sourceBytes));
+                WriteRegister((moveModRm >> 3) & 7, operandBytes, value);
                 break;
             default:
                 throw new NotSupportedException($"Opcode 0F {opcode:X2} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");

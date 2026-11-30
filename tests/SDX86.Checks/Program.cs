@@ -10,8 +10,18 @@ if (args is ["--rom", string path])
     return 0;
 }
 
+if (args is ["--pic-snapshot", string picScript])
+{
+    Console.WriteLine(JsonSerializer.Serialize(PicChecks.RunPortScript(picScript)));
+    return 0;
+}
+
 if (args is ["--probe-linux", string kernelPath, string initrdPath])
-    return ProbeLinuxEntry(kernelPath, initrdPath);
+    return ProbeLinuxEntry(kernelPath, initrdPath, 1000);
+
+if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, string stepLimit] &&
+    int.TryParse(stepLimit, out int parsedLimit) && parsedLimit > 0)
+    return ProbeLinuxEntry(detailedKernel, detailedInitrd, parsedLimit);
 
 (string Name, Action Run)[] checks =
 [
@@ -24,11 +34,17 @@ if (args is ["--probe-linux", string kernelPath, string initrdPath])
     (nameof(InstructionTooLong), InstructionTooLong),
     (nameof(MemoryOperandLimit), MemoryOperandLimit),
     (nameof(ArithmeticChecks.ExhaustiveByteArithmetic), ArithmeticChecks.ExhaustiveByteArithmetic),
+    (nameof(ArithmeticChecks.DivideFaultPreservesRegisters), ArithmeticChecks.DivideFaultPreservesRegisters),
+    (nameof(ReportsCurrentProcessorIdentity), ReportsCurrentProcessorIdentity),
     (nameof(LinuxBootLayout), LinuxBootLayout),
     (nameof(LinuxBootRejectsInvalidInputs), LinuxBootRejectsInvalidInputs),
     (nameof(LinuxBootProtectedEntry), LinuxBootProtectedEntry),
     (nameof(ControlTransferChecks.RepeatedMovePreservesPartialProgress), ControlTransferChecks.RepeatedMovePreservesPartialProgress),
-    (nameof(ControlTransferChecks.ReloadsProtectedModeGdtAndSegment), ControlTransferChecks.ReloadsProtectedModeGdtAndSegment)
+    (nameof(ControlTransferChecks.ReloadsProtectedModeGdtAndSegment), ControlTransferChecks.ReloadsProtectedModeGdtAndSegment),
+    (nameof(PicChecks.EdgePriorityAndEndOfInterrupt), PicChecks.EdgePriorityAndEndOfInterrupt),
+    (nameof(PicChecks.CascadeServiceAndSpuriousSlave), PicChecks.CascadeServiceAndSpuriousSlave),
+    (nameof(PicChecks.LevelInputAndAutoEoiRotation), PicChecks.LevelInputAndAutoEoiRotation),
+    (nameof(PicChecks.PollAndSpecialMask), PicChecks.PollAndSpecialMask)
 ];
 int failures = 0;
 foreach ((string name, Action run) in checks)
@@ -69,6 +85,40 @@ static void PrintRomSnapshot(string path)
     snapshot.Add("EFLAGS", cpu.EFlags);
     snapshot.Add("memory", memory);
     Console.WriteLine(JsonSerializer.Serialize(snapshot));
+}
+
+static void ReportsCurrentProcessorIdentity()
+{
+    byte[] rom = new byte[65536];
+    // MOV EAX,0; CPUID; MOV EAX,1; CPUID; MOV EAX,80000000h; CPUID.
+    byte[] program = [0x66, 0xb8, 0, 0, 0, 0, 0x0f, 0xa2, 0x66, 0xb8, 1, 0, 0, 0, 0x0f, 0xa2,
+        0x66, 0xb8, 0, 0, 0, 0x80, 0x0f, 0xa2];
+    program.CopyTo(rom, 0);
+    new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+    var cpu = new Processor(new BoardMemory(2, rom));
+    cpu.Step();
+    cpu.Step();
+    cpu.Step();
+    Equal(2u, cpu.GeneralRegisters[0]);
+    Span<byte> vendor = stackalloc byte[12];
+    BinaryPrimitives.WriteUInt32LittleEndian(vendor, cpu.GeneralRegisters[3]);
+    BinaryPrimitives.WriteUInt32LittleEndian(vendor[4..], cpu.GeneralRegisters[2]);
+    BinaryPrimitives.WriteUInt32LittleEndian(vendor[8..], cpu.GeneralRegisters[1]);
+    Equal("TurtelInside", System.Text.Encoding.ASCII.GetString(vendor));
+
+    cpu.Step();
+    cpu.Step();
+    Equal(0x610u, cpu.GeneralRegisters[0]);
+    Equal(1u << 15, cpu.GeneralRegisters[2]);
+    Equal(0u, cpu.GeneralRegisters[1]);
+    Equal(0u, cpu.GeneralRegisters[3]);
+
+    cpu.Step();
+    cpu.Step();
+    Equal(1u, cpu.GeneralRegisters[0]);
+    Equal(0u, cpu.GeneralRegisters[1]);
+    Equal(0u, cpu.GeneralRegisters[2]);
+    Equal(0u, cpu.GeneralRegisters[3]);
 }
 
 static void ResetState()
@@ -207,7 +257,7 @@ static void MemoryOperandLimit()
     Equal((byte)0, board.ReadByte(0xffff));
 }
 
-static int ProbeLinuxEntry(string kernelPath, string initrdPath)
+static int ProbeLinuxEntry(string kernelPath, string initrdPath, int limit)
 {
     var board = new BoardMemory();
     var cpu = new Processor(board);
@@ -215,7 +265,7 @@ static int ProbeLinuxEntry(string kernelPath, string initrdPath)
         File.ReadAllBytes(initrdPath), "console=ttyS0,115200");
     entry.Enter(cpu);
     Console.WriteLine($"Entry EIP=0x{cpu.Eip:X8} CS=0x{cpu.Cs.Selector:X4} ESI=0x{cpu.GeneralRegisters[6]:X8}");
-    for (int step = 0; step < 1000; step++)
+    for (int step = 0; step < limit; step++)
     {
         try
         {
@@ -228,7 +278,7 @@ static int ProbeLinuxEntry(string kernelPath, string initrdPath)
         }
     }
 
-    Console.WriteLine("Probe reached its 1000-instruction limit.");
+    Console.WriteLine($"Probe reached its {limit}-step limit at EIP=0x{cpu.Eip:X8}.");
     return 0;
 }
 

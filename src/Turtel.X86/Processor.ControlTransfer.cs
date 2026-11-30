@@ -92,13 +92,19 @@ public sealed partial class Processor
         next = target;
     }
 
-    private void ExecuteIndirect(int operandBytes, bool address32, Segment segmentOverride, ref uint next)
+    private void ExecuteIndirect(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
         byte modRm = Fetch(ref next);
         int operation = (modRm >> 3) & 7;
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
+        if (opcode == 0xfe && operation > 1)
+            throw new NotSupportedException($"FE /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+
         switch (operation)
         {
+            case 0 or 1: // INC/DEC r/m
+                IncrementOrDecrement(operand, opcode == 0xfe ? 1 : operandBytes, decrement: operation == 1);
+                break;
             case 2: // CALL r/m
                 uint callTarget = NearTarget(ReadOperand(operand, operandBytes), operandBytes);
                 Push(next, operandBytes);

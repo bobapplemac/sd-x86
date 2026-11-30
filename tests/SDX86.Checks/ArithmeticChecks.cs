@@ -14,6 +14,31 @@ internal static class ArithmeticChecks
         CheckByteOperation(0x28, subtract: true, incomingCarry: false);
     }
 
+    public static void DivideFaultPreservesRegisters()
+    {
+        var rom = new byte[65536];
+        byte[] reset = [0xea, 0, 0, 0, 0xf0];
+        reset.CopyTo(rom, 0xfff0);
+        // MOV AX,100h; MOV BL,1; DIV BL. The quotient does not fit in AL.
+        byte[] program = [0xb8, 0, 1, 0xb3, 1, 0xf6, 0xf3];
+        program.CopyTo(rom, 0);
+        var cpu = new Processor(new BoardMemory(2, rom));
+        cpu.Step();
+        cpu.Step();
+        cpu.Step();
+        try
+        {
+            cpu.Step();
+        }
+        catch (NotSupportedException error) when (error.Message.Contains("divide-overflow"))
+        {
+            if (cpu.Eip == 5 && cpu.GeneralRegisters[0] == 0x100 && cpu.GeneralRegisters[3] == 1 && cpu.EFlags == 2)
+                return;
+            throw new InvalidOperationException("Divide overflow modified processor state.");
+        }
+        throw new InvalidOperationException("A quotient that exceeds the destination width must fault.");
+    }
+
     private static void CheckByteOperation(byte opcode, bool subtract, bool incomingCarry)
     {
         var rom = new byte[65536];

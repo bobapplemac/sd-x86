@@ -17,6 +17,8 @@ CPUID vendor: `TurtelInside`. License: MIT. Initial hosts: Windows x64 and Linux
 
 ## Status
 
-Repository seed: design approved at the charter level; detailed architecture, implementation and qualification are not yet complete. No compatibility or performance claims are made.
+Implementation is in progress. Turtel executes the reset ROM and a verified instruction subset. The direct loader reaches the unmodified Linux 6.1.175 kernel entry, and the dual PIC has standalone register checks. Stage 1 and Stage 2 qualification remain open.
+
+Build and run the directed checks with `dotnet run -c Release --project tests/SDX86.Checks`. See the [engineering log](docs/EngineeringLog.md) for fixture and reference checks and the [qualification matrix](docs/QualificationMatrix.md) for gate status.
 
 See [charter](docs/ProjectCharter.md), [specification](docs/DevelopmentSpecification.md), [decisions](docs/DecisionRegister.md), [validation](docs/ValidationStrategy.md), [references](docs/ReferenceInventory.md), and [roadmap](docs/DevelopmentRoadmap.md). Development instructions are in AGENTS.md and GOAL.md.

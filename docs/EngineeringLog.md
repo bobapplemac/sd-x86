@@ -54,3 +54,26 @@ The current interpreter supports near calls, returns and jumps, conditional bran
 
 - Windows x64 and Ubuntu WSL2 Release builds passed 14 directed checks with zero build warnings or errors. The three QEMU comparison ROMs passed in WSL2, including the new stack/control/REP ROM. This fixture masks AF only from the intermediate shift flags because Intel does not specify that bit for SHL. The final comparison includes EFLAGS, all eight integer registers and eight RAM bytes.
 - The early Linux path now has implementations for the control transfer, table loads and copy used by [Linux v6.1 compressed startup](https://github.com/torvalds/linux/blob/v6.1/arch/x86/boot/compressed/head_32.S). Full execution through the decompressor and later kernel initialization still requires a real fixture probe and further instruction work.
+
+## Stage 1 fixture evidence and first kernel divergence
+
+Run `bash tools/build-stage1-fixtures.sh OUTPUT_DIRECTORY` on a Linux host with the i686 cross toolchain, GNU Make, Flex, Bison, m4 and standard build tools. The output directory must be fresh apart from optional cached downloads. The script pins Linux 6.1.175 and BusyBox 1.36.1, verifies upstream archive checksums and writes `linux-config.delta` and `fixture-provenance.txt`. The starting configuration is `i386_defconfig`; the explicit selections disable SMP, PCI/MSI, local/I/O APIC, MCE, ACPI and KASLR, and enable i686, the serial 8250 console, initrd and other entries shown in the script. Linux 6.1.175 Kconfig selects `X86_LOCAL_APIC` if PCI MSI is enabled, which the first configuration check caught. The kernel and BusyBox sources require no patches.
+
+The two successful fresh Ubuntu 24.04 WSL2 builds used GCC i686 13.3.0 (`13.3.0-6ubuntu2~24.04.1cross1`), binutils 2.42 (`2.42-4ubuntu2`), i386 glibc `2.39-0ubuntu8cross1`, Make 4.3, Flex 2.6.4, Bison 3.8.2 and m4 `1.4.19-4build1`. The restricted session's first successful WSL temporary directory disappeared at shutdown, so the repeat copied outputs into ignored workspace storage before exiting.
+
+| File | SHA-256 in both builds |
+|---|---|
+| bzImage | `4ba18695d577995041c0c9fbe912fba5c4d9d2f1ac82faaceb3558740a76a0a6` |
+| rootfs.cpio.gz | `f30a2145adbe5286b7fed1e24fee1c476e963b44f190d6fc250d3d32d88d45cc` |
+| linux.config | `e2333cf37d092235226a2c84882d3aadbb0caf0d57615bb8ee03c49d4f8fa425` |
+| busybox.config | `20fbac1fc06c4e6c999da1ccac04353e4c593f90f327d48addda2d3d43317530` |
+
+`python3 tests/check-stage1-fixture.py OUTPUT_DIRECTORY` booted those exact files to a BusyBox ash prompt under the pinned QEMU TCG and SeaBIOS 1.16.3 (`1.16.3-2`). Serial input returned `i686` from `uname -m`. The guest also copied `/proc/uptime` into `/tmp/ticks` and read the file back. This is independent fixture evidence. Full SD-X86 shell and filesystem demonstrations remain open.
+
+Run `dotnet run -c Release --project tests/SDX86.Checks -- --probe-linux OUTPUT_DIRECTORY/bzImage OUTPUT_DIRECTORY/rootfs.cpio.gz 1000000000` to reproduce the bounded interpreter probe. On Windows, the loader started at EIP `01000000h`, CS `0010h`, ESI `00010000h`. The first three missing instructions encountered were MOVZX, INC r/m and CPUID. After those implementations, Turtel ran through kernel extraction and reached EIP `01000096h` in the decompressed kernel. The probe stopped at MOV CR after 365,739,075 interpreter steps, including repeated-string element boundaries. The probe reports the first unsupported operation without fabricating an architectural exception or guest boot milestone.
+
+## WP03 and WP09 check results
+
+- Windows x64 and Ubuntu WSL2 Release builds passed 20 directed groups with zero warnings or errors. Four CPU ROMs agreed with QEMU. The new multiply ROM covers extending moves, signed immediate multiply, unsigned double-width multiply, signed division, CMOVcc, SETcc and memory outputs. The directed divide-overflow check preserves destination registers, flags and EIP. CPUID leaf 0 identifies TurtelInside with standard leaf limit 2, leaf 1 advertises CMOV and signature 0610h, and leaf 2 returns no cache descriptors. Additional feature bits remain tied to implementation.
+- The AT pair uses primary ports 20h/21h, secondary A0h/A1h and cascade IRQ2. It models byte registers, masks, edge/level selection, nested priority, rotate/EOI, poll and spurious vectors. Four directed groups passed, and `python3 tests/compare-pic.py` matched 16 port observations in QEMU 8.2.2 qtest. The qtest script drives only observable port operations and held IRQ lines. It does not adjudicate board-specific PIC timing.
+- P08 (D04). Edge requests latch until acknowledge, even when the abstract producer releases the line earlier. This board convention preserves an IRQ across interpreter boundaries. Intel's physical [8259A, order 231468-003, December 1988](https://pdos.csail.mit.edu/6.828/2010/readings/hardware/8259A.pdf#page=18) describes a default IRQ7 when a line falls before the first INTA edge. Qualification still requires review of the functional timing convention, CPU interrupt integration, and more cascade/level evidence.
