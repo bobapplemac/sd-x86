@@ -274,7 +274,7 @@ static void IncompleteInstruction()
     rom[0xffff] = 0xb8;
     var cpu = new Processor(new BoardMemory(2, rom));
     cpu.Step();
-    Throws<NotSupportedException>(cpu.Step);
+    Throws<CpuFault>(cpu.ExecuteInstruction);
     Equal(0xffffu, cpu.Eip);
     Equal(0u, cpu.GeneralRegisters[0]);
 }
@@ -306,7 +306,7 @@ static void MemoryOperandLimit()
     var cpu = new Processor(board);
     cpu.Step();
     cpu.Step();
-    Throws<NotSupportedException>(cpu.Step);
+    Throws<CpuFault>(cpu.ExecuteInstruction);
     Equal(3u, cpu.Eip);
     Equal((byte)0, board.ReadByte(0xffff));
 }

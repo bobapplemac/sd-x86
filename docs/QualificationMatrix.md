@@ -15,8 +15,8 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | S1-07 | Demonstrated on Windows and Ubuntu WSL2 | The shell wrote and read /tmp/ticks in the initramfs. |
 | S1-08 | Demonstrated on Windows and Ubuntu WSL2 | The guest validated integer results and the raw x87 1/3 result. Scoped x87 qualification is tracked in S1-10. |
 | S1-09 | Demonstrated on Windows and Ubuntu WSL2 | The guest verified its ring-3 selector, copy-on-write isolation and the Linux signal from ring-3 HLT. |
-| S1-10 | Partial | 52 directed groups and 23 QEMU ROMs pass, with recorded oracle differences. Complete remaining encoding, system-mode, x87, peripheral and scheduler coverage. |
-| S1-11 | Demonstrated on Windows and Ubuntu WSL2 | Two fresh Linux-host fixture builds agreed. The pinned kernel and validation archive reached an interactive shell on both hosts. |
+| S1-10 | Partial | 52 directed groups and 24 QEMU ROMs pass, with recorded oracle differences. Complete remaining encoding, system-mode, x87, peripheral and scheduler coverage. |
+| S1-11 | Demonstrated on Windows and Ubuntu WSL2 | Two fresh Linux-host fixture builds agreed. The pinned kernel reached an interactive shell on both hosts with the base and validation archives. |
 | S1-12 | Demonstrated for the fixture boot path | Upstream Linux and BusyBox build from verified sources with configuration changes. The supplemental archive adds an original guest check program. Owner source review remains pending. |
 
 ## Stage 2

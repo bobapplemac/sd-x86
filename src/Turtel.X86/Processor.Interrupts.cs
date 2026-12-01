@@ -112,6 +112,9 @@ public sealed partial class Processor
             throw new NotSupportedException("Interrupt delivery through a task gate is not implemented.");
 
         int width = (type & 8) != 0 ? 4 : 2;
+        bool fromVirtual8086 = InVirtual8086Mode;
+        if (fromVirtual8086 && width != 4)
+            throw new CpuFault(13, gateError, "A virtual-8086 interrupt requires a 32-bit gate.");
         uint offset = low & 0xffff;
         if (width == 4)
             offset |= high & 0xffff_0000;
@@ -119,19 +122,28 @@ public sealed partial class Processor
         int oldPrivilege = CurrentPrivilegeLevel;
         SegmentState target = ReadInterruptCode(codeSelector, offset, out uint descriptorAddress);
         int descriptorPrivilege = (target.Attributes >> 5) & 3;
-        if (descriptorPrivilege > oldPrivilege)
-            throw new NotSupportedException("Delivery of a gate code-privilege fault is not implemented.");
+        uint codeError = ((uint)codeSelector & 0xfffc) | (external ? 1u : 0u);
+        if (descriptorPrivilege > oldPrivilege ||
+            (fromVirtual8086 && (descriptorPrivilege != 0 || (target.Attributes & 4) != 0)))
+            throw new CpuFault(13, codeError, "The interrupt handler's code privilege is invalid.");
 
         int privilege = (target.Attributes & 4) != 0 ? oldPrivilege : descriptorPrivilege;
         target = MarkDescriptorAccessed(target, descriptorAddress) with { Selector = (ushort)((codeSelector & ~3) | privilege) };
         uint savedFlags = source == InterruptSource.Fault ? EFlags | Resume : EFlags;
-        Span<uint> frame = stackalloc uint[6];
+        Span<uint> frame = stackalloc uint[10];
         int entries = 0;
         SegmentState stack = Ss;
         uint pointer = registers[4];
         if (privilege < oldPrivilege)
         {
             (stack, pointer) = ReadInterruptStack(privilege);
+            if (fromVirtual8086)
+            {
+                frame[entries++] = Gs.Selector;
+                frame[entries++] = Fs.Selector;
+                frame[entries++] = Ds.Selector;
+                frame[entries++] = Es.Selector;
+            }
             frame[entries++] = Ss.Selector;
             frame[entries++] = registers[4];
         }
@@ -143,6 +155,8 @@ public sealed partial class Processor
         registers[4] = PushInterruptFrame(stack, pointer, width, supervisor: privilege < 3, frame[..entries]);
         Ss = stack;
         Cs = target;
+        if (fromVirtual8086)
+            Es = Ds = Fs = Gs = default;
         EFlags &= ~(Trap | NestedTask | Resume | Virtual8086);
         if ((type & 1) == 0)
             EFlags &= ~InterruptEnable;
@@ -154,24 +168,29 @@ public sealed partial class Processor
     {
         // IRET unblocks NMI even when it faults while checking the return frame.
         nmiBlocked = false;
-        if ((EFlags & NestedTask) != 0 && (Cr0 & ProtectionEnable) != 0)
+        CheckVirtual8086Iopl();
+        if (!InVirtual8086Mode && (EFlags & NestedTask) != 0 && (Cr0 & ProtectionEnable) != 0)
             throw new NotSupportedException("IRET task return is not implemented.");
 
         uint offset = ReadStack(width);
         ushort selector = (ushort)ReadStack(width, (uint)width);
         uint restoredFlags = ReadStack(width, (uint)(width * 2));
-        if ((restoredFlags & (Trap | Virtual8086)) != 0)
-            throw new NotSupportedException("Single-step and virtual-8086 returns are not implemented.");
-
         int oldPrivilege = CurrentPrivilegeLevel;
+        if (width == 4 && (Cr0 & ProtectionEnable) != 0 && oldPrivilege == 0 &&
+            (restoredFlags & Virtual8086) != 0)
+            return EnterVirtual8086FromIret(offset, selector, restoredFlags);
+        if ((restoredFlags & Trap) != 0)
+            throw new NotSupportedException("Single-step traps are not implemented.");
         int newPrivilege = oldPrivilege;
         SegmentState target;
         SegmentState returnStack = default;
         uint returnPointer = 0;
-        if ((Cr0 & ProtectionEnable) == 0)
+        if ((Cr0 & ProtectionEnable) == 0 || InVirtual8086Mode)
         {
             RequireSegmentRange(0xffff, offset, 1);
-            target = new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
+            target = InVirtual8086Mode
+                ? Virtual8086Segment(selector)
+                : new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
         }
         else
         {
@@ -231,7 +250,8 @@ public sealed partial class Processor
 
         int pointerBytes = type == 0x8b ? 4 : 2;
         uint offset = (uint)(pointerBytes + privilege * pointerBytes * 2);
-        RequireSegmentRange(TaskRegister.Limit, offset, pointerBytes + 2);
+        if (offset + (uint)pointerBytes + 1 > TaskRegister.Limit)
+            throw new CpuFault(10, (uint)TaskRegister.Selector & 0xfffc, "The interrupt stack pointer exceeds the TSS limit.");
         uint address = unchecked(TaskRegister.Base + offset);
         uint pointer = ReadLinear(address, pointerBytes, supervisor: true);
         ushort selector = (ushort)ReadLinear(unchecked(address + (uint)pointerBytes), 2, supervisor: true);
@@ -248,7 +268,7 @@ public sealed partial class Processor
             offset = unchecked(offset - (uint)width);
             if (!stack32)
                 offset = (ushort)offset;
-            addresses[i] = ResolveSegmentAddress(stack, offset, width, write: true);
+            addresses[i] = ResolveSegmentAddress(stack, offset, width, write: true, stack: true);
             if ((Cr0 & PagingEnable) != 0)
             {
                 WalkPages(addresses[i], write: true, supervisor);

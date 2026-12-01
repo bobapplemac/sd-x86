@@ -25,10 +25,14 @@ public sealed partial class Processor
         SetDataSegment(segment, state);
     }
 
-    private SegmentState PrepareDataSegment(Segment destination, ushort selector) =>
-        (Cr0 & ProtectionEnable) == 0
-            ? GetSegment(destination) with { Selector = selector, Base = (uint)selector << 4 }
-            : LoadProtectedDataSegment(destination, selector, CurrentPrivilegeLevel);
+    private SegmentState PrepareDataSegment(Segment destination, ushort selector)
+    {
+        if (InVirtual8086Mode)
+            return Virtual8086Segment(selector);
+        if ((Cr0 & ProtectionEnable) == 0)
+            return GetSegment(destination) with { Selector = selector, Base = (uint)selector << 4 };
+        return LoadProtectedDataSegment(destination, selector, CurrentPrivilegeLevel);
+    }
 
     private void SetDataSegment(Segment destination, SegmentState state)
     {

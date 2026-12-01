@@ -147,6 +147,7 @@ public sealed partial class Processor
                     return;
                 break;
             case 0x9c: // PUSHF
+                CheckVirtual8086Iopl();
                 Push(EFlags & ~(Virtual8086 | Resume), operandBytes);
                 break;
             case 0x9d: // POPF
@@ -178,6 +179,8 @@ public sealed partial class Processor
                 break;
             case 0xcc or 0xcd: // INT3 / INT imm8
                 byte vector = opcode == 0xcc ? (byte)3 : Fetch(ref next);
+                if (opcode == 0xcd)
+                    CheckVirtual8086Iopl();
                 next = EnterInterrupt(vector, next, InterruptSource.Software);
                 break;
             case 0xce: // INTO
@@ -230,14 +233,16 @@ public sealed partial class Processor
             case 0xea: // JMP far immediate
                 uint offset = FetchImmediate(ref next, operandBytes);
                 ushort selector = (ushort)FetchImmediate(ref next, 2);
-                if ((Cr0 & ProtectionEnable) != 0)
+                if ((Cr0 & ProtectionEnable) != 0 && !InVirtual8086Mode)
                 {
                     Cs = LoadProtectedCodeSegment(selector, offset);
                 }
                 else
                 {
                     RequireSegmentRange(0xffff, offset, 1);
-                    Cs = new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
+                    Cs = InVirtual8086Mode
+                        ? Virtual8086Segment(selector)
+                        : new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
                 }
                 next = offset;
                 break;
@@ -318,9 +323,9 @@ public sealed partial class Processor
         return immediate;
     }
 
-    private static void RequireSegmentRange(uint limit, uint offset, int bytes)
+    private static void RequireSegmentRange(uint limit, uint offset, int bytes, byte vector = 13)
     {
         if ((ulong)offset + (uint)bytes - 1 > limit)
-            throw new NotSupportedException("Delivery of a segment-limit fault is not implemented.");
+            throw new CpuFault(vector, 0, "The access exceeds the segment limit.");
     }
 }

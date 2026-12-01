@@ -189,7 +189,8 @@ public sealed partial class Processor
         SetDataSegment(destination, PrepareDataSegment(destination, selector));
     }
 
-    private int CurrentPrivilegeLevel => (Cr0 & ProtectionEnable) == 0 ? 0 : Cs.Selector & 3;
+    private int CurrentPrivilegeLevel =>
+        InVirtual8086Mode ? 3 : (Cr0 & ProtectionEnable) == 0 ? 0 : Cs.Selector & 3;
 
     private void RequireRingZero()
     {

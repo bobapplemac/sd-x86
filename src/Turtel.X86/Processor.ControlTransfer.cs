@@ -182,6 +182,7 @@ public sealed partial class Processor
 
     private void PopFlags(int bytes)
     {
+        CheckVirtual8086Iopl();
         uint value = ReadStack(bytes);
         if ((value & Trap) != 0)
             throw new NotSupportedException("Single-step traps are not implemented.");

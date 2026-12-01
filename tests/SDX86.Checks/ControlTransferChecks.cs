@@ -26,10 +26,10 @@ internal static class ControlTransferChecks
         CheckProgress();
         try
         {
-            processor.Step();
+            processor.ExecuteInstruction();
             throw new InvalidOperationException("The second word should cross the source segment limit.");
         }
-        catch (NotSupportedException error) when (error.Message.Contains("segment-limit"))
+        catch (CpuFault fault) when (fault.Vector == 13)
         {
             CheckProgress();
         }
@@ -133,10 +133,10 @@ internal static class ControlTransferChecks
         Require(cpu.Eip == 6 && cpu.EFlags != 2, "The first comparison must update flags and retain EIP.");
         try
         {
-            cpu.Step();
+            cpu.ExecuteInstruction();
             throw new InvalidOperationException("The next compare must stop at the segment limit.");
         }
-        catch (NotSupportedException error) when (error.Message.Contains("segment-limit"))
+        catch (CpuFault fault) when (fault.Vector == 13)
         {
             Require(cpu.EFlags == 2 && cpu.Eip == 6 && cpu.GeneralRegisters[1] == 1 && cpu.GeneralRegisters[7] == 0xffff,
                 "A repeat comparison fault must restore the original flags and preserve iteration progress.");

@@ -38,14 +38,15 @@ public sealed partial class Processor
     }
 
     private uint ResolveOperandAddress(Operand operand, int bytes, bool write) =>
-        ResolveSegmentAddress(GetSegment(operand.Segment), operand.Offset, bytes, write);
+        ResolveSegmentAddress(GetSegment(operand.Segment), operand.Offset, bytes, write, stack: operand.Segment == Segment.Ss);
 
-    private uint ResolveSegmentAddress(SegmentState segment, uint offset, int bytes, bool write)
+    private uint ResolveSegmentAddress(SegmentState segment, uint offset, int bytes, bool write, bool stack)
     {
+        byte faultVector = stack ? (byte)12 : (byte)13;
         if ((Cr0 & ProtectionEnable) != 0)
         {
             if ((segment.Attributes & 0x80) == 0)
-                throw new NotSupportedException("Delivery of a fault on an unusable segment is not implemented.");
+                throw new CpuFault(faultVector, 0, "The segment is unusable.");
             if (!write && (segment.Attributes & 0x0a) == 0x08)
                 throw new NotSupportedException("Delivery of a fault on an execute-only segment is not implemented.");
             if (write && ((segment.Attributes & 0x08) != 0 || (segment.Attributes & 0x02) == 0))
@@ -56,12 +57,12 @@ public sealed partial class Processor
         {
             uint upperBound = (segment.Attributes & 0x4000) != 0 ? uint.MaxValue : ushort.MaxValue;
             if (offset <= segment.Limit)
-                throw new NotSupportedException("Delivery of an expand-down segment-limit fault is not implemented.");
-            RequireSegmentRange(upperBound, offset, bytes);
+                throw new CpuFault(faultVector, 0, "The offset lies below the expand-down segment.");
+            RequireSegmentRange(upperBound, offset, bytes, faultVector);
         }
         else
         {
-            RequireSegmentRange(segment.Limit, offset, bytes);
+            RequireSegmentRange(segment.Limit, offset, bytes, faultVector);
         }
         return unchecked(segment.Base + offset);
     }
