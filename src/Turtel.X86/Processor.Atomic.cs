@@ -50,7 +50,7 @@ public sealed partial class Processor
         byte modRm = Fetch(ref next);
         Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
         if (destination.IsRegister || (modRm & 0x38) != 0x08)
-            throw new NotSupportedException("Delivery of an invalid CMPXCHG8B encoding fault is not implemented.");
+            throw new CpuFault(6, null, "CMPXCHG8B needs the /1 memory encoding.");
 
         uint address = ResolveOperandAddress(destination, 8, write: true);
         ulong previous = ReadDataValue(address, 8);

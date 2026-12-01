@@ -131,10 +131,10 @@ internal static class PagingChecks
         uint reloadEip = cpu.Eip;
         try
         {
-            cpu.Step();
+            cpu.ExecuteInstruction();
             throw new InvalidOperationException("A present PDPTE with a reserved bit must fail the reload.");
         }
-        catch (NotSupportedException error) when (error.Message.Contains("PDPTE"))
+        catch (CpuFault fault) when (fault.Vector == 13 && fault.PushedErrorCode == 0)
         {
             Require(cpu.Eip == reloadEip && cpu.Cr3 == 0x1000, "An invalid PDPTE load must preserve EIP and CR3.");
         }

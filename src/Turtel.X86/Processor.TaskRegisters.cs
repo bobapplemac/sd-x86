@@ -38,7 +38,7 @@ public sealed partial class Processor
                 VerifySegment((ushort)ReadOperand(operand, 2), writing: operation == 5);
                 break;
             default:
-                throw new NotSupportedException($"0F 00 /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+                throw new CpuFault(6, null, "Reserved task-register instruction encoding.");
         }
     }
 
@@ -51,16 +51,22 @@ public sealed partial class Processor
         }
 
         SegmentState segment = ReadSegmentDescriptor(selector, out _, globalOnly: true);
-        if ((segment.Attributes & 0x9f) != 0x82)
-            throw new NotSupportedException("Delivery of an LDT descriptor fault is not implemented.");
+        uint error = SelectorErrorCode(selector, external: false);
+        if ((segment.Attributes & 0x1f) != 2)
+            throw new CpuFault(13, error, "LLDT requires an LDT descriptor.");
+        if ((segment.Attributes & 0x80) == 0)
+            throw new CpuFault(11, error, "The LDT is not present.");
         Ldtr = segment;
     }
 
     private void LoadTaskRegister(ushort selector)
     {
         SegmentState segment = ReadSegmentDescriptor(selector, out uint address, globalOnly: true);
-        if ((segment.Attributes & 0x9f) is not (0x81 or 0x89))
-            throw new NotSupportedException("Delivery of a task-state descriptor fault is not implemented.");
+        uint error = SelectorErrorCode(selector, external: false);
+        if ((segment.Attributes & 0x1f) is not (1 or 9))
+            throw new CpuFault(13, error, "LTR requires an available TSS.");
+        if ((segment.Attributes & 0x80) == 0)
+            throw new CpuFault(11, error, "The TSS is not present.");
 
         ushort busy = (ushort)(segment.Attributes | 2);
         WriteLinear(unchecked(address + 5), 1, (byte)busy, supervisor: true);

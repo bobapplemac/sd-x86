@@ -17,7 +17,7 @@ public sealed partial class Processor
         {
             ulong entry = ReadPhysical(address + (uint)(index * 8), 8);
             if ((entry & Present) != 0 && (entry & (PaeHighReservedBits | 0x01e6)) != 0)
-                throw new NotSupportedException("Delivery of a fault for reserved bits in a present PDPTE is not implemented.");
+                throw new CpuFault(13, 0, "A present PDPTE sets reserved bits.");
             entries[index] = entry;
         }
 

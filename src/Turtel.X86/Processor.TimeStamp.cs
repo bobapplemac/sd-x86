@@ -22,7 +22,7 @@ public sealed partial class Processor
     {
         RequireRingZero();
         if (registers[1] != TimeStampMsr)
-            throw new NotSupportedException($"Access to MSR {registers[1]:X8} is not implemented.");
+            throw new CpuFault(13, 0, $"MSR {registers[1]:X8} is unavailable in this profile.");
 
         if (write)
             TimeStampCounter = registers[0] | ((ulong)registers[2] << 32);

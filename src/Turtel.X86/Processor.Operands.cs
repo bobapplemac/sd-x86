@@ -48,9 +48,9 @@ public sealed partial class Processor
             if ((segment.Attributes & 0x80) == 0)
                 throw new CpuFault(faultVector, 0, "The segment is unusable.");
             if (!write && (segment.Attributes & 0x0a) == 0x08)
-                throw new NotSupportedException("Delivery of a fault on an execute-only segment is not implemented.");
+                throw new CpuFault(faultVector, 0, "The segment is execute-only.");
             if (write && ((segment.Attributes & 0x08) != 0 || (segment.Attributes & 0x02) == 0))
-                throw new NotSupportedException("Delivery of a fault on a non-writable segment is not implemented.");
+                throw new CpuFault(faultVector, 0, "The segment is not writable.");
         }
         bool expandDown = (Cr0 & ProtectionEnable) != 0 && (segment.Attributes & 0x0c) == 4;
         if (expandDown)

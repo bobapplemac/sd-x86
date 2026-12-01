@@ -58,6 +58,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(ArithmeticChecks.ExhaustiveByteArithmetic), ArithmeticChecks.ExhaustiveByteArithmetic),
     (nameof(ArithmeticChecks.DivideFaultPreservesRegisters), ArithmeticChecks.DivideFaultPreservesRegisters),
     (nameof(ReportsCurrentProcessorIdentity), ReportsCurrentProcessorIdentity),
+    (nameof(SystemChecks.TimestampMsrRoundTripAndReservedIndex), SystemChecks.TimestampMsrRoundTripAndReservedIndex),
     (nameof(LinuxBootLayout), LinuxBootLayout),
     (nameof(LinuxBootRejectsInvalidInputs), LinuxBootRejectsInvalidInputs),
     (nameof(LinuxBootProtectedEntry), LinuxBootProtectedEntry),
@@ -164,7 +165,7 @@ static void ReportsCurrentProcessorIdentity()
     cpu.Step();
     cpu.Step();
     Equal(0x610u, cpu.GeneralRegisters[0]);
-    Equal((1u << 15) | (1u << 8) | (1u << 6) | (1u << 4) | (1u << 3) | 1u, cpu.GeneralRegisters[2]);
+    Equal(0x817du, cpu.GeneralRegisters[2]);
     Equal(0u, cpu.GeneralRegisters[1]);
     Equal(0u, cpu.GeneralRegisters[3]);
 
@@ -293,7 +294,7 @@ static void InstructionTooLong()
     cpu.Step();
     cpu.Step();
     Equal(15u, cpu.Eip);
-    Throws<NotSupportedException>(cpu.Step);
+    Throws<CpuFault>(cpu.ExecuteInstruction);
     Equal(15u, cpu.Eip);
 }
 
@@ -427,7 +428,7 @@ static void LinuxBootProtectedEntry()
     Equal(0x3344u, processor.GeneralRegisters[3]);
     Equal(0x1234_5678UL, ReadLittleEndian(board, 0x30000, 4));
     Equal(entry.InstructionPointer + 15, processor.Eip);
-    Throws<NotSupportedException>(processor.Step);
+    Throws<CpuFault>(processor.ExecuteInstruction);
     Equal(entry.InstructionPointer + 15, processor.Eip);
 }
 

@@ -16,33 +16,8 @@ public sealed partial class Processor
                 ExecuteTaskRegisterInstruction(operandBytes, address32, segmentOverride, ref next);
                 break;
             case 0x01:
-                byte modRm = Fetch(ref next);
-                int operation = (modRm >> 3) & 7;
-                Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
-                if (!operand.IsRegister && operation is 2 or 3)
-                {
-                    RequireRingZero();
-                    uint address = ResolveOperandAddress(operand, 6, write: false);
-                    ushort limit = (ushort)ReadData(address, 2);
-                    uint tableBase = ReadData(unchecked(address + 2), 4);
-                    if (operandBytes == 2)
-                        tableBase &= 0x00ff_ffff;
-                    if (operation == 2)
-                        Gdtr = new DescriptorTable(tableBase, limit);
-                    else
-                        Idtr = new DescriptorTable(tableBase, limit);
-                    break;
-                }
-
-                if (!operand.IsRegister && operation == 7) // INVLPG
-                {
-                    RequireRingZero();
-                    ResolveOperandAddress(operand, 1, write: false);
-                    // No translation cache is kept by Turtel.
-                    break;
-                }
-
-                throw new NotSupportedException($"0F 01 /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+                ExecuteDescriptorInstruction(operandBytes, address32, segmentOverride, ref next);
+                break;
             case 0x02 or 0x03: // LAR / LSL
                 ReadDescriptorAttribute(limit: opcode == 0x03, operandBytes, address32, segmentOverride, ref next);
                 break;
@@ -54,8 +29,10 @@ public sealed partial class Processor
                 RequireRingZero();
                 // All writes are already visible to the physical bus.
                 break;
-            case 0x0b: // UD2
-                throw new CpuFault(6, null, "UD2.");
+            case 0x0b or 0xb9 or 0xff:
+                throw new CpuFault(6, null, "Reserved undefined instruction.");
+            case 0x34 or 0x35 or 0x77 or 0xaa: // SEP, MMX EMMS, and SMM RSM.
+                throw new CpuFault(6, null, "The instruction's facility is unavailable in this profile.");
             case 0x1e when repeat == RepeatPrefix.Equal: // ENDBR32 on a processor without CET.
                 if (Fetch(ref next) != 0xfb)
                     throw new NotSupportedException("This F3 0F 1E encoding is not implemented.");
@@ -166,7 +143,7 @@ public sealed partial class Processor
             3 => Segment.Ds,
             4 => Segment.Fs,
             5 => Segment.Gs,
-            _ => throw new NotSupportedException("Delivery of an invalid segment-register encoding fault is not implemented.")
+            _ => throw new CpuFault(6, null, "Reserved segment-register encoding.")
         };
         Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
         WriteOperand(destination, destination.IsRegister ? operandBytes : 2, GetSegment(source).Selector);
@@ -182,7 +159,7 @@ public sealed partial class Processor
             3 => Segment.Ds,
             4 => Segment.Fs,
             5 => Segment.Gs,
-            _ => throw new NotSupportedException("Delivery of an invalid segment-register encoding fault is not implemented.")
+            _ => throw new CpuFault(6, null, "Reserved segment-register encoding.")
         };
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
         ushort selector = (ushort)ReadOperand(operand, 2);
@@ -254,7 +231,7 @@ public sealed partial class Processor
     private SegmentState ReadSegmentDescriptor(ushort selector, out uint address, bool globalOnly = false)
     {
         if (!TryFindSegmentDescriptor(selector, globalOnly, out address))
-            throw new NotSupportedException("Delivery of a segment selector reference fault is not implemented.");
+            throw new CpuFault(13, SelectorErrorCode(selector, external: false), "The segment selector is invalid.");
 
         return DecodeDescriptor(selector, ReadDescriptorValue(address));
     }

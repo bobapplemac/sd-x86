@@ -71,6 +71,7 @@ FIXTURES = {
     "real-mode-mov.asm": (0x801, False, False),
     "real-mode-arithmetic.asm": (0x801, False, False),
     "real-mode-decimal.asm": (0x801, False, False),
+    "real-mode-system-tables.asm": (0x801, False, False),
     "real-mode-stack-frames.asm": (0x801, False, False),
     "real-mode-loops.asm": (0x801, False, False),
     "real-mode-control.asm": (0x801, False, False),

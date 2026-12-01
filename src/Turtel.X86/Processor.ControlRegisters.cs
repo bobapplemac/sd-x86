@@ -9,9 +9,11 @@ public sealed partial class Processor
 
     private void MoveControlRegister(byte opcode, ref uint next)
     {
-        RequireRingZero();
         byte modRm = Fetch(ref next);
         int control = (modRm >> 3) & 7;
+        if (control is not (0 or 2 or 3 or 4))
+            throw new CpuFault(6, null, "The control-register number is reserved.");
+        RequireRingZero();
         int general = modRm & 7;
         if (opcode == 0x20)
         {
@@ -20,8 +22,7 @@ public sealed partial class Processor
                 0 => Cr0,
                 2 => Cr2,
                 3 => Cr3,
-                4 => Cr4,
-                _ => throw new NotSupportedException($"Reading CR{control} is not implemented.")
+                _ => Cr4
             };
             return;
         }
@@ -33,7 +34,7 @@ public sealed partial class Processor
                 value &= Cr0WritableBits;
                 if (((value & PagingEnable) != 0 && (value & ProtectionEnable) == 0) ||
                     ((value & Cr0NotWriteThrough) != 0 && (value & Cr0CacheDisable) == 0))
-                    throw new NotSupportedException("Delivery of an invalid CR0 write fault is not implemented.");
+                    throw new CpuFault(13, 0, "The requested CR0 bit combination is invalid.");
                 const uint pointerReloadBits = PagingEnable | Cr0CacheDisable | Cr0NotWriteThrough;
                 if ((value & PagingEnable) != 0 && (Cr4 & PhysicalAddressExtension) != 0 &&
                     ((Cr0 ^ value) & pointerReloadBits) != 0)
@@ -50,14 +51,12 @@ public sealed partial class Processor
                 break;
             case 4:
                 if ((value & ~(PageSizeExtensions | PhysicalAddressExtension | TimeStampDisable | DebugExtensions)) != 0)
-                    throw new NotSupportedException($"CR4 value {value:X8} uses a feature that is not implemented.");
+                    throw new CpuFault(13, 0, $"CR4 value {value:X8} sets reserved bits in this profile.");
                 if ((Cr0 & PagingEnable) != 0 && (value & PhysicalAddressExtension) != 0 &&
                     ((Cr4 ^ value) & (PhysicalAddressExtension | PageSizeExtensions)) != 0)
                     LoadDirectoryPointers(Cr3);
                 Cr4 = value;
                 break;
-            default:
-                throw new NotSupportedException($"Writing CR{control} is not implemented.");
         }
     }
 }

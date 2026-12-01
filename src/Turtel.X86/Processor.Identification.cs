@@ -15,7 +15,9 @@ public sealed partial class Processor
             case 1:
                 registers[0] = Signature;
                 registers[3] = registers[1] = 0;
-                registers[2] = (1u << 15) | (1u << 8) | (1u << 6) | (1u << 4) | (1u << 3) | 1u; // CMOV, CX8, PAE, TSC, PSE and x87.
+                // CMOV, CX8, PAE, MSR, TSC, PSE, DE and x87.
+                registers[2] = (1u << 15) | (1u << 8) | (1u << 6) | (1u << 5) |
+                    (1u << 4) | (1u << 3) | (1u << 2) | 1u;
                 break;
             default:
                 // Leaf 2 has one read and no cache or TLB descriptors. Out-of-range leaves use it too.

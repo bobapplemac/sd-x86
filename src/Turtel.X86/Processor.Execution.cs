@@ -153,7 +153,7 @@ public sealed partial class Processor
                 byte modRm = Fetch(ref next);
                 Operand address = DecodeOperand(modRm, address32, segmentOverride, ref next);
                 if (address.IsRegister)
-                    throw new NotSupportedException("Delivery of an invalid LEA encoding fault is not implemented.");
+                    throw new CpuFault(6, null, "LEA requires a memory addressing form.");
                 WriteRegister((modRm >> 3) & 7, operandBytes, address.Offset);
                 break;
             case 0x8e: // MOV Sreg, r/m16
@@ -352,7 +352,7 @@ public sealed partial class Processor
     {
         byte modRm = Fetch(ref next);
         if ((modRm & 0x38) != 0)
-            throw new NotSupportedException("Delivery of an invalid MOV immediate encoding fault is not implemented.");
+            throw new CpuFault(6, null, "Reserved immediate MOV encoding.");
 
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
         int bytes = opcode == 0xc6 ? 1 : operandBytes;
@@ -363,7 +363,7 @@ public sealed partial class Processor
     private byte Fetch(ref uint offset)
     {
         if (offset - Eip >= 15)
-            throw new NotSupportedException("Delivery of an instruction-length fault is not implemented.");
+            throw new CpuFault(13, 0, "An instruction cannot exceed fifteen bytes.");
 
         RequireSegmentRange(Cs.Limit, offset, 1);
         byte value = memory.ReadByte(TranslateLinear(unchecked(Cs.Base + offset)));

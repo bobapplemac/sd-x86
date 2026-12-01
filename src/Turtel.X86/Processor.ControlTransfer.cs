@@ -37,7 +37,7 @@ public sealed partial class Processor
     {
         byte modRm = Fetch(ref next);
         if ((modRm & 0x38) != 0)
-            throw new NotSupportedException("Delivery of an invalid POP encoding fault is not implemented.");
+            throw new CpuFault(6, null, "Reserved POP encoding.");
 
         uint stackDelta = (uint)bytes;
         if ((Ss.Attributes & 0x4000) == 0)
@@ -197,7 +197,7 @@ public sealed partial class Processor
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
         RequireLockableMemory(operand, modifiesDestination: operation is 0 or 1);
         if (opcode == 0xfe && operation > 1)
-            throw new NotSupportedException($"FE /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+            throw new CpuFault(6, null, "Reserved byte INC/DEC encoding.");
 
         switch (operation)
         {
@@ -224,7 +224,7 @@ public sealed partial class Processor
                 Push(ReadOperand(operand, operandBytes), operandBytes);
                 break;
             default:
-                throw new NotSupportedException($"FF /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+                throw new CpuFault(6, null, "Reserved FF group encoding.");
         }
     }
 

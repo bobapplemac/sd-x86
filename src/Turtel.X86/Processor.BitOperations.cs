@@ -18,7 +18,7 @@ public sealed partial class Processor
             _ => register
         };
         if (operation < 4)
-            throw new NotSupportedException("Delivery of an invalid bit-operation encoding fault is not implemented.");
+            throw new CpuFault(6, null, "Reserved immediate bit-operation encoding.");
         RequireLockableMemory(operand, modifiesDestination: operation != 4);
 
         int width = operandBytes * 8;
