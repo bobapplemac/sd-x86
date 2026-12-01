@@ -48,6 +48,9 @@ class StartupTimeline:
         "serial-job": re.compile(rb"Expecting device dev-ttyS0[.]device"),
         "coldplug": re.compile(rb"Starting systemd-udev-trigger[.]service"),
         "udevd": re.compile(rb"Starting systemd-udevd[.]service"),
+        "coldplug-finished": re.compile(rb"Finished [^\r\n]{0,140}Coldplug All udev Devices"),
+        "udevd-started": re.compile(rb"Started [^\r\n]{0,32}systemd-udevd[.]serv[^\r\n]{0,100}for Device Events and Files"),
+        "serial-found": re.compile(rb"Found device [^\r\n]{0,140}dev-ttyS0[.]device"),
         "serial-timeout": re.compile(rb"Timed out waiting for device[^\r\n]{0,140}dev-ttyS0[.]device"),
         "getty": re.compile(rb"sdx86-bookworm login:"),
     }
