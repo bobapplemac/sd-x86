@@ -64,6 +64,15 @@ protected_entry:
     cmp edi, 0xabc
     endbr32
     nop dword [edx+0x11223344]
+    mov bx, 0x10
+    mov dx, 3
+    arpl bx, dx
+    setz dl
+    mov word [0x210], 0x12
+    arpl word [0x210], bx
+    mov dh, [0x210]
+    arpl bx, bx
+    setz ah
     jmp finish
 
 times 0x0800-($-$$) db 0

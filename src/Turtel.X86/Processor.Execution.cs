@@ -71,6 +71,12 @@ public sealed partial class Processor
             case 0x07 or 0x17 or 0x1f: // POP ES/SS/DS
                 PopSegment((Segment)(1 + (opcode >> 3)), operandBytes);
                 break;
+            case 0x27 or 0x2f: // DAA / DAS
+                AdjustPackedDecimal(subtract: opcode == 0x2f);
+                break;
+            case 0x37 or 0x3f: // AAA / AAS
+                AdjustUnpackedDecimal(subtract: opcode == 0x3f);
+                break;
             case >= 0x40 and <= 0x4f: // INC/DEC reg
                 IncrementOrDecrement(new Operand(opcode & 7), operandBytes, decrement: opcode >= 0x48);
                 break;
@@ -82,6 +88,18 @@ public sealed partial class Processor
                 break;
             case >= 0x58 and <= 0x5f: // POP reg
                 WriteRegister(opcode & 7, operandBytes, Pop(operandBytes));
+                break;
+            case 0x60: // PUSHA / PUSHAD
+                PushAllRegisters(operandBytes);
+                break;
+            case 0x61: // POPA / POPAD
+                PopAllRegisters(operandBytes);
+                break;
+            case 0x62: // BOUND
+                CheckBounds(operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0x63: // ARPL
+                AdjustRequestedPrivilege(address32, segmentOverride, ref next);
                 break;
             case 0x69 or 0x6b: // IMUL r, r/m, imm
                 ExecuteSignedMultiply(opcode, operandBytes, address32, segmentOverride, ref next);
@@ -109,6 +127,9 @@ public sealed partial class Processor
                 break;
             case 0xf9: // STC
                 EFlags |= Carry;
+                break;
+            case 0xf5: // CMC
+                EFlags ^= Carry;
                 break;
             case >= 0x90 and <= 0x97: // XCHG accumulator, register; 90h is NOP.
                 if (opcode != 0x90)
@@ -159,6 +180,13 @@ public sealed partial class Processor
             case 0x9d: // POPF
                 PopFlags(operandBytes);
                 break;
+            case 0x9e: // SAHF
+                const uint lowFlags = Sign | Zero | AuxiliaryCarry | Parity | Carry;
+                EFlags = (EFlags & ~lowFlags) | ((registers[0] >> 8) & lowFlags);
+                break;
+            case 0x9f: // LAHF
+                WriteRegister(4, 1, EFlags & (Sign | Zero | AuxiliaryCarry | Parity | Carry | 2));
+                break;
             case >= 0xa0 and <= 0xa3: // MOV accumulator, moffs or MOV moffs, accumulator
                 MoveAccumulatorOffset(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
@@ -179,6 +207,9 @@ public sealed partial class Processor
                 break;
             case 0xc0 or 0xc1 or >= 0xd0 and <= 0xd3:
                 ExecuteShift(opcode, operandBytes, address32, segmentOverride, ref next);
+                break;
+            case 0xc8: // ENTER
+                EnterStackFrame(operandBytes, ref next);
                 break;
             case 0xc9: // LEAVE
                 Leave(operandBytes);
@@ -206,6 +237,12 @@ public sealed partial class Processor
             case 0xca or 0xcb: // RET far
                 uint parameterBytes = opcode == 0xca ? FetchImmediate(ref next, 2) : 0;
                 next = ReturnFar(operandBytes, parameterBytes);
+                break;
+            case 0xd4 or 0xd5: // AAM / AAD
+                AdjustDecimalBase(multiply: opcode == 0xd4, Fetch(ref next));
+                break;
+            case 0xd7: // XLAT
+                TranslateByte(address32, segmentOverride);
                 break;
             case >= 0xd8 and <= 0xdf:
                 if (!ExecuteX87(opcode, operandBytes, address32, segmentOverride, ref next))

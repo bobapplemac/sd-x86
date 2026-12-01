@@ -70,6 +70,8 @@ def qemu_snapshot(command, rom, data_directory, halted_eip, serial):
 FIXTURES = {
     "real-mode-mov.asm": (0x801, False, False),
     "real-mode-arithmetic.asm": (0x801, False, False),
+    "real-mode-decimal.asm": (0x801, False, False),
+    "real-mode-stack-frames.asm": (0x801, False, False),
     "real-mode-loops.asm": (0x801, False, False),
     "real-mode-control.asm": (0x801, False, False),
     "real-mode-multiply.asm": (0x801, False, False),
