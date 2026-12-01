@@ -14,8 +14,7 @@ public sealed partial class Processor
         uint offset = unchecked(StackOffset - (uint)bytes);
         if ((Ss.Attributes & 0x4000) == 0)
             offset = (ushort)offset;
-        uint linear = ResolveSegmentAddress(Ss, offset, bytes, write: true, stack: true);
-        WriteData(linear, bytes, value);
+        WriteOperand(new Operand(-1, Segment.Ss, offset), bytes, value);
         SetStackOffset(offset);
     }
 
@@ -24,8 +23,7 @@ public sealed partial class Processor
         uint offset = unchecked(StackOffset + displacement);
         if ((Ss.Attributes & 0x4000) == 0)
             offset = (ushort)offset;
-        uint linear = ResolveSegmentAddress(Ss, offset, bytes, write: false, stack: true);
-        return ReadData(linear, bytes);
+        return ReadOperand(new Operand(-1, Segment.Ss, offset), bytes);
     }
 
     private uint Pop(int bytes)
