@@ -235,6 +235,7 @@ def authenticate_serial(serial, password, timeout, retry_once):
         serial.send(b"root")
         serial.await_text(b"Password:", timeout)
         serial.authenticating = True
+        submitted = time.monotonic()
         serial.send(password)
         try:
             serial.await_text(b"root@sdx86-bookworm:~#", min(timeout, 300) if retry_once else timeout,
@@ -242,10 +243,13 @@ def authenticate_serial(serial, password, timeout, retry_once):
         except SerialLoginFailure as error:
             if not retry_available or error.marker != login_prompt:
                 raise
-            print("Debian restarted the serial login. Retrying once at the fresh prompt.", flush=True)
+            elapsed = time.monotonic() - submitted
+            print(f"Debian restarted the serial login after {elapsed:.3f} host seconds. "
+                  "Retrying once at the fresh prompt.", flush=True)
             serial.authenticating = False
         else:
             serial.authenticating = False
+            print(f"Host monotonic serial authentication {time.monotonic() - submitted:.3f} s", flush=True)
             return
 
 
