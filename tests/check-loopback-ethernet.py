@@ -26,7 +26,10 @@ def expect_serial(console, value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", required=True, type=Path, help="Assembled tests/fixtures/ne2000-tap.asm")
-    parser.add_argument("--cli", required=True, type=Path)
+    engine = parser.add_mutually_exclusive_group(required=True)
+    engine.add_argument("--cli", type=Path)
+    engine.add_argument("--qemu", type=Path)
+    parser.add_argument("--qemu-data", type=Path)
     parser.add_argument("--dotnet", default="dotnet")
     args = parser.parse_args()
 
@@ -43,8 +46,18 @@ def main():
             guest_port = reservation.getsockname()[1]
 
         peer.connect((host, guest_port))
-        address = f"loopback:{guest_port}:{peer.getsockname()[1]}"
-        command = [args.dotnet, args.cli, "--memory", "2M", "--bios", args.rom, "--network", address]
+        peer_port = peer.getsockname()[1]
+        if args.qemu:
+            command = [args.qemu, "-machine", "pc,accel=tcg", "-cpu", "pentium2", "-m", "16",
+                       "-nodefaults", "-no-reboot", "-display", "none", "-vga", "none", "-monitor", "none",
+                       "-serial", "stdio", "-bios", args.rom,
+                       "-netdev", f"socket,id=lab,udp={host}:{peer_port},localaddr={host}:{guest_port}",
+                       "-device", "ne2k_isa,netdev=lab,iobase=0x300,irq=5,mac=02:53:44:58:38:36"]
+            if args.qemu_data:
+                command += ["-L", args.qemu_data]
+        else:
+            address = f"loopback:{guest_port}:{peer_port}"
+            command = [args.dotnet, args.cli, "--memory", "2M", "--bios", args.rom, "--network", address]
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as guest:
             console = queue.Queue()
@@ -52,8 +65,9 @@ def main():
             reader.start()
             try:
                 expect_serial(console, b"R")
-                peer.send(b"")
-                peer.send(b"X" * 4096)
+                if args.cli:
+                    peer.send(b"")
+                    peer.send(b"X" * 4096)
                 peer.send(incoming)
                 if peer.recv(2048) != expected:
                     raise RuntimeError("The independently received Ethernet frame did not match")
@@ -66,7 +80,8 @@ def main():
                 diagnostic = guest.stderr.read()
                 if diagnostic:
                     print(diagnostic.decode(errors="replace"))
-    print("PASS bidirectional Ethernet through the production loopback backend and independent UDP socket")
+    engine_label = "the independent QEMU NIC" if args.qemu else "the production loopback backend"
+    print(f"PASS bidirectional Ethernet through {engine_label} and an independent UDP socket")
 
 
 if __name__ == "__main__":

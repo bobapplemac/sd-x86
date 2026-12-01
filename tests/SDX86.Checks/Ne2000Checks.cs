@@ -107,6 +107,31 @@ internal static class Ne2000Checks
         CompleteInterrupt(ports, 8);
     }
 
+    public static void ReceivesAfterBoundaryWrap()
+    {
+        AtPortBus ports = CreateBoard();
+        SetRing(ports, first: 0x46, limit: 0x4a, boundary: 0x48, cursor: 0x49);
+        ports.Write(Base + 12, 1, 4);
+        ports.Write(Base + 15, 1, 1);
+        var frame = new byte[60];
+        frame.AsSpan(0, 6).Fill(0xff);
+        ports.ReceiveEthernetFrame(frame);
+        CompleteInterrupt(ports, 1);
+
+        ports.Write(Base, 1, 0x62);
+        Equal(0x46, ports.Read(Base + 7, 1));
+        ports.Write(Base, 1, 0x22);
+        ports.Write(Base + 3, 1, 0x45); // The driver sets BNRY to the next unread page minus one.
+        ports.ReceiveEthernetFrame(frame);
+        CompleteInterrupt(ports, 1);
+        Equal(0x45, ports.Read(Base + 3, 1));
+
+        ports.Write(Base, 1, 0x62);
+        Equal(0x47, ports.Read(Base + 7, 1));
+        BeginDma(ports, 0x4600, 4, read: true);
+        Equal(0x00404721, ports.Read(Data, 4));
+    }
+
     private static AtPortBus CreateBoard()
     {
         var ports = new AtPortBus(new BoardMemory(2), enableEthernet: true);

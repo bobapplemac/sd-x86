@@ -17,10 +17,18 @@ org 0
     nic_out 0, 0x21
     nic_out 1, 0x46
     nic_out 2, 0x80
+%ifdef WRAPPED_BOUNDARY
+    nic_out 3, 0x45
+%else
     nic_out 3, 0x46
+%endif
     nic_out 14, 0x49
     nic_out 0, 0x61
+%ifdef WRAPPED_BOUNDARY
+    nic_out 7, 0x46
+%else
     nic_out 7, 0x47
+%endif
     nic_out 0, 0x22
 
     mov dx, 0x3fb
@@ -45,7 +53,11 @@ org 0
     jz .receive
 
     nic_out 8, 4
+%ifdef WRAPPED_BOUNDARY
+    nic_out 9, 0x46
+%else
     nic_out 9, 0x47
+%endif
     nic_out 10, 60
     nic_out 11, 0
     nic_out 0, 0x0a

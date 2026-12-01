@@ -30,7 +30,7 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | S2-09 | Partial | Two raw sectors survive PIO write, flush, file reopen and a fresh ROM boot on both hosts. QEMU matches the full output image. SD-X86 also wrote and synced an ext4 marker on both hosts. Readback after the second Debian boot remains open. |
 | S2-10 | Demonstrated on Ubuntu WSL2 | The stock Debian `ne` driver bound the emulated NE2000 at 300h and IRQ5. Directed groups and independent ROMs cover registers, remote DMA, receive ring, transmit and IRQ. |
 | S2-11–S2-13 | Demonstrated on Ubuntu WSL2 | The private TAP subnet passed three pings in each direction. Independent Ubuntu OpenSSH authenticated and ran a command under the guest's normal OpenSSH server. |
-| S2-14 | Open | The SD-X86 guest's outgoing TCP connection to the private SSH peer timed out. The same procedure passes independently under QEMU. |
+| S2-14 | Open | The original receive ring stopped when its boundary register encoded the first page's predecessor. The corrected register state passes the directed and QEMU checks. The full stock Debian SSH replay is pending. |
 | S2-15–S2-16 | Demonstrated on Windows and Ubuntu WSL2 | Installed and executed verified Debian `hello` 2.10-3 i386. Guest GCC compiled and ran a native C program. |
 | S2-17 | Partial | Windows Debian completed normal systemd shutdown. Subsequent cold boot and Linux shutdown are still being checked. The QEMU reference passes both. |
 | S2-18 | Demonstrated on Windows and Ubuntu WSL2 | All Stage 1 directed, independent reference and production direct-boot regressions passed after the Stage 2 implementation. |

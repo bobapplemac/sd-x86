@@ -65,9 +65,10 @@ internal sealed class Ne2000
         Reset();
     }
 
+    // A driver can write PSTART - 1 as the predecessor of the first page after wrapping.
     private bool ValidRing => startPage >= RamStart >> 8 && stopPage <= RamEnd >> 8 && stopPage > startPage &&
                               currentPage >= startPage && currentPage < stopPage &&
-                              boundaryPage >= startPage && boundaryPage < stopPage;
+                              boundaryPage >= startPage - 1 && boundaryPage < stopPage;
 
     public uint Read(int register, int bytes)
     {
