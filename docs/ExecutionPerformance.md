@@ -458,6 +458,16 @@ All ROM observations and complete fixed Stage 1 reports matched within their pai
 
 Byte ROM SHA-256 `b60045a235b89fc31f058b8ff6549163bf8a9bc9701dcbec89c4c4fd391e4229`, dword ROM SHA-256 `bdff1d17c020415b4a1c94ef8ca5a22ce7e9ad5dac5e87ee7486cdd388821143`.
 
+### Preserve the existing REP context between elements
+
+A continued REP element formerly reassigned its unchanged decoded string context and left EIP at its existing value. The change stores that context when a repetition first needs it and clears it when execution advances. Fault recovery still discards the context and restores the starting flags for CMPS and SCAS. Interrupt and trap recovery still use the existing restart address. Each element continues to observe its own execution boundary, register state and memory accesses.
+
+Against the direct-string revision `add8877c262458e67f898fbce888424038cf434c`, four warmed Windows REP STOSB pairs averaged 1.534 → 1.304 s and REP STOSD averaged 1.575 → 1.329 s. WSL2 averaged 1.801 → 1.425 s and 1.802 → 1.382 s respectively. The mixed Stage 1 pairs averaged 15.352 → 15.454 s on Windows and 15.933 → 15.713 s on WSL2. Those pairs show no clear mixed-workload gain. The ROM observations and fixed Stage 1 reports matched within their pairs.
+
+Both hosts passed 71 directed groups on that source, including partial progress, repeat compare flags on fault and the repeated-store debug trap. The pinned and QEMU REP interrupt and paged VM86 cases passed under WSL2 with the existing REP timing reconciliation. The implementation adds seven processor C# lines.
+
+The Windows source with both instruction-page reuse and the REP context change passed 73 directed groups. Compared with instruction-page reuse alone, the four byte and four dword ROM pairs averaged 1.491 → 1.344 s and 1.616 → 1.344 s. Two mixed Stage 1 pairs averaged 15.258 → 15.289 s with matching deterministic reports. The cumulative production source contains 9,299 C# lines.
+
 ## Reuse across instruction starts
 
 The instruction-local fetch path consults the read cache on the first byte of every paged instruction. A diagnostic archive of `4a81dedf53be6ee5328341730f320e7e7dff745d` built with `--read-cache --write-cache --code-page-reuse` counted 398,575,507 paged starts from boundary 469,762,048 to 872,415,232 in the fixed Linux/BusyBox boot. For 397,159,010 starts (99.6%), the previous fetch translation matched the current page and access class and survived CPU and bus invalidations. Counter stream SHA-256 `bcb0cceaf46143f8d2674933008fd2ec65eea1956a69e1e095b658fcba74d587`.

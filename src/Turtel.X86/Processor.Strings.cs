@@ -28,8 +28,15 @@ public sealed partial class Processor
             throw;
         }
 
-        pendingString = next == Eip ? started : null;
-        Eip = next;
+        if (next == Eip)
+        {
+            pendingString ??= started;
+        }
+        else
+        {
+            pendingString = null;
+            Eip = next;
+        }
     }
 
     private void ExecuteString(
