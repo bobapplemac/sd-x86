@@ -189,6 +189,18 @@ All deterministic pairs agree on each ROM digest, result and exact boundary coun
 
 The optimized masked runs delivered no IRQ0s. The unmasked medians delivered 3,460.5 and 3,674 IRQ0s in Windows and WSL2 while completing the same fixed number of loop instructions. The two real-time ranges overlap within each host, so this pair of kernels does not reliably isolate the per-IRQ cost. The separate halted tests measure delivery and host wait CPU use. Median fixed-workload CPU use ranged from 100.6 to 121.6% of one core on Windows and 100.5 to 117.4% on WSL2. End RSS ranged from 25.1 to 42.8 MiB and 37.9 to 55.7 MiB. Raw paired series SHA-256 `c21fa67eaa413296834c2a5a7bf6976f33d6821e17c421676f8d1c88ca563a20` and `feff3b925c2c0f9ce1c2deca7ffe8bbcedf927b01aa12822deb0e74a3fa03434`. [Clock and IRQ qualification](EngineeringLog.md).
 
+## Complete-machine comparison
+
+Each host ran three alternating deterministic direct-boot pairs with the same Linux 6.1.175 kernel, BusyBox 1.36.1 validation archive and guest checks. Windows timing builds took 147.188, 142.563 and 124.703 s to the prompt. Optimized builds took 109.547, 120.313 and 96.296 s. WSL2 timing builds took 103.100, 100.881 and 104.396 s. Optimized builds took 81.984, 81.301 and 82.020 s. All passed the serial, IRQ, process, privilege and arithmetic checks.
+
+| Deterministic workload, host seconds | Windows timing → optimized | WSL2 timing → optimized |
+|---|---:|---:|
+| Direct Linux and BusyBox cold boot, median of three | 142.563 → 109.547 | 103.100 → 81.984 |
+| Stock Debian cold boot to serial getty | 1,505.610 → 1,193.047 | 1,484.489 → 823.701 |
+| Stock Debian guest C compile and run | 64.610 → 38.156 | 51.059 → 25.328 |
+
+The stock Debian rows are single fresh runs per executable and host. They use the same verified disk, ordinary SD-BIOS and GRUB boot, RAM configuration, versioned console harness and isolated native TAP. The C measurement includes serial submission, compilation and execution. The cold system runs shared the physical workstation with other qualification, and the Debian timings describe these replays. The optimized guests also installed the original `hello` package, exchanged ICMP and authenticated SSH in both directions, and halted normally. [Debian reproduction](DebianFixture.md).
+
 ## Remaining investigations
 
 Paging traffic is still substantial after the aligned RAM improvement. A translation cache would require a contract and independent tests for CR0, CR3, CR4, INVLPG, privilege, page aliases, page-table modifications and accessed and dirty bits before it could be evaluated. Repeated instruction fetches also cross segment and page limits and may hit a byte-only physical bus. A useful next measurement is the distribution of same-page multi-byte fetches and the time attributable to those translations in a native CPU profile. The current implementation retains the existing ordered fetch path.
