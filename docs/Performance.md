@@ -12,6 +12,7 @@ The timing revision is the pre-optimization executable reference. Both revisions
 Extract each revision to its own directory with `git archive` and build the extracted solution. Use the same SDK, runtime and Release configuration for the candidate. The checkout used to assemble the original workload ROMs can be shared across the executables.
 
 ```sh
+mkdir -p BASELINE_DIRECTORY
 git archive --format=tar REVISION | tar -x -C BASELINE_DIRECTORY
 dotnet build BASELINE_DIRECTORY/SDX86.slnx -c Release --artifacts-path BASELINE_ARTIFACTS
 
@@ -66,7 +67,7 @@ A 25-second Windows Stage 1 trace began 20 seconds into the unmodified determini
 
 The cross-host `dotnet-counters collect --counters System.Runtime --refresh-interval 1` runs captured nine complete intervals each after the fixed loops were active. The integer workload allocated about 28 KB/s on Windows and 35 KB/s on WSL2 with zero observed collections. The x87 workload allocated roughly 467 MB/s and 450 MB/s, with 28.0 and 26.9 generation-zero collections/s respectively. The longer profiling ROM increases the loop counts to 100 million integer iterations and 20 million FADDs. It uses the same loop bodies as the counted benchmarks. The WSL2 kernel sampling attempt reported permission denied. The current profiles combine EventPipe, runtime counters and controlled workload measurements.
 
-The fixed integer and RAM kernels bound the cost of common decode, operand, register and flag work as groups. The counting build gave separate physical-bus and page-walk work counts during Linux execution. Managed sampling did not reliably apportion time among individual short decoder, segmentation and flag methods. Exception/restart paths are covered by the independent state comparisons. The masked and unmasked PIT loops expose the cost of active IRQ service, and the halted 1 kHz loop measures guest delivery and host-wait CPU use separately. Stage 1 and Stage 2 wall times include the processor, motherboard and asynchronous host I/O together.
+The fixed integer and RAM kernels exercise common decode, operand, register and flag work. The counting build gave separate physical-bus and page-walk work counts during Linux execution. Managed sampling did not reliably apportion time among individual short decoder, segmentation and flag methods. Exception and restart paths are covered by the independent state comparisons. The masked and unmasked PIT loops expose the cost of active IRQ service, and the halted 1 kHz loop measures guest delivery and host-wait CPU use separately. Stage 1 and Stage 2 wall times include the processor, motherboard and asynchronous host I/O together.
 
 ## Differential checks
 

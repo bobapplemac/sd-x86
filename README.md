@@ -21,6 +21,8 @@ Stages 1 and 2 are provisionally qualified on Windows x64 and Ubuntu x64 under W
 
 Build and run the directed checks with `dotnet run -c Release --project tests/SDX86.Checks`. See the [engineering log](docs/EngineeringLog.md) for fixture and reference checks and the [qualification matrix](docs/QualificationMatrix.md) for gate status.
 
+The [performance records](docs/Performance.md) include both pinned baselines, paired Release measurements, and the evidence for each retained change.
+
 The CLI defaults to `--clock deterministic`. Use `--clock realtime` to advance the board from host monotonic time and initialize its RTC from host UTC. Both options work with direct Linux and firmware boot. Use deterministic timing for the qualified stock Debian configuration. On the qualification workstation the real-time Debian boot timed out before serial authentication on both hosts. Networking is opt-in. See [clock usage](docs/ClockModes.md) and [Debian boot and network setup](docs/DebianFixture.md).
 
 See [charter](docs/ProjectCharter.md), [specification](docs/DevelopmentSpecification.md), [decisions](docs/DecisionRegister.md), [validation](docs/ValidationStrategy.md), [references](docs/ReferenceInventory.md), and [roadmap](docs/DevelopmentRoadmap.md). Development instructions are in AGENTS.md and GOAL.md.
