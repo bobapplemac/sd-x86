@@ -632,3 +632,13 @@ The candidate multiplied the two 64-bit significands in `UInt128` and passed the
 ## Cumulative qualification baseline
 
 Use production source `5b008d5ac9a3f919dd52e033cf216a205d3fbff7` for the final comparisons. The current `src` tree matches that revision after the direct-stack rollback. The previously qualified production baseline for the cumulative follow-on measurements is `3aaa05891afe01a08a01e55a1908444ce7a68faa`. The default and timeout-adjusted Debian tests have separate fixture digests, disk copies, serial transcripts, and startup timelines. [Debian configuration and acceptance](DebianFixture.md#serial-device-timeout-experiment).
+
+| Production C# lines | Initial `0e7f881` | Timing `fd44861` | Previous `3aaa058` | Cumulative `5b008d5` |
+|---|---:|---:|---:|---:|
+| Turtel.X86 | 5,537 | 5,537 | 5,647 | 5,747 |
+| SDX86.Core | 2,422 | 2,464 | 2,513 | 2,514 |
+| SDX86.Boot | 162 | 162 | 162 | 162 |
+| SDX86.Cli | 679 | 865 | 876 | 876 |
+| Total | 8,800 | 9,028 | 9,198 | 9,299 |
+
+These counts include tracked `src/**/*.cs` files in each Git archive. The four retained follow-on production commits add 101 lines net, mainly for successful write translations and their invalidation. The processor uses fixed read and write arrays and the existing translated instruction frame. The string changes use the established segment and data access methods and retain one element per boundary. [Write translation evidence](#write-translation-caching), [string operands](#direct-memory-access-for-string-operands), [REP continuation](#preserve-the-existing-rep-context-between-elements) and [instruction-page reuse](#reuse-across-instruction-starts).

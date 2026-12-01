@@ -71,6 +71,8 @@ For the measured derivative, the stock raw disk had one Linux partition beginnin
 
 The adjusted replay can use `--retry-serial-login-once` to send the same fixture credential once more if Debian presents a fresh login prompt. Credential rejection ends the test immediately. Each password submission allows up to 300 host seconds to observe a shell prompt or the next getty. The harness suppresses authentication output from the transcript.
 
+Read-only inspection of the stock filesystem identifies yescrypt as the root credential's hash algorithm and `LOGIN_TIMEOUT` as 60 seconds. The initial adjusted Windows journal recorded a serial getty restart after the password prompt. The retry option exercises the existing guest login policy on a fresh prompt. [Adjusted qualification evidence](QualificationMatrix.md#timeout-adjusted-debian-real-time).
+
 ### Linux TAP
 
 Enter a private namespace with `unshare --user --map-root-user --net -- bash`. In that namespace create the TAP with the commands below, then add `--tap sdx86-tap --ssh` to the acceptance command. Closing the namespace removes the transient TAP.
