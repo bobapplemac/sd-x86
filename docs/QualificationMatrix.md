@@ -113,3 +113,7 @@ The same cumulative Windows CLI reproduced the stock real-time serial-device tim
 The focused WSL2 cumulative run at `5b008d5ac9a3f919dd52e033cf216a205d3fbff7` passed 73 directed groups, four pinned and independent QEMU ROM comparisons and the fixed Stage 1 state and serial check. The final cumulative WSL2 qualification remains open. [Focused WSL2 checks](ExecutionPerformance.md#focused-cumulative-wsl2-checks).
 
 The native Windows stock real-time replay at `f8ab38f593668d7f72a78dca86db30780adee73a` repeated the serial-device timeout. Udev began starting just before the deadline and reported ready 20.2 host seconds afterward. No serial login appeared during the follow-up. [Windows stock replay](ExecutionPerformance.md#cumulative-windows-stock-realtime-replay).
+
+### Timeout-adjusted Debian real time
+
+The native Windows replay at production source `5b008d5ac9a3f919dd52e033cf216a205d3fbff7` used the separate 300-second configuration. The console displayed the five-minute device job limit. Udev reported ready 112.813 host seconds after systemd queued the `ttyS0` device job. Systemd found the device after 171.906 seconds, and the first serial login prompt appeared 859.235 host seconds after launch. The harness reached the password prompt. Authenticated login and the subsequent Stage 2 checks remain pending for this replay. Timeline SHA-256 through the first login prompt `98704493baa303402e8b7aa5f3b4328e25d47432646c8ed23bd2be2efaab4a7a`. [Adjusted fixture procedure](DebianFixture.md#serial-device-timeout-experiment).

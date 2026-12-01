@@ -118,7 +118,7 @@ class Serial:
         finally:
             self.chunks.put(None)
 
-    def await_text(self, marker, timeout, rejection=None):
+    def await_text(self, marker, timeout, rejections=()):
         deadline = time.monotonic() + timeout
         try:
             while marker not in self.pending:
@@ -129,8 +129,9 @@ class Serial:
                 if chunk is None:
                     raise RuntimeError("Guest exited before " + repr(marker))
                 self.pending.extend(chunk)
-                if rejection is not None and rejection in self.pending:
-                    raise RuntimeError("Debian rejected the disposable console credential")
+                for rejection in rejections:
+                    if rejection in self.pending:
+                        raise RuntimeError("Debian reported an authentication failure: " + repr(rejection))
                 if marker not in self.pending and len(self.pending) > 8192:
                     self.record(bytes(self.pending[:-4096]))
                     del self.pending[:-4096]
@@ -234,7 +235,8 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
             serial.await_text(b"Password:", args.timeout)
             serial.authenticating = True
             serial.send(password)
-            serial.await_text(b"root@sdx86-bookworm:~#", args.timeout, rejection=b"Login incorrect")
+            serial.await_text(b"root@sdx86-bookworm:~#", args.timeout, rejections=(
+                b"Login incorrect", b"Login timed out", b"sdx86-bookworm login:"))
             serial.authenticating = False
             serial.run("test \"$(id -u)\" = 0 && test \"$(cat /etc/debian_version | cut -d. -f1)\" = 12")
             print("PASS authenticated Debian serial login", flush=True)
