@@ -372,15 +372,15 @@ public sealed partial class Processor
 
         RequireSegmentRange(Cs.Limit, offset, 1);
         uint linear = unchecked(Cs.Base + offset);
-        byte value = memory.ReadByte(TranslateInstructionByte(linear, firstByte: offset == Eip));
+        ulong physical = (Cr0 & PagingEnable) == 0 ? linear :
+            TranslatePagedInstructionByte(linear, firstByte: offset == Eip);
+        byte value = memory.ReadByte(physical);
         offset++;
         return value;
     }
 
-    private ulong TranslateInstructionByte(uint linear, bool firstByte)
+    private ulong TranslatePagedInstructionByte(uint linear, bool firstByte)
     {
-        if ((Cr0 & PagingEnable) == 0)
-            return linear;
         if (!hasStableInstructionReads)
             return WalkPages(linear, write: false).Address;
 

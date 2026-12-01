@@ -178,7 +178,7 @@ Raw SHA-256 for warmed PAE `7dd43e25d1ba5d3702e2fc65f4304ee8cad45acc0fb531112b3b
 
 ## Cumulative qualification
 
-The cumulative production source is `2e963937be24b91ddbbc97bcfc53f715a5815819`. The four retained production changes are instruction-local fetch reuse, successful read translation caching, aligned RAM stores and the PIC empty-input check. A separate commit records the MOV experiments and adds the warmed diagnostic harness. Production source counts below use tracked C# files under each project in `src/`.
+The first cumulative production revision was `2e963937be24b91ddbbc97bcfc53f715a5815819`. The four retained production changes are instruction-local fetch reuse, successful read translation caching, aligned RAM stores and the PIC empty-input check. A separate commit records the MOV experiments and adds the warmed diagnostic harness. Production source counts below use tracked C# files under each project in `src/`.
 
 | Revision | Turtel.X86 | SDX86.Core | SDX86.Boot | SDX86.Cli | Total |
 |---|---:|---:|---:|---:|---:|
@@ -225,3 +225,33 @@ Both hosts booted fresh copies through SD-BIOS and Debian GRUB, authenticated ov
 Windows and WSL2 serial SHA-256 `bd9dfa052edf6ef5438f5379bf109a46344299454d4403e36af744f8b8c7efe1` and `805ffc2e86413d6774008678b248be303b568a87aae37a23687fcba0b9c46394`. The harness transcript SHA-256 values are `32315ae5366170abba7ffd232cfb311b9021baa7253670bc8d8f9af49aa81359` and `21bd3e3f8118dc5dc3f4643d405d4aa85db4b8800a9c350e510c32778fc0d5b4`. See the [Debian fixture](DebianFixture.md) for full reproduction.
 
 Independent QEMU 8.2.2 and SeaBIOS 1.16.3 repeated the normal Debian qualification on a separate copy. The first and second gettys arrived in 28.787 and 29.104 seconds and the C workload took 1.241 seconds. Serial SHA-256 `17d75a1066b7815e15d59191f0c7ec9649d19f386f8c6f8f0493e7a159228d13`. The original golden disk retained SHA-256 `706406e76cc9ac5dac2b5c027a78a2320258ed75e005c470368c450ac6a608de` after all replays.
+
+## Cumulative Windows short-workload timing investigation
+
+The first cumulative microbenchmarks used one logical CPU. On Windows, the original memory run clustered near 3.2 seconds and the cumulative build produced both 3.2- and 4.9-second results with identical guest work. The pinned median memory rate fell 17%, with smaller but material losses for REP, the idle-network workload and the real-time interrupt workload. WSL2 showed about 1% or less change in those four workloads in the same series. The Windows releases at each retained commit were therefore compared separately, using the original unpaged ROMs and serialized measurements.
+
+The slow Windows band also occurred on the starting source, instruction-local fetch alone and the opt-in cache, at about 5.0 or 6.0 seconds depending on the launch. It did not track a single commit. On the cumulative build, JIT diagnostics recorded 3.160 and 6.017 s memory runs. The emitted Tier 1 instructions matched between those launches for the fetch and read/write paths, the board advance method, the aligned write method and the serial loop's on-stack replacement. The aligned-store change did enlarge `WritePhysical` from 197 to 399 native bytes in these captures. That version of the method emitted the same instructions in the fast and slow cumulative traces. These listings establish emitted code and leave open which tiers and methods dominated execution at each point in a run.
+
+Restricting the process to one logical CPU also reduces the processor count reported to .NET at startup. With affinity still fixed at CPU 8, setting `DOTNET_PROCESSOR_COUNT=32` in the diagnostic child kept both builds in a narrow memory band around 1.5 seconds and a REP band around 0.58 seconds. Disabling tiering separately also stabilized repeated measurements, with different absolute rates. This implicates runtime behavior under the one-processor startup condition. The exact timing of the runtime work and the smaller idle-network effect remain unexplained. The production configuration uses ordinary runtime defaults. [Microsoft documentation on processor count and affinity](https://github.com/dotnet/docs/blob/main/docs/core/compatibility/core-libraries/6.0/environment-processorcount-on-windows.md).
+
+| Windows diagnostic | Memory baseline / cumulative | REP baseline / cumulative |
+|---|---:|---:|
+| One logical CPU, default runtime, initial four-pair series | 3.228 / 4.075 s | 2.433 / 2.810 s |
+| One logical CPU, dynamic PGO disabled, three pairs | 5.702 / 5.550 s | 2.197 / 2.195 s |
+| One logical CPU, tiering disabled, three pairs | 2.185 / 2.301 s | 0.485 / 0.476 s |
+| One logical CPU, reported processor count 32, four pairs | 1.549 / 1.496 s | 0.579 / 0.577 s |
+| Default host scheduling and runtime, four pairs | 1.355 / 1.386 s | 0.448 / 0.443 s |
+
+All deterministic comparisons agreed on the guest result, timer observations and fixed work. Under normal Windows scheduling, the real-time interrupt workload took 3.271 → 3.245 s for the same 60 million retired loop instructions. Idle loopback took 1.806 → 1.883 s. A second normal-scheduling comparison reproduced a smaller idle-loopback difference of 1.829 → 1.896 s and changed the direction of the memory result, 1.422 → 1.374 s. This separates the reproducible small idle-network difference from the large one-CPU timing split.
+
+Removing aligned stores did not recover the idle-loopback result or improve the memory workload in the same normal-scheduling trials. Moving the paging test into fetch itself keeps the unpaged path direct. The comparison with EIP now takes place only when paging is enabled and the fetch needs the instruction-local translation. Ordered byte reads, segment checks and new-page faults still run where applicable. This is a refinement of E01.
+
+| Four alternating pairs | Windows before / after | Ubuntu WSL2 before / after |
+|---|---:|---:|
+| Unpaged memory, default scheduling | 1.374 / 1.290 s | 1.476 / 1.380 s |
+| Idle UDP loopback workload, default scheduling | 1.896 / 1.819 s | 2.068 / 2.006 s |
+| Warmed interrupt-enabled PAE, CPU 8 | 2.129 / 2.116 s | 2.118 / 2.053 s |
+
+Each host passed 70 directed groups and matched the deterministic observations in all three measurements. The Windows idle-loopback median returned to the level of the starting implementation in the same series. WSL2's idle-loopback trials included one slower candidate run. Marginal PAE differences remain within the spread of individual samples.
+
+Native deterministic Linux checkpoints matched the first cumulative build at 40, 100 and 450 million boundaries. QEMU and the pinned timing executable matched all 45 ROMs and applicable variants after the fetch refinement.
