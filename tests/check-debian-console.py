@@ -263,11 +263,11 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
             serial.run("test \"$(id -u)\" = 0 && test \"$(cat /etc/debian_version | cut -d. -f1)\" = 12")
             print("PASS authenticated Debian serial login", flush=True)
             if args.expect_serial_device_timeout is not None:
-                expected_usec = args.expect_serial_device_timeout * 1_000_000
-                serial.run('test "$(busctl get-property org.freedesktop.systemd1 '
-                           '/org/freedesktop/systemd1/unit/dev_2dttyS0_2edevice '
-                           'org.freedesktop.systemd1.Unit JobRunningTimeoutUSec)"'
-                           f" = 't {expected_usec}'")
+                serial.run('actual=$(systemctl show --property=JobRunningTimeoutUSec --value dev-ttyS0.device)'
+                           f' && expected=$(LC_ALL=C systemd-analyze timespan {args.expect_serial_device_timeout}s'
+                           " | sed -n 's/^[[:space:]]*Human:[[:space:]]*//p')"
+                           ' && printf "ttyS0 device running timeout is %s\\n" "$actual"'
+                           ' && test -n "$expected" && test "$actual" = "$expected"')
                 print(f"PASS ttyS0 device running timeout is {args.expect_serial_device_timeout} s", flush=True)
             if persisted:
                 serial.run("test \"$(cat /var/tmp/sdx86-persistence)\" = SDX86_STAGE2_DISK")
