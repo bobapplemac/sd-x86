@@ -31,7 +31,10 @@ def main():
     engine.add_argument("--qemu", type=Path)
     parser.add_argument("--qemu-data", type=Path)
     parser.add_argument("--dotnet", default="dotnet")
+    parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     args = parser.parse_args()
+    if args.qemu and args.clock != "deterministic":
+        parser.error("--clock realtime applies only to the managed CLI")
 
     host = "127.0.0.1"
     mac = bytes.fromhex("02 53 44 58 38 36")
@@ -57,7 +60,8 @@ def main():
                 command += ["-L", args.qemu_data]
         else:
             address = f"loopback:{guest_port}:{peer_port}"
-            command = [args.dotnet, args.cli, "--memory", "2M", "--bios", args.rom, "--network", address]
+            command = [args.dotnet, args.cli, "--memory", "2M", "--bios", args.rom, "--network", address,
+                       "--clock", args.clock]
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as guest:
             console = queue.Queue()

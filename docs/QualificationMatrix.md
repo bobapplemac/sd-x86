@@ -52,9 +52,10 @@ Both hosts used .NET SDK 10.0.401 and runtime 10.0.12. The stock Debian kernel a
 | Revision check | Evidence |
 |---|---|
 | Deterministic Stage 1, Windows and Ubuntu WSL2 | Both passed the serial shell, timer, process, privilege and arithmetic checks. Both serial transcripts match the historical run byte for byte. |
-| Real-time Stage 1, Windows and Ubuntu WSL2 | Both reached the serial shell and passed guest IRQ, process, privilege and arithmetic checks. Recorded clocksource selection and sleep timing vary with host wake precision and guest calibration. |
+| Real-time Stage 1, Windows and Ubuntu WSL2 | Both reached the serial shell and passed guest IRQ, process, privilege and arithmetic checks. The final two-second Linux sleep measured 2.016 host seconds on Windows and 2.030 on WSL2. Clocksource selection varied across boots. |
 | Native Windows Ethernet and Stage 2 deterministic | The independent Windows ARP request and guest NE2000 reply passed. The CLI exited at the step limit and the same adapter opened again. Stock Debian bound `ne` at 300h and IRQ5 and passed three ICMP exchanges in each direction, two authenticated SSH directions, and systemd shutdown. |
+| Deterministic Stage 2, Ubuntu WSL2 | The stock Debian guest booted via SD-BIOS and GRUB, compiled and ran a C program, synced the marker, exchanged ICMP and authenticated SSH both ways over isolated TAP, and halted normally. |
 | Real-time board timing | Both hosts tracked externally measured elapsed time and UTC. The HLT ROM passed 20 IRQ0 deliveries, 1,000 IRQ0 deliveries at approximately 1 kHz, and 250 ms host suspension with coalescence. Directed checks cover UART and ATA deadlines and guest writes to IA32_TSC independent of board time. |
-| Independent regression | 65 directed check groups passed on both hosts. WSL2 replayed 44 QEMU ROMs, the PIC reference, ATA write/flush/reopen and the wrapped Ethernet reference. The SD-BIOS binary matches the initial qualified ROM. |
+| Independent regression | 65 directed check groups passed on both hosts. WSL2 replayed 44 QEMU ROMs, the PIC reference, ATA write/flush/reopen and the wrapped Ethernet reference. The ATA and wrapped Ethernet probes passed on both hosts in both modes. The SD-BIOS binary matches the initial qualified ROM. |
 
 The Linux PIT watchdog and scheduling limits are recorded with their reproduction commands and measured intervals. [Engineering log](EngineeringLog.md), [clock usage](ClockModes.md).

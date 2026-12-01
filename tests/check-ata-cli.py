@@ -42,6 +42,7 @@ def main():
     parser.add_argument("--rom", type=pathlib.Path, help="Use an already assembled ata-persistence ROM")
     parser.add_argument("--dotnet", default="dotnet")
     parser.add_argument("--cli", type=pathlib.Path)
+    parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     parser.add_argument("--qemu")
     parser.add_argument("--qemu-data")
     options = parser.parse_args()
@@ -55,7 +56,7 @@ def main():
             subprocess.run([options.nasm, "-f", "bin", str(root / "tests/fixtures/ata-persistence.asm"),
                             "-o", str(rom)], check=True)
         command = [options.dotnet, cli, "--bios", rom, "--disk", image, "--memory", "2M",
-                   "--steps", "20000000"]
+                   "--steps", "20000000", "--clock", options.clock]
         check_file(image, command, 0)
         image.write_bytes(b"\0" * 511)
         invalid = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
