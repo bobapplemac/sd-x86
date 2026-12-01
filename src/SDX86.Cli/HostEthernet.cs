@@ -29,7 +29,9 @@ internal sealed class HostEthernet : IAsyncDisposable
     {
         if (address.StartsWith("tap:", StringComparison.Ordinal) && OperatingSystem.IsLinux())
             return new HostEthernet(LinuxTap.Open(address[4..]));
-        throw new ArgumentException("Use --network tap:INTERFACE with a configured Linux TAP interface.");
+        if (address.StartsWith("tap-windows:", StringComparison.Ordinal) && OperatingSystem.IsWindows())
+            return new HostEthernet(WindowsTap.Open(address[12..]));
+        throw new ArgumentException("Use --network tap:INTERFACE on Linux or tap-windows:GUID on Windows.");
     }
 
     public bool TryReadFrame([NotNullWhen(true)] out byte[]? frame)

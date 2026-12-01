@@ -32,4 +32,4 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | S2-11–S2-14 | Open | Isolated bidirectional IP, ping and independent-peer SSH in both directions. |
 | S2-15–S2-16 | Open | Debian package installation, guest native GCC compile and run. |
 | S2-17–S2-18 | Open | Shutdown, subsequent cold boot, and full Stage 1 regression suite. |
-| S2-19 | Partial | Managed firmware and GRUB boot on both hosts. Linux TAP exchanged complete frames with an independent socket. Full IP and SSH tests and the Windows Ethernet backend remain open. |
+| S2-19 | Partial | Managed firmware and GRUB boot on both hosts. Linux TAP exchanged complete frames with an independent socket. Full IP and SSH tests remain open. Windows has a TAP-Windows6 backend and requires a dedicated test adapter for frame qualification. |

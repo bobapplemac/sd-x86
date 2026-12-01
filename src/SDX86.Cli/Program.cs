@@ -8,7 +8,8 @@ using Turtel.X86;
 if (args is ["--help"] || args.Length == 0)
 {
     Console.WriteLine("sd-x86 [--memory 256M] --kernel bzImage [--initrd rootfs.cpio.gz] [--append COMMAND_LINE]");
-    Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin [--disk raw.img] [--network tap:INTERFACE]");
+    Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin [--disk raw.img] [--network BACKEND]");
+    Console.WriteLine("Network backends are tap:INTERFACE on Linux and tap-windows:GUID on Windows.");
     Console.WriteLine("Use --steps N to bound interpreter execution. Press Ctrl+] to exit an interactive console.");
     return 0;
 }
