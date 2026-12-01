@@ -41,6 +41,7 @@ public sealed partial class Processor
         try
         {
             Eip = EnterInterrupt(vector, Eip, InterruptSource.Hardware, external: true);
+            DispatchTaskDebugTrap();
         }
         catch (CpuFault fault)
         {
@@ -110,8 +111,14 @@ public sealed partial class Processor
             throw new CpuFault(13, gateError, "Interrupt gate privilege check failed.");
         if ((descriptor & 0x80) == 0)
             throw new CpuFault(11, gateError, "Interrupt gate is not present.");
+        uint savedFlags = EFlags;
+        if (source == InterruptSource.Software)
+            savedFlags &= ~Resume;
+        else if ((source == InterruptSource.Fault && setSavedResume) ||
+            ((source is InterruptSource.Hardware or InterruptSource.Trap) && pendingString is not null))
+            savedFlags |= Resume;
         if (type == 0x5)
-            throw new NotSupportedException("Interrupt delivery through a task gate is not implemented.");
+            return SwitchTask((ushort)(low >> 16), TaskTransfer.Call, returnAddress, savedFlags, errorCode, external);
 
         int width = (type & 8) != 0 ? 4 : 2;
         bool fromVirtual8086 = InVirtual8086Mode;
@@ -122,7 +129,7 @@ public sealed partial class Processor
             offset |= high & 0xffff_0000;
         ushort codeSelector = (ushort)(low >> 16);
         int oldPrivilege = CurrentPrivilegeLevel;
-        SegmentState target = ReadInterruptCode(codeSelector, offset, out uint descriptorAddress);
+        SegmentState target = ReadInterruptCode(codeSelector, offset, out uint descriptorAddress, external);
         int descriptorPrivilege = (target.Attributes >> 5) & 3;
         uint codeError = ((uint)codeSelector & 0xfffc) | (external ? 1u : 0u);
         if (descriptorPrivilege > oldPrivilege ||
@@ -131,19 +138,13 @@ public sealed partial class Processor
 
         int privilege = (target.Attributes & 4) != 0 ? oldPrivilege : descriptorPrivilege;
         target = MarkDescriptorAccessed(target, descriptorAddress) with { Selector = (ushort)((codeSelector & ~3) | privilege) };
-        uint savedFlags = EFlags;
-        if (source == InterruptSource.Software)
-            savedFlags &= ~Resume;
-        else if ((source == InterruptSource.Fault && setSavedResume) ||
-            ((source is InterruptSource.Hardware or InterruptSource.Trap) && pendingString is not null))
-            savedFlags |= Resume;
         Span<uint> frame = stackalloc uint[10];
         int entries = 0;
         SegmentState stack = Ss;
         uint pointer = registers[4];
         if (privilege < oldPrivilege)
         {
-            (stack, pointer) = ReadInterruptStack(privilege);
+            (stack, pointer) = ReadInterruptStack(privilege, external);
             if (fromVirtual8086)
             {
                 frame[entries++] = Gs.Selector;
@@ -171,13 +172,18 @@ public sealed partial class Processor
         return offset;
     }
 
-    private uint ReturnFromInterrupt(int width)
+    private uint ReturnFromInterrupt(int width, uint next)
     {
         // IRET unblocks NMI even when it faults while checking the return frame.
         nmiBlocked = false;
         CheckVirtual8086Iopl();
         if (!InVirtual8086Mode && (EFlags & NestedTask) != 0 && (Cr0 & ProtectionEnable) != 0)
-            throw new NotSupportedException("IRET task return is not implemented.");
+        {
+            if ((TaskRegister.Selector & ~3) == 0 || TaskRegister.Limit < 1)
+                throw new CpuFault(10, SelectorErrorCode(TaskRegister.Selector, external: false), "The current TSS has no task link.");
+            ushort backlink = (ushort)ReadTaskValue(TaskRegister, 0, 2);
+            return SwitchTask(backlink, TaskTransfer.Return, next, EFlags);
+        }
 
         uint offset = ReadStack(width);
         ushort selector = (ushort)ReadStack(width, (uint)width);
@@ -205,7 +211,7 @@ public sealed partial class Processor
             int descriptorPrivilege = (target.Attributes >> 5) & 3;
             bool conforming = (target.Attributes & 4) != 0;
             if (newPrivilege < oldPrivilege || (conforming ? descriptorPrivilege > newPrivilege : descriptorPrivilege != newPrivilege))
-                throw new NotSupportedException("Delivery of an IRET code-privilege fault is not implemented.");
+                throw new CpuFault(13, SelectorErrorCode(selector, external: false), "The IRET code segment's privilege is invalid.");
             if (newPrivilege > oldPrivilege)
             {
                 returnPointer = ReadStack(width, (uint)(width * 3));
@@ -239,32 +245,39 @@ public sealed partial class Processor
         return offset;
     }
 
-    private SegmentState ReadInterruptCode(ushort selector, uint offset, out uint descriptorAddress)
+    private SegmentState ReadInterruptCode(ushort selector, uint offset, out uint descriptorAddress, bool external = false)
     {
-        SegmentState code = ReadSegmentDescriptor(selector, out descriptorAddress);
-        if ((code.Attributes & 0x98) != 0x98)
-            throw new NotSupportedException("Delivery of a fault for an invalid interrupt code descriptor is not implemented.");
+        uint error = SelectorErrorCode(selector, external);
+        if (!TryFindSegmentDescriptor(selector, globalOnly: false, out descriptorAddress))
+            throw new CpuFault(13, error, "The interrupt code selector is invalid.");
+        SegmentState code = DecodeDescriptor(selector, ReadDescriptorValue(descriptorAddress));
+        if ((code.Attributes & 0x18) != 0x18)
+            throw new CpuFault(13, error, "The interrupt selector does not name a code segment.");
+        if ((code.Attributes & 0x80) == 0)
+            throw new CpuFault(11, error, "The interrupt code segment is not present.");
         RequireSegmentRange(code.Limit, offset, 1);
         return code;
     }
 
-    private (SegmentState Stack, uint Pointer) ReadInterruptStack(int privilege)
+    private (SegmentState Stack, uint Pointer) ReadInterruptStack(int privilege, bool external)
     {
         int type = TaskRegister.Attributes & 0x9f;
+        uint error = SelectorErrorCode(TaskRegister.Selector, external);
         if ((TaskRegister.Selector & ~3) == 0 || type is not (0x83 or 0x8b))
-            throw new NotSupportedException("Delivery of a fault for an invalid interrupt TSS is not implemented.");
+            throw new CpuFault(10, error, "The interrupt task-state segment is invalid.");
 
         int pointerBytes = type == 0x8b ? 4 : 2;
         uint offset = (uint)(pointerBytes + privilege * pointerBytes * 2);
         if (offset + (uint)pointerBytes + 1 > TaskRegister.Limit)
-            throw new CpuFault(10, (uint)TaskRegister.Selector & 0xfffc, "The interrupt stack pointer exceeds the TSS limit.");
+            throw new CpuFault(10, error, "The interrupt stack pointer exceeds the TSS limit.");
         uint address = unchecked(TaskRegister.Base + offset);
         uint pointer = ReadLinear(address, pointerBytes, supervisor: true);
         ushort selector = (ushort)ReadLinear(unchecked(address + (uint)pointerBytes), 2, supervisor: true);
-        return (LoadProtectedDataSegment(Segment.Ss, selector, privilege), pointer);
+        return (LoadProtectedDataSegment(Segment.Ss, selector, privilege, invalidVector: 10, external: external), pointer);
     }
 
-    private uint PushInterruptFrame(SegmentState stack, uint pointer, int width, bool supervisor, ReadOnlySpan<uint> values)
+    private uint PushInterruptFrame(SegmentState stack, uint pointer, int width, bool supervisor,
+        ReadOnlySpan<uint> values, bool observeData = false)
     {
         Span<uint> addresses = stackalloc uint[values.Length];
         bool stack32 = (stack.Attributes & 0x4000) != 0;
@@ -285,7 +298,11 @@ public sealed partial class Processor
         }
 
         for (int i = 0; i < values.Length; i++)
+        {
             WriteLinear(addresses[i], width, values[i], supervisor);
+            if (observeData && debugAccessEnabled)
+                CheckAccessBreakpoints(addresses[i], width, write: true);
+        }
 
         return stack32 ? offset : (pointer & 0xffff_0000) | offset;
     }

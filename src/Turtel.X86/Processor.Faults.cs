@@ -15,6 +15,7 @@ public sealed partial class Processor
         try
         {
             ExecuteInstruction();
+            DispatchTaskDebugTrap();
         }
         catch (CpuFault fault)
         {
@@ -26,6 +27,7 @@ public sealed partial class Processor
     {
         pendingString = null;
         debugAccessMatches = 0;
+        taskDebugTrap = false;
         Halted = false;
         for (;;)
         {
@@ -33,6 +35,7 @@ public sealed partial class Processor
             {
                 InterruptSource source = fault.Vector == 8 ? InterruptSource.Abort : InterruptSource.Fault;
                 Eip = EnterInterrupt(fault.Vector, Eip, source, fault.PushedErrorCode, external, fault.SetSavedResume);
+                DispatchTaskDebugTrap();
                 return;
             }
             catch (CpuFault duringDelivery)

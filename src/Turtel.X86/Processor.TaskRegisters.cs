@@ -9,6 +9,7 @@ public sealed partial class Processor
     {
         Ldtr = new SegmentState(0, 0, 0xffff, 0x82);
         TaskRegister = new SegmentState(0, 0, 0xffff, 0x8b);
+        taskSwitched = taskDebugTrap = false;
     }
 
     private void ExecuteTaskRegisterInstruction(int operandBytes, bool address32, Segment segmentOverride, ref uint next)
@@ -62,7 +63,7 @@ public sealed partial class Processor
             throw new NotSupportedException("Delivery of a task-state descriptor fault is not implemented.");
 
         ushort busy = (ushort)(segment.Attributes | 2);
-        WriteLinear(unchecked(address + 5), 1, (byte)busy);
+        WriteLinear(unchecked(address + 5), 1, (byte)busy, supervisor: true);
         TaskRegister = segment with { Attributes = busy };
     }
 }

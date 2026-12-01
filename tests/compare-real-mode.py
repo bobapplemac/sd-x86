@@ -81,6 +81,8 @@ FIXTURES = {
     "real-mode-x87.asm": (0x801, False, False),
     "protected-descriptor-queries.asm": (0xF0801, False, False),
     "protected-io-bitmap.asm": (0xF0801, True, False),
+    "protected-task-switch.asm": (0xF0801, False, False),
+    "protected-task-switch16.asm": (0xF0801, False, False),
     "protected-virtual-8086.asm": (0xF0801, False, False),
     "protected-privilege.asm": (0xF0801, False, False),
     "protected-page-fault.asm": (0xF0801, False, True),

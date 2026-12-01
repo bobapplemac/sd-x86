@@ -198,14 +198,19 @@ public sealed partial class Processor
             throw new CpuFault(13, 0, "The instruction requires ring zero.");
     }
 
-    private SegmentState LoadProtectedDataSegment(Segment destination, ushort selector, int privilege)
+    private SegmentState LoadProtectedDataSegment(Segment destination, ushort selector, int privilege,
+        byte invalidVector = 13, bool external = false)
     {
-        if (destination != Segment.Ss && (selector & ~3) == 0)
+        bool stack = destination == Segment.Ss;
+        if (!stack && (selector & ~3) == 0)
             return new SegmentState(selector, 0, 0, 0);
 
-        SegmentState segment = ReadSegmentDescriptor(selector, out uint address);
-        if ((segment.Attributes & 0x90) != 0x90)
-            throw new NotSupportedException("Delivery of a fault for an absent or system descriptor is not implemented.");
+        uint error = SelectorErrorCode(selector, external);
+        if (!TryFindSegmentDescriptor(selector, globalOnly: false, out uint address))
+            throw new CpuFault(invalidVector, error, "The data selector is invalid.");
+        SegmentState segment = DecodeDescriptor(selector, ReadDescriptorValue(address));
+        if ((segment.Attributes & 0x10) == 0)
+            throw new CpuFault(invalidVector, error, "The data selector names a system descriptor.");
 
         int requestedPrivilege = selector & 3;
         int descriptorPrivilege = (segment.Attributes >> 5) & 3;
@@ -216,29 +221,32 @@ public sealed partial class Processor
         {
             if (code || !writableOrReadable || requestedPrivilege != privilege ||
                 descriptorPrivilege != privilege)
-                throw new NotSupportedException("Delivery of a stack-segment load fault is not implemented.");
+                throw new CpuFault(invalidVector, error, "The stack segment's type or privilege is invalid.");
         }
         else if ((code && !writableOrReadable) ||
             (!conformingCode && Math.Max(privilege, requestedPrivilege) > descriptorPrivilege))
         {
-            throw new NotSupportedException("Delivery of a data-segment load fault is not implemented.");
+            throw new CpuFault(invalidVector, error, "The data segment's type or privilege is invalid.");
         }
-
+        if ((segment.Attributes & 0x80) == 0)
+            throw new CpuFault(stack ? (byte)12 : (byte)11, error, "The segment is not present.");
         return MarkDescriptorAccessed(segment, address);
     }
 
-    private SegmentState LoadProtectedCodeSegment(ushort selector, uint offset)
+    private SegmentState LoadProtectedCodeSegment(SegmentState segment, uint address, uint offset)
     {
-        SegmentState segment = ReadSegmentDescriptor(selector, out uint address);
-        if ((segment.Attributes & 0x98) != 0x98)
-            throw new NotSupportedException("Far transfers through system or absent descriptors are not implemented.");
+        ushort selector = segment.Selector;
+        uint error = SelectorErrorCode(selector, external: false);
+        if ((segment.Attributes & 0x18) != 0x18)
+            throw new CpuFault(13, error, "The far transfer does not name a code segment.");
 
         int descriptorPrivilege = (segment.Attributes >> 5) & 3;
         bool conforming = (segment.Attributes & 4) != 0;
         int privilege = CurrentPrivilegeLevel;
         if (conforming ? descriptorPrivilege > privilege : descriptorPrivilege != privilege || (selector & 3) > privilege)
-            throw new NotSupportedException("Delivery of a code-segment privilege fault is not implemented.");
-
+            throw new CpuFault(13, error, "The far transfer's privilege is invalid.");
+        if ((segment.Attributes & 0x80) == 0)
+            throw new CpuFault(11, error, "The far transfer's code segment is not present.");
         RequireSegmentRange(segment.Limit, offset, 1);
         return MarkDescriptorAccessed(segment, address) with { Selector = (ushort)((selector & ~3) | privilege) };
     }

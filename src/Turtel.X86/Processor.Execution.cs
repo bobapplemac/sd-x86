@@ -8,6 +8,7 @@ public sealed partial class Processor
         if (Halted || WaitingForFloatingPoint)
             throw new InvalidOperationException("The processor is waiting for an interrupt or reset.");
 
+        taskSwitched = false;
         bool singleStep = (EFlags & Trap) != 0;
         bool pendingDebugAccess = debugAccessMatches != 0;
         if (pendingString is PendingString started)
@@ -197,7 +198,7 @@ public sealed partial class Processor
                 }
                 break;
             case 0xcf: // IRET
-                next = ReturnFromInterrupt(operandBytes);
+                next = ReturnFromInterrupt(operandBytes, next);
                 break;
             case 0xc2 or 0xc3: // RET near
                 ReturnNear(opcode, operandBytes, ref next);
@@ -239,27 +240,18 @@ public sealed partial class Processor
             case 0xfe or 0xff:
                 ExecuteIndirect(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
-            case 0xea: // JMP far immediate
+            case 0x9a or 0xea: // CALL / JMP far immediate
                 uint offset = FetchImmediate(ref next, operandBytes);
                 ushort selector = (ushort)FetchImmediate(ref next, 2);
-                if ((Cr0 & ProtectionEnable) != 0 && !InVirtual8086Mode)
-                {
-                    Cs = LoadProtectedCodeSegment(selector, offset);
-                }
-                else
-                {
-                    RequireSegmentRange(0xffff, offset, 1);
-                    Cs = InVirtual8086Mode
-                        ? Virtual8086Segment(selector)
-                        : new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
-                }
-                next = offset;
+                next = TransferFar(opcode == 0x9a, selector, offset, operandBytes, next);
                 break;
             default:
                 throw new NotSupportedException($"Opcode {opcode:X2} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
         }
 
         Eip = next;
+        if (taskSwitched)
+            return;
         if (opcode != 0xcf && pendingString is null)
             EFlags &= ~Resume;
         RetireBoundary(singleStep, pendingDebugAccess);

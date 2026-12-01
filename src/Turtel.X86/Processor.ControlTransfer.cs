@@ -150,6 +150,46 @@ public sealed partial class Processor
         next = target;
     }
 
+    private uint TransferFar(bool call, ushort selector, uint offset, int width, uint next)
+    {
+        SegmentState target;
+        if ((Cr0 & ProtectionEnable) != 0 && !InVirtual8086Mode)
+        {
+            uint error = SelectorErrorCode(selector, external: false);
+            if (!TryFindSegmentDescriptor(selector, globalOnly: false, out uint descriptorAddress))
+                throw new CpuFault(13, error, "The far transfer's selector is invalid.");
+            ulong descriptor = ReadDescriptorValue(descriptorAddress);
+            target = DecodeDescriptor(selector, descriptor);
+            int type = target.Attributes & 0x1f;
+            if (type is 1 or 3 or 5 or 9 or 11)
+            {
+                if (Math.Max(CurrentPrivilegeLevel, selector & 3) > ((target.Attributes >> 5) & 3))
+                    throw new CpuFault(13, error, "The task transfer's selector privilege is invalid.");
+                if (type == 5)
+                {
+                    if ((target.Attributes & 0x80) == 0)
+                        throw new CpuFault(11, error, "The task gate is not present.");
+                    selector = (ushort)(descriptor >> 16);
+                }
+                return SwitchTask(selector, call ? TaskTransfer.Call : TaskTransfer.Jump, next, EFlags);
+            }
+            if (type is 4 or 12)
+                throw new NotSupportedException("Far transfers through call gates are not implemented.");
+            target = LoadProtectedCodeSegment(target, descriptorAddress, offset);
+        }
+        else
+        {
+            RequireSegmentRange(0xffff, offset, 1);
+            target = InVirtual8086Mode ? Virtual8086Segment(selector)
+                : new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
+        }
+        if (call)
+            registers[4] = PushInterruptFrame(Ss, registers[4], width,
+                supervisor: false, [Cs.Selector, next], observeData: true);
+        Cs = target;
+        return offset;
+    }
+
     private void ExecuteIndirect(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
         byte modRm = Fetch(ref next);
@@ -171,6 +211,14 @@ public sealed partial class Processor
                 break;
             case 4: // JMP r/m
                 next = NearTarget(ReadOperand(operand, operandBytes), operandBytes);
+                break;
+            case 3 or 5: // CALL / JMP far through memory
+                if (operand.IsRegister)
+                    throw new CpuFault(6, null, "An indirect far transfer requires a memory pointer.");
+                uint address = ResolveOperandAddress(operand, operandBytes + 2, write: false);
+                uint offset = ReadData(address, operandBytes);
+                ushort selector = (ushort)ReadData(unchecked(address + (uint)operandBytes), 2);
+                next = TransferFar(operation == 3, selector, offset, operandBytes, next);
                 break;
             case 6: // PUSH r/m
                 Push(ReadOperand(operand, operandBytes), operandBytes);
