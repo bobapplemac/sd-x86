@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Turtel.X86;
 
 namespace SDX86.Core;
@@ -52,6 +53,22 @@ public sealed class BoardMemory : IPhysicalMemory
         address = ApplyA20(address);
         if (IsRam(address))
             ram[(int)address] = value;
+    }
+
+    public bool TryReadAligned(ulong address, int bytes, out ulong value)
+    {
+        address = ApplyA20(address);
+        // RAM endpoints and the A20 alias boundary are aligned to both supported widths.
+        if (bytes is 4 or 8 && (address & (uint)(bytes - 1)) == 0 && IsRam(address))
+        {
+            ReadOnlySpan<byte> data = ram.AsSpan((int)address, bytes);
+            value = bytes == 4 ? BinaryPrimitives.ReadUInt32LittleEndian(data) :
+                BinaryPrimitives.ReadUInt64LittleEndian(data);
+            return true;
+        }
+
+        value = 0;
+        return false;
     }
 
     /// <summary>Copies host-loaded bytes into a contiguous range of installed RAM.</summary>

@@ -68,6 +68,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(ResetState), ResetState),
     (nameof(RomAliases), RomAliases),
     (nameof(PhysicalMap), PhysicalMap),
+    (nameof(AlignedRamReads), AlignedRamReads),
     (nameof(A20Mask), A20Mask),
     (nameof(ResetVectorExecution), ResetVectorExecution),
     (nameof(IncompleteInstruction), IncompleteInstruction),
@@ -268,6 +269,25 @@ static void PhysicalMap()
         board.WriteByte(address, 0);
         Equal((byte)0xff, board.ReadByte(address));
     }
+}
+
+static void AlignedRamReads()
+{
+    var memory = new BoardMemory(2, new byte[BoardMemory.SystemRomSize]);
+    memory.LoadRam(0x0200, [0xef, 0xcd, 0xab, 0x89, 0x67, 0x45, 0x23, 0x01]);
+    memory.LoadRam(0x0009_fffc, [0x78, 0x56, 0x34, 0x12]);
+    Equal(true, memory.TryReadAligned(0x0200, 8, out ulong quadWord));
+    Equal(0x0123_4567_89ab_cdefUL, quadWord);
+    Equal(true, memory.TryReadAligned(0x0009_fffc, 4, out ulong lastDword));
+    Equal(0x1234_5678UL, lastDword);
+    Equal(false, memory.TryReadAligned(0x0201, 4, out _));
+    Equal(false, memory.TryReadAligned(BoardMemory.ConventionalRamEnd, 8, out _));
+    Equal(false, memory.TryReadAligned(BoardMemory.SystemRomBase, 4, out _));
+    Equal(false, memory.TryReadAligned(BoardMemory.ResetRomBase, 8, out _));
+
+    memory.A20Enabled = false;
+    Equal(true, memory.TryReadAligned(0x0010_0200, 4, out ulong alias));
+    Equal(0x89ab_cdefUL, alias);
 }
 
 static void A20Mask()

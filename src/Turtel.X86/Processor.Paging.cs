@@ -81,6 +81,9 @@ public sealed partial class Processor
 
     private ulong ReadPhysical(ulong address, int bytes)
     {
+        if (bytes is 4 or 8 && memory.TryReadAligned(address, bytes, out ulong aligned))
+            return aligned;
+
         ulong value = 0;
         for (int index = 0; index < bytes; index++)
             value |= (ulong)memory.ReadByte(address + (uint)index) << (8 * index);
