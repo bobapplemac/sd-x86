@@ -25,10 +25,11 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 |---|---|---|
 | S2-01 | Demonstrated on Windows and Ubuntu WSL2 | CPU reset enters the high ROM alias and transfers to the SD-BIOS POST in real mode. Directed checks cover the reset state and board fast reset. |
 | S2-02–S2-05 | Demonstrated on Windows and Ubuntu WSL2 | SD-BIOS POST and BIOS service checks pass. The official Debian GRUB binary conventionally cold-boots the pinned Stage 1 kernel and initramfs from ext2 through SD-BIOS and ATA. |
-| S2-06–S2-08 | Open | The pinned stock Debian kernel reached the Stage 1 BusyBox prompt via GRUB on the reference platform. Cold boot on SD-X86, stock Debian systemd and serial login remain open. |
+| S2-06 | Demonstrated on Windows and Ubuntu WSL2 | The unmodified stock Debian 6.1.0-47-686-pae kernel starts through SD-BIOS, ATA and packaged GRUB. Later userspace milestones remain open. |
+| S2-07–S2-08 | Open | Normal systemd and authenticated serial login on the installed Debian filesystem. |
 | S2-09 | Partial | Two raw sectors survive PIO write, flush, file reopen and a fresh ROM boot on Windows and Ubuntu WSL2. QEMU matches the full output image. Debian filesystem persistence remains open. |
-| S2-10 | Planning evidence | The pinned Debian i386 kernel includes the ISA NE2000 driver. Production NIC, standard-driver probe and qualification remain open. |
+| S2-10 | Partial | NE2000 register, remote DMA, receive ring, transmit and IRQ evidence. Binding the standard Debian `ne` driver during the installation test remains open. |
 | S2-11–S2-14 | Open | Isolated bidirectional IP, ping and independent-peer SSH in both directions. |
 | S2-15–S2-16 | Open | Debian package installation, guest native GCC compile and run. |
 | S2-17–S2-18 | Open | Shutdown, subsequent cold boot, and full Stage 1 regression suite. |
-| S2-19 | Open | Boot on both required hosts, with Linux TAP followed by the Windows Ethernet backend. |
+| S2-19 | Partial | Managed firmware and GRUB boot on both hosts. Linux TAP exchanged complete frames with an independent socket. Full IP and SSH tests and the Windows Ethernet backend remain open. |

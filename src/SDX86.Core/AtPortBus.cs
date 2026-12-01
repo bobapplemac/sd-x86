@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Turtel.X86;
 
 namespace SDX86.Core;
@@ -9,13 +10,14 @@ public sealed class AtPortBus : IPortBus
     private readonly Pit8254 pit;
     private readonly Rtc146818 rtc;
     private readonly AtaPioChannel? ata;
+    private readonly Ne2000? ethernet;
     private byte rtcAddress;
     private byte speakerControl;
     private bool resetRequested;
     private bool serialIrq;
     private bool floatingPointError;
 
-    public AtPortBus(BoardMemory memory, DateTime? utcEpoch = null, IAtaDisk? disk = null)
+    public AtPortBus(BoardMemory memory, DateTime? utcEpoch = null, IAtaDisk? disk = null, bool enableEthernet = false)
     {
         ArgumentNullException.ThrowIfNull(memory);
         this.memory = memory;
@@ -30,6 +32,8 @@ public sealed class AtPortBus : IPortBus
             WriteCmosWord(0x34, (ushort)((memory.RamEnd - sixteenMiB) / (64 * 1024)));
         if (disk is not null)
             ata = new AtaPioChannel(disk, asserted => Pic.SetIrq(14, asserted));
+        if (enableEthernet)
+            ethernet = new Ne2000(asserted => Pic.SetIrq(Ne2000.InterruptRequest, asserted));
     }
 
     private void WriteCmosWord(int index, ushort value)
@@ -74,12 +78,24 @@ public sealed class AtPortBus : IPortBus
 
     public bool TryReadSerialOutput(out byte value) => com1.TryReadOutput(out value);
 
+    public void ReceiveEthernetFrame(ReadOnlySpan<byte> frame) => ethernet?.Receive(frame);
+
+    public bool TryReadEthernetFrame([NotNullWhen(true)] out byte[]? frame)
+    {
+        if (ethernet is not null)
+            return ethernet.TryReadFrame(out frame);
+        frame = null;
+        return false;
+    }
+
     public uint Read(ushort port, int bytes)
     {
         if (bytes is not (1 or 2 or 4))
             throw new ArgumentOutOfRangeException(nameof(bytes));
         if (ata is not null && port is (>= 0x1f0 and <= 0x1f7) or 0x3f6)
             return ata.Read(port, bytes);
+        if (ethernet is not null && port is >= Ne2000.BasePort and < Ne2000.BasePort + 32)
+            return ethernet.Read(port - Ne2000.BasePort, bytes);
         return bytes switch { 1 => ReadByte(port), 2 => ushort.MaxValue, _ => uint.MaxValue };
     }
 
@@ -90,6 +106,11 @@ public sealed class AtPortBus : IPortBus
         if (ata is not null && port is (>= 0x1f0 and <= 0x1f7) or 0x3f6)
         {
             ata.Write(port, bytes, value);
+            return;
+        }
+        if (ethernet is not null && port is >= Ne2000.BasePort and < Ne2000.BasePort + 32)
+        {
+            ethernet.Write(port - Ne2000.BasePort, bytes, value);
             return;
         }
         if (bytes is 2 or 4)

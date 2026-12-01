@@ -8,7 +8,7 @@ import tempfile
 import time
 
 
-def qemu_snapshot(command, rom, data_directory, halted_eip, serial, clock_driven=False):
+def qemu_snapshot(command, rom, data_directory, halted_eip, serial, clock_driven=False, ethernet=False):
     machine = "pc,accel=tcg,hpet=off" if clock_driven else "pc,accel=tcg"
     processor = "pentium2,apic=off" if clock_driven else "pentium2"
     arguments = [
@@ -20,6 +20,9 @@ def qemu_snapshot(command, rom, data_directory, halted_eip, serial, clock_driven
         arguments.extend(["-serial", "null"])
     if clock_driven:
         arguments.extend(["-icount", "shift=0,sleep=off", "-rtc", "base=2000-01-01T00:00:00,clock=vm"])
+    if ethernet:
+        arguments.extend(["-netdev", "hubport,id=wire,hubid=0",
+                          "-device", "ne2k_isa,netdev=wire,iobase=0x300,irq=5,mac=02:53:44:58:38:36"])
     if data_directory:
         arguments.extend(["-L", data_directory])
 
@@ -91,6 +94,7 @@ FIXTURES = {
     "protected-pae.asm": (0xF0801, False, False),
     "uart-registers.asm": (0x801, True, False),
     "real-mode-uart-interrupt.asm": (0x801, True, False),
+    "real-mode-ne2000.asm": (0x801, False, False),
     "real-mode-atomic.asm": (0x801, False, False),
     "real-mode-bits.asm": (0x801, False, False),
     "real-mode-x87.asm": (0x801, False, False),
@@ -126,10 +130,11 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
         subprocess.run([options.nasm, "-f", "bin", str(source), "-o", str(rom)], check=True)
         clock_driven = source.name in {"real-mode-clocks.asm", "paged-virtual-8086-interrupt.asm",
                                        "real-mode-rep-interrupt.asm", "real-mode-uart-interrupt.asm"}
-        mode = "--clock-rom" if clock_driven else "--rom"
+        ethernet = source.name == "real-mode-ne2000.asm"
+        mode = "--clock-rom" if clock_driven else "--nic-rom" if ethernet else "--rom"
         observed = subprocess.check_output([options.dotnet, str(checks), mode, str(rom)], text=True)
         actual = json.loads(observed)
-        reference = qemu_snapshot(options.qemu, rom, options.qemu_data, halted_eip, serial, clock_driven)
+        reference = qemu_snapshot(options.qemu, rom, options.qemu_data, halted_eip, serial, clock_driven, ethernet)
         if source.name == "protected-alignment.asm":
             # QEMU TCG 8.2.2 performs the unaligned store without #AC.
             subprocess.run([options.nasm, "-DCHECK_ALIGNMENT", "-f", "bin", str(source), "-o", str(rom)],

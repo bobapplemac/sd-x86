@@ -16,6 +16,12 @@ if (args is ["--clock-rom", string clockRom])
     return 0;
 }
 
+if (args is ["--nic-rom", string nicRom])
+{
+    PrintRomSnapshot(nicRom, enableEthernet: true);
+    return 0;
+}
+
 if (args is ["--scalar-native", string scalarReference])
 {
     ArithmeticChecks.CompareNativeScalar(scalarReference);
@@ -99,6 +105,9 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(AtaChecks.ResetIdentifyAndIrqAcknowledgment), AtaChecks.ResetIdentifyAndIrqAcknowledgment),
     (nameof(AtaChecks.SectorTransfersAndChsRollover), AtaChecks.SectorTransfersAndChsRollover),
     (nameof(AtaChecks.InvalidAddressAndHostFailure), AtaChecks.InvalidAddressAndHostFailure),
+    (nameof(Ne2000Checks.StationPromAndRemoteDma), Ne2000Checks.StationPromAndRemoteDma),
+    (nameof(Ne2000Checks.RingWrapFilteringAndOverrun), Ne2000Checks.RingWrapFilteringAndOverrun),
+    (nameof(Ne2000Checks.TransmitAndInternalLoopback), Ne2000Checks.TransmitAndInternalLoopback),
     (nameof(ClockChecks.PitRateGeneratorCountLatchAndReadBack), ClockChecks.PitRateGeneratorCountLatchAndReadBack),
     (nameof(ClockChecks.PitOddSquareWaveAndBcdTerminalCount), ClockChecks.PitOddSquareWaveAndBcdTerminalCount),
     (nameof(ClockChecks.RtcPeriodicCalendarAlarmAndSetMode), ClockChecks.RtcPeriodicCalendarAlarmAndSetMode),
@@ -136,9 +145,9 @@ foreach ((string name, Action run) in checks)
 Console.WriteLine($"{checks.Length - failures} passed, {failures} failed");
 return failures == 0 ? 0 : 1;
 
-static void PrintRomSnapshot(string path, bool runBoardClock = false)
+static void PrintRomSnapshot(string path, bool runBoardClock = false, bool enableEthernet = false)
 {
-    var machine = new AtMachine(16, File.ReadAllBytes(path));
+    var machine = new AtMachine(16, File.ReadAllBytes(path), enableEthernet: enableEthernet);
     BoardMemory board = machine.Memory;
     Processor cpu = machine.Processor;
     int limit = runBoardClock ? 2_000_000 : 256;

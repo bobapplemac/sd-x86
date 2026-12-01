@@ -8,7 +8,7 @@ using Turtel.X86;
 if (args is ["--help"] || args.Length == 0)
 {
     Console.WriteLine("sd-x86 [--memory 256M] --kernel bzImage [--initrd rootfs.cpio.gz] [--append COMMAND_LINE]");
-    Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin [--disk raw.img]");
+    Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin [--disk raw.img] [--network tap:INTERFACE]");
     Console.WriteLine("Use --steps N to bound interpreter execution. Press Ctrl+] to exit an interactive console.");
     return 0;
 }
@@ -18,7 +18,8 @@ try
     LaunchOptions options = ParseArguments(args);
     byte[] rom = options.Bios is null ? [] : File.ReadAllBytes(options.Bios);
     using RawDiskImage? disk = options.Disk is null ? null : RawDiskImage.Open(options.Disk);
-    var machine = new AtMachine(options.MemoryMiB, rom, disk: disk);
+    await using HostEthernet? ethernet = options.Network is null ? null : HostEthernet.Open(options.Network);
+    var machine = new AtMachine(options.MemoryMiB, rom, disk: disk, enableEthernet: ethernet is not null);
     if (options.Kernel is not null)
     {
         byte[] kernel = File.ReadAllBytes(options.Kernel);
@@ -26,7 +27,7 @@ try
         LinuxBoot.Load(machine.Memory, kernel, initrd, options.CommandLine).Enter(machine.Processor);
     }
 
-    return await RunSerialConsole(machine, options.Steps);
+    return await RunSerialConsole(machine, options.Steps, ethernet);
 }
 catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException
     or NotSupportedException or CpuPageFault or UnauthorizedAccessException)
@@ -42,6 +43,7 @@ static LaunchOptions ParseArguments(string[] args)
     string? initrd = null;
     string? bios = null;
     string? disk = null;
+    string? network = null;
     string commandLine = "console=ttyS0,115200";
     ulong? steps = null;
     for (int i = 0; i < args.Length; i += 2)
@@ -60,6 +62,7 @@ static LaunchOptions ParseArguments(string[] args)
             case "--initrd": initrd = value; break;
             case "--bios": bios = value; break;
             case "--disk": disk = value; break;
+            case "--network": network = value; break;
             case "--append": commandLine = value; break;
             case "--steps":
                 if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong maximum) || maximum == 0)
@@ -77,10 +80,10 @@ static LaunchOptions ParseArguments(string[] args)
         throw new ArgumentException("--initrd requires --kernel.");
     if (disk is not null && bios is null)
         throw new ArgumentException("--disk requires --bios.");
-    return new LaunchOptions(memory, kernel, initrd, bios, disk, commandLine, steps);
+    return new LaunchOptions(memory, kernel, initrd, bios, disk, network, commandLine, steps);
 }
 
-static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps)
+static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, HostEthernet? ethernet)
 {
     using var stop = new CancellationTokenSource();
     bool terminal = !Console.IsInputRedirected;
@@ -103,6 +106,8 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps)
         {
             if (machine.Ports.SerialInputReady && incoming.Reader.TryRead(out byte received))
                 machine.Ports.ReceiveSerialByte(received);
+            if (ethernet is not null && ethernet.TryReadFrame(out byte[]? frame))
+                machine.Ports.ReceiveEthernetFrame(frame);
 
             bool advanced = machine.Advance();
             if (advanced)
@@ -116,9 +121,19 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps)
             }
             if (transmitted)
                 output.Flush();
+            if (ethernet is not null)
+            {
+                while (machine.Ports.TryReadEthernetFrame(out byte[]? sentFrame))
+                    await ethernet.Send(sentFrame, stop.Token);
+            }
 
             if (!advanced)
             {
+                if (ethernet is not null)
+                {
+                    await WaitForNetworkOrSerial(ethernet, incoming.Reader, machine.Ports.SerialInputReady, stop.Token);
+                    continue;
+                }
                 if (!machine.Ports.SerialInputReady)
                 {
                     if (!terminal)
@@ -147,6 +162,28 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps)
         Console.CancelKeyPress -= cancel;
         if (terminal)
             Console.TreatControlCAsInput = originalControlC;
+    }
+}
+
+static async Task WaitForNetworkOrSerial(HostEthernet ethernet, ChannelReader<byte> serial, bool serialReady,
+    CancellationToken cancellation)
+{
+    if (!serialReady || serial.Completion.IsCompleted)
+    {
+        await ethernet.WaitForFrame(cancellation);
+        return;
+    }
+    using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+    Task<bool> networkReady = ethernet.WaitForFrame(waiting.Token).AsTask();
+    Task<bool> consoleReady = serial.WaitToReadAsync(waiting.Token).AsTask();
+    try
+    {
+        Task<bool> ready = await Task.WhenAny(networkReady, consoleReady);
+        await ready;
+    }
+    finally
+    {
+        waiting.Cancel();
     }
 }
 
@@ -209,4 +246,4 @@ static byte[] EncodeKey(ConsoleKeyInfo key) => key.Key switch
 };
 
 internal sealed record LaunchOptions(int MemoryMiB, string? Kernel, string? Initrd,
-    string? Bios, string? Disk, string CommandLine, ulong? Steps);
+    string? Bios, string? Disk, string? Network, string CommandLine, ulong? Steps);
