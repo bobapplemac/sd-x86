@@ -44,6 +44,9 @@ def guest_command(args):
 
 class StartupTimeline:
     markers = {
+        "firmware-post": re.compile(rb"SD-BIOS POST"),
+        "grub-ready": re.compile(rb"SDX86_GRUB_SERIAL_READY"),
+        "kernel-log": re.compile(rb"Linux version [0-9]"),
         "init": re.compile(rb"Run /init as init process"),
         "serial-job": re.compile(rb"Expecting device dev-ttyS0[.]device"),
         "coldplug": re.compile(rb"Starting systemd-udev-trigger[.]service"),
