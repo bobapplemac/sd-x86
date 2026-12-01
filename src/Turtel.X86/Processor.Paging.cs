@@ -14,8 +14,50 @@ public sealed partial class Processor
 
     private readonly record struct PageMapping(ulong Address, ulong LeafEntryAddress, ulong LeafEntry);
 
-    private ulong TranslateLinear(uint address, bool supervisor = false, bool writeIntent = false) =>
-        (Cr0 & PagingEnable) == 0 ? address : WalkPages(address, write: writeIntent, supervisor).Address;
+    private ulong TranslateLinear(uint address, bool supervisor = false, bool writeIntent = false)
+    {
+        if ((Cr0 & PagingEnable) == 0)
+            return address;
+        return writeIntent ? WalkPages(address, write: true, supervisor).Address :
+            TranslatePagedRead(address, supervisor);
+    }
+
+    private const int ReadTranslationCount = 256;
+    private readonly record struct ReadTranslation(uint Tag, ulong Frame);
+    private readonly ReadTranslation[]? readTranslations;
+    private ulong addressMappingVersion;
+
+    private void ClearReadTranslations()
+    {
+        if (readTranslations is not null)
+            Array.Clear(readTranslations);
+    }
+
+    private ulong TranslatePagedRead(uint address, bool supervisor = false)
+    {
+        if (readTranslations is not { } entries)
+            return WalkPages(address, write: false, supervisor).Address;
+
+        ulong currentVersion = memory.AddressMappingVersion;
+        if (currentVersion != addressMappingVersion)
+        {
+            ClearReadTranslations();
+            addressMappingVersion = currentVersion;
+        }
+
+        // Zero is an empty tag. Successful supervisor and user reads have distinct tags.
+        // Entries cover 4 KiB slices. Any invalidation clears them all, including every slice of a large page.
+        uint tag = (address & ~PageMask) | 1;
+        if (!supervisor && CurrentPrivilegeLevel == 3)
+            tag |= 2;
+        ref ReadTranslation entry = ref entries[(address >> 12) & (ReadTranslationCount - 1)];
+        if (entry.Tag != tag)
+        {
+            ulong physical = WalkPages(address, write: false, supervisor).Address;
+            entry = new ReadTranslation(tag, physical & ~(ulong)PageMask);
+        }
+        return entry.Frame | (address & PageMask);
+    }
 
     private PageMapping WalkPages(uint address, bool write, bool supervisor = false)
     {
@@ -62,6 +104,7 @@ public sealed partial class Processor
 
     private CpuPageFault PageFault(uint address, bool write, bool user, bool present, bool reserved = false)
     {
+        ClearReadTranslations();
         Cr2 = address;
         uint error = present ? 1u : 0;
         if (write)

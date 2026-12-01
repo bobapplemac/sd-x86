@@ -36,9 +36,12 @@ public sealed partial class Processor
                     ((value & Cr0NotWriteThrough) != 0 && (value & Cr0CacheDisable) == 0))
                     throw new CpuFault(13, 0, "The requested CR0 bit combination is invalid.");
                 const uint pointerReloadBits = PagingEnable | Cr0CacheDisable | Cr0NotWriteThrough;
+                uint changed = Cr0 ^ value;
                 if ((value & PagingEnable) != 0 && (Cr4 & PhysicalAddressExtension) != 0 &&
-                    ((Cr0 ^ value) & pointerReloadBits) != 0)
+                    (changed & pointerReloadBits) != 0)
                     LoadDirectoryPointers(Cr3);
+                if ((changed & (pointerReloadBits | WriteProtect)) != 0)
+                    ClearReadTranslations();
                 Cr0 = value | Cr0ExtensionType;
                 break;
             case 2:
@@ -47,6 +50,7 @@ public sealed partial class Processor
             case 3:
                 if ((Cr0 & PagingEnable) != 0 && (Cr4 & PhysicalAddressExtension) != 0)
                     LoadDirectoryPointers(value);
+                ClearReadTranslations();
                 Cr3 = value;
                 break;
             case 4:
@@ -55,6 +59,8 @@ public sealed partial class Processor
                 if ((Cr0 & PagingEnable) != 0 && (value & PhysicalAddressExtension) != 0 &&
                     ((Cr4 ^ value) & (PhysicalAddressExtension | PageSizeExtensions)) != 0)
                     LoadDirectoryPointers(Cr3);
+                if (((Cr4 ^ value) & (PhysicalAddressExtension | PageSizeExtensions)) != 0)
+                    ClearReadTranslations();
                 Cr4 = value;
                 break;
         }

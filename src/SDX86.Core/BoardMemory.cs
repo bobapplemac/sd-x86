@@ -15,6 +15,7 @@ public sealed class BoardMemory : IPhysicalMemory
     private const ulong A20Bit = 1UL << 20;
     private readonly byte[] ram;
     private readonly byte[]? systemRom;
+    private bool a20Enabled = true;
 
     public BoardMemory(int ramMiB = DefaultRamMiB, ReadOnlySpan<byte> systemRom = default)
     {
@@ -29,8 +30,20 @@ public sealed class BoardMemory : IPhysicalMemory
     }
 
     public ulong RamEnd => (ulong)ram.Length;
-    public bool A20Enabled { get; set; } = true;
+    public bool A20Enabled
+    {
+        get => a20Enabled;
+        set
+        {
+            if (value == a20Enabled)
+                return;
+            a20Enabled = value;
+            AddressMappingVersion++;
+        }
+    }
     public bool HasStableInstructionReads => true;
+    public bool SupportsReadTranslationCache => true;
+    public ulong AddressMappingVersion { get; private set; }
 
     public byte ReadByte(ulong address)
     {

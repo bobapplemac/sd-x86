@@ -10,6 +10,17 @@ public interface IPhysicalMemory
     /// <remarks>Opt in only when reads have no bus side effects and external changes occur between instructions.</remarks>
     bool HasStableInstructionReads => false;
 
+    /// <summary>Whether page-table reads can be reused across instructions until CPU invalidation.</summary>
+    /// <remarks>
+    /// Paging-structure reads must have no bus side effects. Physical decoding changes must occur
+    /// between instructions and change <see cref="AddressMappingVersion"/>.
+    /// </remarks>
+    bool SupportsReadTranslationCache => false;
+
+    /// <summary>Changes when physical address decoding changes, such as an A20 transition.</summary>
+    /// <remarks>Ordinary writes to RAM, including paging structures, do not change this version.</remarks>
+    ulong AddressMappingVersion => 0;
+
     /// <summary>Tries to read an aligned four- or eight-byte little-endian value from ordinary memory.</summary>
     /// <remarks>Return false without any bus effects when individual byte accesses are required.</remarks>
     bool TryReadAligned(ulong address, int bytes, out ulong value)

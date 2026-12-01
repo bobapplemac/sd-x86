@@ -388,7 +388,7 @@ public sealed partial class Processor
         // A fresh decode always starts at EIP. Each later byte still checks the code segment.
         if (firstByte || page != instructionPage)
         {
-            ulong physical = WalkPages(linear, write: false).Address;
+            ulong physical = TranslatePagedRead(linear);
             instructionPage = page;
             instructionFrame = physical & ~(ulong)PageMask;
         }

@@ -92,6 +92,7 @@ FIXTURES = {
     "protected-alignment.asm": (0xF0801, False, False),
     "protected-paging.asm": (0xF0801, False, False),
     "protected-pae.asm": (0xF0801, False, False),
+    "protected-tlb-invalidation.asm": (0xF0801, False, False),
     "uart-registers.asm": (0x801, True, False),
     "real-mode-uart-interrupt.asm": (0x801, True, False),
     "real-mode-ne2000.asm": (0x801, False, False),

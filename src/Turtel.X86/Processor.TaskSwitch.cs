@@ -90,6 +90,7 @@ public sealed partial class Processor
         {
             if ((Cr4 & PhysicalAddressExtension) != 0)
                 LoadDirectoryPointers(newCr3);
+            ClearReadTranslations();
             Cr3 = newCr3;
         }
 

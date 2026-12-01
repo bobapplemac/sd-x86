@@ -49,7 +49,7 @@ internal static class PagingChecks
             "Retry must write both physical pages in little-endian order.");
     }
 
-    public static void InstructionFetchChecksEachPageAndStartsFresh()
+    public static void InstructionFetchChecksEachPageAndInvalidation()
     {
         (BoardMemory board, Processor cpu) = StartPaged([0xe9, 0, 0, 0, 0]);
         Write32(board, cpu.Eip + 1, 0x10_0ffe - (cpu.Eip + 5));
@@ -65,11 +65,80 @@ internal static class PagingChecks
             "Restart must fetch the whole instruction through both mappings.");
         Require((Read32(board, 0x2404) & 0x20) != 0, "Instruction fetch must mark the second page accessed.");
 
+        // Either mapping can supply the invalidation instruction before the old translation is discarded.
+        byte[] invalidate = [0x0f, 0x01, 0x3d, 0, 0x10, 0x10, 0]; // INVLPG [101000h]
+        board.LoadRam(0x50_0003, invalidate);
+        board.LoadRam(0x60_0003, invalidate);
         Write32(board, 0x2404, 0x0060_0003);
-        board.LoadRam(0x60_0003, [0xb9, 0x11, 0x22, 0x33, 0x44]); // MOV ECX,44332211h
+        board.LoadRam(0x60_000a, [0xb9, 0x11, 0x22, 0x33, 0x44]); // MOV ECX,44332211h
+        cpu.ExecuteInstruction();
         cpu.ExecuteInstruction();
         Require(cpu.GeneralRegisters[1] == 0x4433_2211,
-            "An instruction-local translation must not carry over to the next instruction.");
+            "The next instruction must use the new mapping after INVLPG.");
+    }
+
+    public static void AddressDecodingChangeInvalidatesReadTranslations()
+    {
+        ReadThroughA20Change(cacheReads: true);
+        ReadThroughA20Change(cacheReads: false);
+    }
+
+    public static void SupervisorReadTranslationCannotAuthorizeUserRead()
+    {
+        (BoardMemory board, Processor cpu) = StartPaged(
+        [
+            0xa1, 0, 0x10, 0x40, 0, // MOV EAX,[401000h]
+            0xbc, 0, 0x98, 0, 0,    // MOV ESP,9800h
+            0xcf                    // IRETD to ring 3
+        ]);
+        Write32(board, 0x1000, 0x2007);
+        Write32(board, 0x1004, 0x3007);
+        Write32(board, 0x2020, 0x8003); // GDT
+        Write32(board, 0x2024, 0x9003); // Supervisor stack
+        Write32(board, 0x2400, 0x10_0007); // Code usable at either privilege
+        Write32(board, 0x3004, 0x30_0003); // Supervisor-only data
+        Write32(board, 0x30_0000, 0x1234_5678);
+        Write32(board, 0x9800, 0x10_0100);
+        Write32(board, 0x9804, 0x23);
+        Write32(board, 0x9808, 2);
+        Write32(board, 0x980c, 0xa000);
+        Write32(board, 0x9810, 0x2b);
+        board.LoadRam(0x10_0100, [0x36, 0xa1, 0, 0x10, 0x40, 0]); // MOV EAX,SS:[401000h]
+
+        cpu.ExecuteInstruction();
+        Require(cpu.GeneralRegisters[0] == 0x1234_5678, "The supervisor read must reach the mapped data.");
+        cpu.ExecuteInstruction();
+        cpu.ExecuteInstruction();
+        Require(cpu.Cs.Selector == 0x23 && cpu.Eip == 0x10_0100, "IRETD must enter the user code.");
+        ExpectFault(cpu, 0x40_1000, 5);
+        Require(cpu.Eip == 0x10_0100, "The user protection fault must retain the original EIP.");
+    }
+
+    private static void ReadThroughA20Change(bool cacheReads)
+    {
+        byte[] readAfterA20 = [0x8b, 0x0d, 0, 0x10, 0x40, 0]; // MOV ECX,[401000h]
+        (BoardMemory board, Processor cpu) = StartPaged(
+        [
+            0xb8, 0, 0x10, 0x10, 0, // MOV EAX,101000h
+            0x0f, 0x22, 0xd8,        // MOV CR3,EAX
+            0x8b, 0x1d, 0, 0x10, 0x40, 0, // MOV EBX,[401000h]
+            ..readAfterA20
+        ], cacheReads: cacheReads);
+        Write32(board, 0x10_1000, 0x2003);
+        Write32(board, 0x10_1004, 0x3003);
+        Write32(board, 0x1004, 0x4003);
+        Write32(board, 0x3004, 0x5003);
+        Write32(board, 0x4004, 0x6003);
+        Write32(board, 0x5000, 0x1234_5678);
+        Write32(board, 0x6000, 0x89ab_cdef);
+        for (int step = 0; step < 3; step++)
+            cpu.ExecuteInstruction();
+        Require(cpu.GeneralRegisters[3] == 0x1234_5678, "A20 enabled must preserve the high directory.");
+
+        board.LoadRam(cpu.Eip & 0x000f_ffff, readAfterA20);
+        board.A20Enabled = false;
+        cpu.ExecuteInstruction();
+        Require(cpu.GeneralRegisters[1] == 0x89ab_cdef, "The A20 alias must use the new directory.");
     }
 
     public static void PseLargePageAndReservedBits()
@@ -175,6 +244,9 @@ internal static class PagingChecks
     {
         private readonly Dictionary<ulong, byte> highMemory = [];
         public BoardMemory LowMemory { get; } = new(8);
+        public bool HasStableInstructionReads => true;
+        public bool SupportsReadTranslationCache => true;
+        public ulong AddressMappingVersion => LowMemory.AddressMappingVersion;
 
         public byte ReadByte(ulong address) =>
             address <= uint.MaxValue ? LowMemory.ReadByte(address) : highMemory.GetValueOrDefault(address);
@@ -202,12 +274,21 @@ internal static class PagingChecks
         }
     }
 
-    private static (BoardMemory Board, Processor Cpu) StartPaged(byte[] payload, bool pse = false)
+    private sealed class InstructionStableBus(BoardMemory board) : IPhysicalMemory
+    {
+        public bool HasStableInstructionReads => true;
+        public byte ReadByte(ulong address) => board.ReadByte(address);
+        public void WriteByte(ulong address, byte value) => board.WriteByte(address, value);
+    }
+
+    private static (BoardMemory Board, Processor Cpu) StartPaged(byte[] payload, bool pse = false, bool cacheReads = true)
     {
         var board = new BoardMemory(8);
-        byte[] gdt = new byte[32];
+        byte[] gdt = new byte[48];
         BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(16), 0x00cf_9b00_0000_ffff);
         BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(24), 0x00cf_9300_0000_ffff);
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(32), 0x00cf_fb00_0000_ffff);
+        BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(40), 0x00cf_f300_0000_ffff);
         board.LoadRam(0x8000, gdt);
 
         byte[] setup =
@@ -223,8 +304,8 @@ internal static class PagingChecks
         board.LoadRam(0x10_0000u + (uint)setup.Length, payload);
         Write32(board, 0x1000, 0x2003);
         Write32(board, 0x2400, 0x0010_0003); // Identity-map the instruction page.
-        var cpu = new Processor(board);
-        cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 31), 0x10, 0x18, 0x10_0000, new uint[8]);
+        var cpu = new Processor(cacheReads ? board : new InstructionStableBus(board));
+        cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 47), 0x10, 0x18, 0x10_0000, new uint[8]);
         for (int step = 0; step < 6; step++)
             cpu.Step();
         return (board, cpu);
