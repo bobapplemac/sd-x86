@@ -24,7 +24,7 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | Criterion | Status | Evidence or remaining demonstration |
 |---|---|---|
 | S2-01 | Partial | Architectural register slice and far jump from the high reset alias. Remaining reset, board reset wiring and independent state checks are open. |
-| S2-02–S2-05 | Open | SD-BIOS, POST, E820, ATA services, and conventional GRUB boot. |
+| S2-02–S2-05 | Open | SD-BIOS, POST, E820, ATA services, and conventional GRUB boot remain open on SD-X86. Debian GRUB reached COM1 under QEMU and SeaBIOS, with its early BIOS calls traced. |
 | S2-06–S2-08 | Open | Cold-boot stock or D07-qualified kernel, normal systemd and serial login. A pinned stock candidate's config was examined. |
 | S2-09 | Open | ATA read/write, flush and persistence on cold boot using disposable disk copies. |
 | S2-10 | Planning evidence | The pinned Debian i386 kernel includes the ISA NE2000 driver. Production NIC, standard-driver probe and qualification remain open. |
