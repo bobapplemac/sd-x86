@@ -2,7 +2,9 @@
 
 import argparse
 import base64
+from contextlib import nullcontext
 import hashlib
+import json
 import os
 from pathlib import Path
 import queue
@@ -40,21 +42,74 @@ def guest_command(args):
     return command
 
 
+class StartupTimeline:
+    markers = {
+        "init": re.compile(rb"Run /init as init process"),
+        "serial-job": re.compile(rb"Expecting device dev-ttyS0[.]device"),
+        "coldplug": re.compile(rb"Starting systemd-udev-trigger[.]service"),
+        "udevd": re.compile(rb"Starting systemd-udevd[.]service"),
+        "serial-timeout": re.compile(rb"Timed out waiting for device[^\r\n]{0,140}dev-ttyS0[.]device"),
+        "getty": re.compile(rb"sdx86-bookworm login:"),
+    }
+
+    def __init__(self, output, pid, boot_start, persisted):
+        self.output = output
+        self.pid = pid
+        self.boot_start = boot_start
+        self.persisted = persisted
+        self.pending = b""
+        self.remaining = self.markers.copy()
+        self.record("boot", time.monotonic(), time.time())
+
+    def record(self, event, received, utc, guest_seconds=None):
+        print(json.dumps(dict(event=event, pid=self.pid, restart=self.persisted,
+                              host_seconds=received - self.boot_start, unix_seconds=utc,
+                              guest_seconds=guest_seconds)),
+              file=self.output, flush=True)
+
+    def observe(self, chunk):
+        if not self.remaining:
+            return
+        received, utc = time.monotonic(), time.time()
+        window = self.pending + chunk
+        hits = []
+        for event, pattern in self.remaining.items():
+            match = pattern.search(window)
+            if match:
+                line_start = window.rfind(b"\n", 0, match.start()) + 1
+                prefix = window[line_start:match.start()]
+                timestamp = re.match(rb"\[\s*([0-9]+\.[0-9]+)\]", prefix.lstrip(b"\r"))
+                hits.append((match.end(), event, float(timestamp[1]) if timestamp else None))
+        for _, event, guest_seconds in sorted(hits):
+            self.record(event, received, utc, guest_seconds)
+            del self.remaining[event]
+            if event == "getty":
+                self.remaining.clear()
+                self.pending = b""
+                return
+        self.pending = window[-256:]
+
+
 class Serial:
-    def __init__(self, guest, log, password):
+    def __init__(self, guest, log, password, timeline=None):
         self.guest = guest
         self.log = log
         self.password = password
         self.chunks = queue.Queue()
         self.pending = bytearray()
         self.authenticating = False
+        self.timeline = timeline
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
 
     def read(self):
-        while chunk := self.guest.stdout.read1(65536):
-            self.chunks.put(chunk)
-        self.chunks.put(None)
+        try:
+            while chunk := self.guest.stdout.read1(65536):
+                if self.timeline is not None:
+                    self.timeline.observe(chunk)
+                self.chunks.put(chunk)
+        finally:
+            self.chunks.put(None)
 
     def await_text(self, marker, timeout, rejection=None):
         deadline = time.monotonic() + timeout
@@ -153,11 +208,12 @@ def check_ssh(serial):
                     peer.kill()
 
 
-def cold_boot(args, command, password, package, log, persisted):
+def cold_boot(args, command, password, package, log, persisted, timeline=None):
     network_error = None
     boot_start = time.monotonic()
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as guest:
-        serial = Serial(guest, log, password)
+        startup = None if timeline is None else StartupTimeline(timeline, guest.pid, boot_start, persisted)
+        serial = Serial(guest, log, password, startup)
         try:
             serial.await_text(b"sdx86-bookworm login:", args.timeout)
             print("PASS cold boot reached Debian serial getty", flush=True)
@@ -238,6 +294,8 @@ def main():
     parser.add_argument("--copy", required=True, type=Path)
     parser.add_argument("--key", required=True, type=Path)
     parser.add_argument("--log", required=True, type=Path)
+    parser.add_argument("--startup-timeline", type=Path,
+                        help="Write host receipt times for selected startup markers to a new JSONL file")
     network = parser.add_mutually_exclusive_group()
     network.add_argument("--tap", help="Linux TAP interface in a private network namespace")
     network.add_argument("--tap-windows", help="Dedicated TAP-Windows6 GUID with the isolated fixture subnet")
@@ -266,11 +324,13 @@ def main():
         shutil.copyfileobj(source, output)
     command = guest_command(args)
     with args.log.open("xb", buffering=0) as log:
-        network_error = cold_boot(args, command, password, package, log, persisted=False)
-        if args.reboot:
-            cold_boot(args, command, password, None, log, persisted=True)
-        if network_error is not None:
-            raise network_error
+        timeline_file = args.startup_timeline.open("x", encoding="utf-8") if args.startup_timeline else nullcontext()
+        with timeline_file as timeline:
+            network_error = cold_boot(args, command, password, package, log, persisted=False, timeline=timeline)
+            if args.reboot:
+                cold_boot(args, command, password, None, log, persisted=True, timeline=timeline)
+            if network_error is not None:
+                raise network_error
 
 
 if __name__ == "__main__":

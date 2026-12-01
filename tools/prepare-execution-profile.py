@@ -10,6 +10,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path, help="New directory for the instrumented source tree")
 parser.add_argument("--revision", default="8c430fe3202f6a9bd6157a031bf3fb353ce79e05")
 parser.add_argument("--read-cache", action="store_true", help="Count hits and misses in a revision with the read cache")
+parser.add_argument("--realtime-counters", action="store_true",
+                    help="Count host clock updates, idle boundaries and the board's IRQ0 path")
 args = parser.parse_args()
 tree = args.output
 if tree.exists():
@@ -33,8 +35,11 @@ cpu_fields = ("Steps", "Retired", "PagedSteps", "Faults", "Fetches", "SamePageFe
 if args.read_cache:
     cpu_fields += ("TlbHits", "TlbMisses")
 machine_fields = ("DeviceAdvances", "Irqs")
+pic_fields = ("Irq0RisingEdges", "Irq0AlreadyPending", "Irq0Acknowledged") if args.realtime_counters else ()
+if args.realtime_counters:
+    machine_fields += ("ClockUpdates", "IdleBoundaries")
 bus_fields = ("BusByteReads", "BusByteWrites", "BusAlignedReads")
-fields = cpu_fields + machine_fields + bus_fields
+fields = cpu_fields + machine_fields + bus_fields + pic_fields
 insert = "    public ulong " + ", ".join("Profile" + f for f in cpu_fields) + ";"
 edit("Turtel.X86/Processor.Paging.cs", "    private const uint WriteProtect",
      insert + "\n    public readonly ulong[] ProfileOpcodes = new ulong[256];\n\n    private const uint WriteProtect")
@@ -70,6 +75,28 @@ edit("SDX86.Core/AtMachine.cs", "    private readonly bool realtime;",
 edit("SDX86.Core/AtMachine.cs", "            Processor.DeliverMaskableInterrupt(",
      "            ProfileIrqs++;\n            Processor.DeliverMaskableInterrupt(")
 edit("SDX86.Core/AtMachine.cs", "        Tick = next;", "        ProfileDeviceAdvances++;\n        Tick = next;")
+if args.realtime_counters:
+    edit("SDX86.Core/AtMachine.cs", "    private readonly bool realtime;",
+         "    public ulong ProfileClockUpdates, ProfileIdleBoundaries;\n    private readonly bool realtime;")
+    edit("SDX86.Core/AtMachine.cs", "        Processor.AdvanceTimeStampCounter(elapsed - elapsedTimeStampTicks);",
+         "        ProfileClockUpdates++;\n        Processor.AdvanceTimeStampCounter(elapsed - elapsedTimeStampTicks);")
+    edit("SDX86.Core/AtMachine.cs", "            if (realtime || Ports.NextEvent is not ulong deadline)\n                return false;",
+         "            if (realtime || Ports.NextEvent is not ulong deadline)\n"
+         "            {\n                ProfileIdleBoundaries++;\n                return false;\n            }")
+    edit("SDX86.Core/Pic8259Pair.cs", "    public bool InterruptPending",
+         "    public ulong ProfileIrq0RisingEdges => master.ProfileIrq0RisingEdges;\n"
+         "    public ulong ProfileIrq0AlreadyPending => master.ProfileIrq0AlreadyPending;\n"
+         "    public ulong ProfileIrq0Acknowledged { get; private set; }\n\n"
+         "    public bool InterruptPending")
+    edit("SDX86.Core/Pic8259Pair.cs", "        int input = master.Acknowledge();",
+         "        int input = master.Acknowledge();\n        if (input == 0) ProfileIrq0Acknowledged++;")
+    edit("SDX86.Core/Pic8259Pair.cs", "    private readonly bool master;",
+         "    public ulong ProfileIrq0RisingEdges, ProfileIrq0AlreadyPending;\n    private readonly bool master;")
+    edit("SDX86.Core/Pic8259Pair.cs", "        bool rising = asserted && (inputLevels & bit) == 0;",
+         "        bool rising = asserted && (inputLevels & bit) == 0;\n"
+         "        if (master && input == 0 && rising)\n"
+         "        {\n            ProfileIrq0RisingEdges++;\n"
+         "            if ((requests & bit) != 0) ProfileIrq0AlreadyPending++;\n        }")
 edit("SDX86.Core/BoardMemory.cs", "    public ulong RamEnd", "    public ulong ProfileBusByteReads, ProfileBusByteWrites, ProfileBusAlignedReads;\n    public ulong RamEnd")
 for signature, field in (("public byte ReadByte(ulong address)", "BusByteReads"),
                          ("public void WriteByte(ulong address, byte value)", "BusByteWrites"),
@@ -84,7 +111,8 @@ edit("SDX86.Cli/Program.cs", "        ulong steps = 0;", """        using var pr
         ulong nextSample = 65536;
         ulong steps = 0;""")
 counters = ", ".join(f"{obj}.Profile{field}" for obj, group in
-                     (("cpu", cpu_fields), ("machine", machine_fields), ("machine.Memory", bus_fields))
+                     (("cpu", cpu_fields), ("machine", machine_fields), ("machine.Memory", bus_fields),
+                      ("machine.Ports.Pic", pic_fields))
                      for field in group)
 names = ", ".join('"' + field + '"' for field in fields)
 edit("SDX86.Cli/Program.cs", "            bool transmitted = false;", """            if (steps >= nextSample)
@@ -99,7 +127,8 @@ edit("SDX86.Cli/Program.cs", "            bool transmitted = false;", """       
                     profile.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
                     {
                         utc = DateTime.UtcNow,
-                        elapsed = profileClock.Elapsed.TotalSeconds, steps,
+                        elapsed = profileClock.Elapsed.TotalSeconds, steps, boardTick = machine.Tick,
+                        guestTsc = cpu.TimeStampCounter,
                         cpu = host.TotalProcessorTime.TotalSeconds, rss = host.WorkingSet64,
                         allocated = GC.GetTotalAllocatedBytes(false),
                         gc = new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) },
