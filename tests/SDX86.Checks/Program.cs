@@ -85,6 +85,8 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(X87Checks.UnmaskedInvalidDividePreservesStack), X87Checks.UnmaskedInvalidDividePreservesStack),
     (nameof(X87Checks.SavesAndRestoresX87Environment), X87Checks.SavesAndRestoresX87Environment),
     (nameof(X87Checks.CompareAndExamineX87Sign), X87Checks.CompareAndExamineX87Sign),
+    (nameof(X87Checks.X87RemainderQuotient), X87Checks.X87RemainderQuotient),
+    (nameof(X87Checks.X87ExtractAndScaleExceptions), X87Checks.X87ExtractAndScaleExceptions),
     (nameof(X87Checks.MaskedAndUnmaskedStackOverflow), X87Checks.MaskedAndUnmaskedStackOverflow)
 ];
 int failures = 0;

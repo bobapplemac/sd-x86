@@ -137,8 +137,12 @@ internal static partial class Extended80Math
         if (exponent > MaximumExponent)
         {
             if ((control & Overflow) == 0)
-                return new X87Result(Pack(rounded, precision, exponent - ExponentWrap, negative),
-                    (ushort)(Overflow | exceptions), roundedUp);
+            {
+                int adjustedExponent = exponent - ExponentWrap;
+                Extended80 adjusted = adjustedExponent > MaximumExponent
+                    ? Infinity(negative) : Pack(rounded, precision, adjustedExponent, negative);
+                return new X87Result(adjusted, (ushort)(Overflow | exceptions), roundedUp);
+            }
 
             bool useInfinity = rounding == 0 || (rounding == 1 && negative) || (rounding == 2 && !negative);
             Extended80 result = useInfinity ? Infinity(negative) :
@@ -150,8 +154,12 @@ internal static partial class Extended80Math
             return new X87Result(Pack(rounded, precision, exponent, negative), exceptions, roundedUp);
 
         if ((control & Underflow) == 0)
-            return new X87Result(Pack(rounded, precision, exponent + ExponentWrap, negative),
-                (ushort)(Underflow | exceptions), roundedUp);
+        {
+            int adjustedExponent = exponent + ExponentWrap;
+            Extended80 adjusted = adjustedExponent < MinimumExponent
+                ? Zero(negative) : Pack(rounded, precision, adjustedExponent, negative);
+            return new X87Result(adjusted, (ushort)(Underflow | exceptions), roundedUp);
+        }
 
         rounded = Quantize(numerator, denominator, power - MinimumExponent + precision - 1,
             negative, rounding, out inexact, out roundedUp);

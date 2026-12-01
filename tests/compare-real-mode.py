@@ -87,6 +87,7 @@ FIXTURES = {
     "real-mode-x87-formats.asm": (0x801, False, False),
     "protected-x87-faults.asm": (0xF0801, False, False),
     "real-mode-x87-data.asm": (0x801, False, False),
+    "real-mode-x87-exponents.asm": (0x801, False, False),
 }
 
 

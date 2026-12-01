@@ -108,6 +108,15 @@ public sealed partial class Processor
             case (0xd9, >= 0xe8 and <= 0xee): // FLD constant
                 LoadX87Constant(modRm);
                 break;
+            case (0xd9, 0xf4): // FXTRACT
+                ExtractX87Exponent();
+                break;
+            case (0xd9, 0xf5 or 0xf8): // FPREM1 / FPREM
+                ReduceX87Remainder(nearest: modRm == 0xf5);
+                break;
+            case (0xd9, 0xfd): // FSCALE
+                ScaleX87Value();
+                break;
             case (0xd9, 0xfa): // FSQRT
                 if (x87.ReadRegister(0, out Extended80 radicand) &&
                     (!radicand.IsDenormal || radicand.Negative || x87.Signal(X87State.Denormal)))

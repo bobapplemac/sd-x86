@@ -165,6 +165,59 @@ internal static class X87Checks
         Require((cpu.FpuStatusWord & 0x4700) == 0x0100, "FTST must clear C1 and indicate a negative result in C0.");
     }
 
+    public static void X87RemainderQuotient()
+    {
+        byte[] code =
+        [
+            0xdb, 0xe3,          // FNINIT
+            0xdf, 0x06, 0, 2,   // FILD word [200h]
+            0xd9, 0x06, 0x10, 2, // FLD dword [210h]
+            0xd9, 0xf5           // FPREM1
+        ];
+        (BoardMemory board, Processor cpu) = Prepare(code);
+        board.LoadRam(0x200, [3, 0]);
+        board.LoadRam(0x210, [0, 0, 0xf0, 0x40]);
+        for (int step = 0; step < 4; step++)
+            cpu.Step();
+        Require(cpu.FpuStatusWord == 0x7000 && cpu.FpuRegisters[6] == new Extended80(0xc000_0000_0000_0000, 0x3fff),
+            "7.5 divided by 3 ties between quotients 2 and 3. FPREM1 must choose even and signal quotient 2 in C3.");
+    }
+
+    public static void X87ExtractAndScaleExceptions()
+    {
+        byte[] extract = [0xdb, 0xe3, .. Enumerable.Repeat(new byte[] { 0xd9, 0xe8 }, 8).SelectMany(x => x), 0xd9, 0xf4];
+        (_, Processor full) = Prepare(extract);
+        for (int step = 0; step < 10; step++)
+            full.Step();
+        var indefinite = new Extended80(0xc000_0000_0000_0000, 0xffff);
+        Require(full.FpuStatusWord == 0x3a41 && full.FpuRegisters[7] == indefinite &&
+            full.FpuRegisters[0] == indefinite, "Masked FXTRACT overflow must report a stack fault and replace both results.");
+
+        foreach (int shift in new[] { 100000, -100000 })
+        {
+            byte[] scale =
+            [
+                0xdb, 0xe3,             // FNINIT
+                0xd9, 0x2e, 0, 2,       // FLDCW [200h]
+                0xdb, 0x06, 0x10, 2,    // FILD dword [210h]
+                0xd9, 0xe8,             // FLD1
+                0xd9, 0xe0,             // FCHS
+                0xd9, 0xfd              // FSCALE
+            ];
+            (BoardMemory board, Processor cpu) = Prepare(scale);
+            board.LoadRam(0x200, [shift > 0 ? (byte)0x77 : (byte)0x6f, 3]);
+            byte[] scaleWord = new byte[4];
+            BinaryPrimitives.WriteInt32LittleEndian(scaleWord, shift);
+            board.LoadRam(0x210, scaleWord);
+            for (int step = 0; step < 6; step++)
+                cpu.Step();
+            Extended80 expected = shift > 0 ? new Extended80(1UL << 63, 0xffff) : new Extended80(0, 0x8000);
+            ushort exception = shift > 0 ? (ushort)8 : (ushort)16;
+            Require(cpu.FpuRegisters[6] == expected && (cpu.FpuStatusWord & 0x00bf) == (0x80 | exception),
+                "An unrepresentable bias-adjusted FSCALE result must preserve the original sign.");
+        }
+    }
+
     public static void CompareHostConstants(string path)
     {
         int count = 0;
