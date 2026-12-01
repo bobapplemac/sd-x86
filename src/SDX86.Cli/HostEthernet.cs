@@ -31,7 +31,9 @@ internal sealed class HostEthernet : IAsyncDisposable
             return new HostEthernet(LinuxTap.Open(address[4..]));
         if (address.StartsWith("tap-windows:", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             return new HostEthernet(WindowsTap.Open(address[12..]));
-        throw new ArgumentException("Use --network tap:INTERFACE on Linux or tap-windows:GUID on Windows.");
+        if (address.StartsWith("loopback:", StringComparison.Ordinal))
+            return new HostEthernet(LoopbackEthernet.Open(address[9..]));
+        throw new ArgumentException("Use tap:INTERFACE, tap-windows:GUID, or loopback:LOCAL_PORT:PEER_PORT for --network.");
     }
 
     public bool TryReadFrame([NotNullWhen(true)] out byte[]? frame)
