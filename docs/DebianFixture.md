@@ -56,6 +56,19 @@ python3 tests/check-debian-console.py \
 
 The harness accepts `--clock deterministic` (default) and `--clock realtime`. The network checks bind the stock Debian `ne` module at 300h and IRQ5 and configure 192.0.2.2/30. They exercise IPv4 and ICMP in both directions. The optional SSH checks use ephemeral client keys and verify the two host keys. The independent SSH peer accepts only the test command and client key at 192.0.2.1:2222. The host needs OpenSSH client tools, Python Paramiko and `ping`.
 
+### Serial-device timeout experiment
+
+The timeout-adjusted experiment uses a disposable derivative of the default Debian image. Add `/etc/systemd/system/dev-ttyS0.device.d/90-serial-job-timeout.conf` to the derivative's root filesystem with the following contents.
+
+```ini
+[Unit]
+JobRunningTimeoutSec=300s
+```
+
+Systemd 252 applies the 90-second manager default to device job runtime and loads per-device drop-ins. This override is scoped to `dev-ttyS0.device`. Use the adjusted image as `--disk`, a new copy path, and `--clock realtime --expect-serial-device-timeout 300 --startup-timeline NEW_TIMELINE` with the same acceptance options. The timeout check reads the live systemd unit property after each login, including the persistence reboot. Report this result separately from the default image. [Systemd 252 unit settings](https://www.freedesktop.org/software/systemd/man/252/systemd.unit.html#JobTimeoutSec=) and [device unit loading](https://github.com/systemd/systemd/blob/v252/src/core/device.c#L107-L147).
+
+For the measured derivative, the stock raw disk had one Linux partition beginning at LBA 2,048 and extending for 3,145,728 sectors of 512 bytes. Extract the partition to a new file, create the drop-in with `debugfs -w`, and reassemble it with the first 1,048,576 original bytes. Verify ext4 before and after with `e2fsck -fn`, check the drop-in bytes and compare the unmodified boot prefix. The source image SHA-256 was `706406e76cc9ac5dac2b5c027a78a2320258ed75e005c470368c450ac6a608de` before and after preparation. The adjusted image SHA-256 was `cf78ab58bbc5db65a8b9e0f2d17c2198c92e13baf4057a7e8673e9c0c447c7e3`. That digest identifies the prepared copy. Separate ext4 edits can produce different metadata and image digests.
+
 ### Linux TAP
 
 Enter a private namespace with `unshare --user --map-root-user --net -- bash`. In that namespace create the TAP with the commands below, then add `--tap sdx86-tap --ssh` to the acceptance command. Closing the namespace removes the transient TAP.

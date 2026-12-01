@@ -238,6 +238,13 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
             serial.authenticating = False
             serial.run("test \"$(id -u)\" = 0 && test \"$(cat /etc/debian_version | cut -d. -f1)\" = 12")
             print("PASS authenticated Debian serial login", flush=True)
+            if args.expect_serial_device_timeout is not None:
+                expected_usec = args.expect_serial_device_timeout * 1_000_000
+                serial.run('test "$(busctl get-property org.freedesktop.systemd1 '
+                           '/org/freedesktop/systemd1/unit/dev_2dttyS0_2edevice '
+                           'org.freedesktop.systemd1.Unit JobRunningTimeoutUSec)"'
+                           f" = 't {expected_usec}'")
+                print(f"PASS ttyS0 device running timeout is {args.expect_serial_device_timeout} s", flush=True)
             if persisted:
                 serial.run("test \"$(cat /var/tmp/sdx86-persistence)\" = SDX86_STAGE2_DISK")
                 print("PASS filesystem marker survived cold boot", flush=True)
@@ -316,8 +323,12 @@ def main():
     parser.add_argument("--package", type=Path)
     parser.add_argument("--timeout", default=5400, type=int,
                         help="Wall-clock seconds allowed for boot and serial authentication")
+    parser.add_argument("--expect-serial-device-timeout", type=int, metavar="SECONDS",
+                        help="Verify the running timeout of the guest ttyS0 device job after each login")
     parser.add_argument("--reboot", action="store_true")
     args = parser.parse_args()
+    if args.expect_serial_device_timeout is not None and args.expect_serial_device_timeout <= 0:
+        parser.error("--expect-serial-device-timeout must be positive")
     if args.ssh and not (args.tap or args.tap_windows):
         parser.error("--ssh requires an isolated TAP")
     if args.tap_windows and (not args.cli or os.name != "nt"):
