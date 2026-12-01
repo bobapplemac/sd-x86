@@ -1,11 +1,13 @@
 """Time a fixed guest workload between independent serial markers."""
 
 import argparse
+from contextlib import ExitStack
 import datetime
 import hashlib
 import json
 from pathlib import Path
 import queue
+import socket
 import struct
 import subprocess
 import tempfile
@@ -64,7 +66,15 @@ def run(args, rom):
     command = [args.dotnet, args.cli, "--bios", rom, "--memory", "2M"]
     if not args.implicit_clock:
         command.extend(["--clock", args.clock])
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as guest:
+    with ExitStack() as resources:
+        if args.loopback:
+            peer = resources.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            peer.bind(("127.0.0.1", 0))
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as reservation:
+                reservation.bind(("127.0.0.1", 0))
+                guest_port = reservation.getsockname()[1]
+            command.extend(["--network", f"loopback:{guest_port}:{peer.getsockname()[1]}"])
+        guest = resources.enter_context(subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
         process = None
         if args.host_process or args.pause_host_ms:
             import psutil
@@ -128,6 +138,7 @@ def run(args, rom):
         "rtc_start_seconds_bcd": f"{rtc_start:02x}", "rtc_end_seconds_bcd": f"{rtc_end:02x}",
         "host_start_utc": utc.isoformat(), "rom_sha256": hashlib.sha256(rom.read_bytes()).hexdigest(),
         "requested_host_pause_ms": args.pause_host_ms,
+        "idle_loopback": args.loopback,
     }
     if args.clock == "deterministic" and idle_period is None:
         results["interpreter_boundaries_per_host_second"] = ticks / wall
@@ -156,6 +167,7 @@ def main():
     parser.add_argument("--dotnet", default="dotnet")
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--host-process", action="store_true", help="Sample CPU and RSS using installed psutil")
+    parser.add_argument("--loopback", action="store_true", help="Attach an isolated, idle loopback Ethernet peer")
     parser.add_argument("--pause-host-ms", type=int, default=0,
                         help="Suspend the real-time idle guest process for this many milliseconds")
     args = parser.parse_args()

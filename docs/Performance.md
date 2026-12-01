@@ -126,3 +126,18 @@ The physical bus offers an optional aligned read for ordinary memory. Declining 
 The small real-mode ranges overlap. WSL2's REP median was about 2% lower in this series. The complete deterministic Stage 1 boot reached the shell in 121.157 → 113.562 s on Windows and 94.489 → 79.796 s on WSL2, and both executables passed the full guest checks. The paired host series ran while the stock Debian baseline runs were also active. The Windows and WSL2 fixed-work records have SHA-256 `cc0508a3653bbb9fdb118bf83a582899d83542fe633158408e5b476769731afa` and `63c6d2d338ab565af264f94a3693e8aff2509c1b034fadca6dfc699f47a3a8e4`.
 
 The board test exercises both widths, the last conventional RAM dword, an A20 alias, and the fallback for unaligned, firmware and unmapped addresses. Both hosts passed 66 directed groups and 7,296 native scalar cases. WSL2 also passed the independent x87 checks and the 44 QEMU and timing executable ROM comparisons. The pinned Linux boot state and serial output matched at 40, 100, 450 and 900 million boundaries. Transcript SHA-256 `e3da81ddda2f13c64ee12924d13a2e6af9075cd330bb19458ad08dc74cf6f5c3`. The processor gained 11 physical lines and the motherboard gained 17.
+
+## Reuse the host Ethernet receive readiness task
+
+The Windows integer profile with an idle localhost peer repeatedly sampled the bounded Ethernet channel's monitor. Its Speedscope SHA-256 is `187746358da729112e4865b38f0cb8528ceefc08fbba8cbcf4dce0c07236313a`. The single guest-side reader now checks a readiness task before attempting a dequeue. It takes at most one frame per boundary and rearms the task after delivery. The same pending task participates in serial and deadline waits. The channel still has 64 slots and the same drop and error handling.
+
+| Workload with idle Ethernet | Windows previous → candidate | WSL2 previous → candidate |
+|---|---:|---:|
+| Integer, M retired loop instructions/s | 26.575 → 33.242 | 23.567 → 30.052 |
+| Memory, M 32-bit accesses/s | 9.517 → 11.762 | 8.465 → 10.381 |
+| REP, M elements/s | 16.493 → 18.937 | 14.062 → 15.928 |
+| x87, M FADD/s | 1.045 → 1.053 | 1.024 → 1.051 |
+
+Six alternating retained pairs used `tools/measure-clock-workload.py --loopback --host-process`. The peer socket listened on IPv4 localhost and sent no frames. The deterministic result and boundary counts agreed in all pairs. Median CPU use was approximately 101–113% of one core and end RSS 27.5–45 MiB on Windows. WSL2 observed 101–112% and 40–58 MiB. Raw JSONL SHA-256 `6b3b0564da865812aa264b54b75c83b607b1908c8ad4dd8f56bbc13aae6f0a6f` and `967ce9e453122652714bf139d5eed405724acb399a9cf62dac62afa00eee2090`.
+
+With an idle localhost peer, the cold deterministic Stage 1 pairs reached the serial prompt in 87.687 → 82.203 s on Windows and 93.086 → 79.493 s on WSL2. The host series overlapped and ran in opposite build order. All four passed the full guest checks. In both clock modes, both hosts passed production loopback frame tests against an independent UDP socket and private TAP tests against their native network stack or raw packet peer. Windows verified release and reopen of the dedicated TAP adapter. The halted UART fixture woke with the correct input through the same wait while Ethernet was idle. Its deterministic TSC remained 10,412. Host regression transcript SHA-256 `a43e602dfdd99abfa324366279dbd95a5d8bdb5369050ea7cd879f6e0310e5f2` and `5627346120f647c1c7e9595567eab7a8dab44b86ff84ea7c7acea1ad373c3b9f`. The two CLI files together lost eight physical lines.

@@ -22,8 +22,11 @@ internal sealed class HostEthernet : IAsyncDisposable
     private HostEthernet(IRawEthernetDevice device)
     {
         this.device = device;
+        FrameAvailable = ingress.Reader.WaitToReadAsync(stop.Token).AsTask();
         receiver = Task.Run(ReceiveFrames);
     }
+
+    public Task<bool> FrameAvailable { get; private set; }
 
     public static HostEthernet Open(string address)
     {
@@ -38,14 +41,16 @@ internal sealed class HostEthernet : IAsyncDisposable
 
     public bool TryReadFrame([NotNullWhen(true)] out byte[]? frame)
     {
-        if (ingress.Reader.TryRead(out frame))
+        // The guest thread is the only reader. A ready task stays ready until it takes a frame.
+        if (FrameAvailable.IsCompleted && FrameAvailable.GetAwaiter().GetResult() &&
+            ingress.Reader.TryRead(out frame))
+        {
+            FrameAvailable = ingress.Reader.WaitToReadAsync(stop.Token).AsTask();
             return true;
-        if (ingress.Reader.Completion.IsFaulted)
-            ingress.Reader.Completion.GetAwaiter().GetResult();
+        }
+        frame = null;
         return false;
     }
-
-    public ValueTask<bool> WaitForFrame(CancellationToken cancellation) => ingress.Reader.WaitToReadAsync(cancellation);
 
     public ValueTask Send(byte[] frame, CancellationToken cancellation) => device.WriteFrame(frame, cancellation);
 
