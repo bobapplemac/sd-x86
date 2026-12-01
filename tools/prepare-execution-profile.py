@@ -15,6 +15,8 @@ parser.add_argument("--realtime-counters", action="store_true",
                     help="Count host clock updates, idle boundaries and the board's IRQ0 path")
 parser.add_argument("--instruction-paths", action="store_true",
                     help="Classify operand, segment and immediate paths at instruction boundaries")
+parser.add_argument("--arithmetic-paths", action="store_true",
+                    help="Count arithmetic operand forms and split reads with write intent")
 parser.add_argument("--code-page-reuse", action="store_true",
                     help="Estimate reusable paged instruction starts in the instruction-local fetch revision")
 args = parser.parse_args()
@@ -47,6 +49,9 @@ if args.read_cache:
     cpu_fields += ("TlbHits", "TlbMisses")
 if args.write_cache:
     cpu_fields += ("WriteTlbHits", "WriteTlbMisses")
+if args.arithmetic_paths:
+    cpu_fields += ("ArithmeticRegister", "ArithmeticMemoryReadOnly", "ArithmeticMemoryWrite",
+                   "WriteIntentReads", "SplitWriteIntentReads")
 machine_fields = ("DeviceAdvances", "Irqs")
 pic_fields = ("Irq0RisingEdges", "Irq0AlreadyPending", "Irq0Acknowledged") if args.realtime_counters else ()
 if args.realtime_counters:
@@ -102,6 +107,24 @@ for file, signature, update in (
     ("Paging", "        ulong value = ReadPhysical(TranslateLinear(linear,", "        ProfileReads++;\n        ProfileReadBytes += (uint)bytes;"),
 ):
     edit(f"Turtel.X86/Processor.{file}.cs", signature, update + "\n" + signature)
+if args.arithmetic_paths:
+    edit("Turtel.X86/Processor.Arithmetic.cs", "        uint left = ReadOperand(destination, bytes, writeIntent: writesResult);", """
+        if (destination.IsRegister)
+            ProfileArithmeticRegister++;
+        else if (writesResult)
+            ProfileArithmeticMemoryWrite++;
+        else
+            ProfileArithmeticMemoryReadOnly++;
+        uint left = ReadOperand(destination, bytes, writeIntent: writesResult);""")
+    edit("Turtel.X86/Processor.Paging.cs",
+         "        ulong value = ReadPhysical(TranslateLinear(linear, supervisor, writeIntent), firstBytes);",
+         """        if (writeIntent)
+        {
+            ProfileWriteIntentReads++;
+            if (firstBytes != bytes)
+                ProfileSplitWriteIntentReads++;
+        }
+        ulong value = ReadPhysical(TranslateLinear(linear, supervisor, writeIntent), firstBytes);""")
 edit("Turtel.X86/Processor.Faults.cs", "            DispatchTaskDebugTrap();\n        }\n        catch",
      "            if (pendingString is null && !WaitingForFloatingPoint) ProfileRetired++;\n            DispatchTaskDebugTrap();\n        }\n        catch")
 for file, signature, field in (
