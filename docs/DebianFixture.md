@@ -66,11 +66,13 @@ ip link set dev sdx86-tap up
 ip addr add 192.0.2.1/30 dev sdx86-tap
 ```
 
+For a raw frame check in that namespace, use `tests/check-linux-tap.py sdx86-tap --cli CLI --clock MODE`. The test compares both frames with an independent Linux packet socket.
+
 ### Native Windows TAP
 
 Select a dedicated TAP-Windows6 adapter by its interface GUID. In an administrator session configure only that interface with IPv4 address 192.0.2.1/30 and no default gateway. Leave it unbridged. Add `--tap-windows ADAPTER_GUID --ssh` to the acceptance command. A direct CLI boot takes `--network tap-windows:ADAPTER_GUID`. Under a default inbound block policy, permit the guest's ICMPv4 echo requests and the reverse SSH peer's TCP port 2222 only on that adapter, from 192.0.2.2 to 192.0.2.1. Remove the two temporary rules after the tests. The qualification adapter was classified Public.
 
-For the independent frame and handle-reuse probe, close any VM using the adapter. Assemble `tests/fixtures/windows-tap-arp.asm` with `nasm -f bin`, then run `tests/check-windows-tap.py --rom ROM --cli CLI --adapter ADAPTER_GUID --host-mac ADAPTER_MAC` with native Windows Python. It uses Windows IP Helper's ARP request and the guest NE2000 ROM's frame reply. The guest checks the host hardware address and the host checks the guest address. The CLI reaches its step limit and closes the handle before the probe opens the same TAP again. [Windows SendARP API](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-sendarp).
+For the independent frame and handle-reuse probe, close any VM using the adapter. Assemble `tests/fixtures/windows-tap-arp.asm` with `nasm -f bin`, then run `tests/check-windows-tap.py --rom ROM --cli CLI --adapter ADAPTER_GUID --host-mac ADAPTER_MAC --clock MODE` with native Windows Python. It uses Windows IP Helper's ARP request and the guest NE2000 ROM's frame reply. The guest checks the host hardware address and the host checks the guest address. The CLI reaches its step limit and closes the handle before the probe opens the same TAP again. [Windows SendARP API](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-sendarp).
 
 ### QEMU reference
 

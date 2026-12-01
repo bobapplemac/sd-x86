@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--nasm", default="nasm")
     parser.add_argument("--dotnet", default="dotnet")
     parser.add_argument("--cli", type=pathlib.Path)
+    parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     options = parser.parse_args()
     if {name for _, name in socket.if_nameindex()} != {"lo", options.tap}:
         parser.error("Run the TAP test inside an unconnected namespace with only loopback and the selected TAP")
@@ -37,7 +38,8 @@ def main():
         with socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)) as peer:
             peer.bind((options.tap, 0))
             with subprocess.Popen(
-                [options.dotnet, cli, "--memory", "2M", "--bios", rom, "--network", f"tap:{options.tap}"],
+                [options.dotnet, cli, "--memory", "2M", "--bios", rom, "--network", f"tap:{options.tap}",
+                 "--clock", options.clock],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             ) as guest:
                 try:

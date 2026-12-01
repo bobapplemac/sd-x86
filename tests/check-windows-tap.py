@@ -51,12 +51,13 @@ def main():
     parser.add_argument("--cli", required=True, type=Path)
     parser.add_argument("--adapter", required=True, type=uuid.UUID, help="Dedicated 192.0.2.1/30 TAP adapter GUID")
     parser.add_argument("--host-mac", required=True, help="MAC of the dedicated TAP adapter")
+    parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     args = parser.parse_args()
     host = bytes.fromhex(args.host_mac.replace("-", "").replace(":", ""))
     if len(host) != 6:
         parser.error("Expected a six-byte TAP hardware address")
     command = ["dotnet", args.cli, "--bios", args.rom, "--memory", "2M",
-               "--network", f"tap-windows:{args.adapter}", "--steps"]
+               "--network", f"tap-windows:{args.adapter}", "--clock", args.clock, "--steps"]
 
     with subprocess.Popen([*command, "80000000"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as guest:
         chunks = queue.Queue()
