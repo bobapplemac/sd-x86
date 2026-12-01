@@ -31,10 +31,12 @@ public sealed class AtMachine
         {
             Memory.A20Enabled = true;
             Processor.Reset();
+            Ports.UpdateFloatingPointError(active: false);
             AdvanceCpuBoundary();
             return true;
         }
 
+        Processor.SetLegacyFloatingPointErrorIgnored(Ports.IgnoreFloatingPointError);
         if (Processor.CanAcceptMaskableInterrupt && Ports.Pic.InterruptPending)
         {
             Processor.DeliverMaskableInterrupt(Ports.Pic.Acknowledge());
@@ -42,7 +44,7 @@ public sealed class AtMachine
             return true;
         }
 
-        if (Processor.Halted)
+        if (Processor.Halted || Processor.WaitingForFloatingPoint)
         {
             if (Ports.NextEvent is not ulong deadline)
                 return false;
@@ -55,6 +57,7 @@ public sealed class AtMachine
         }
 
         Processor.Step();
+        Ports.UpdateFloatingPointError(Processor.LegacyFloatingPointError);
         AdvanceCpuBoundary();
         return true;
     }

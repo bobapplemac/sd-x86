@@ -12,6 +12,7 @@ public sealed class AtPortBus : IPortBus
     private byte speakerControl;
     private bool resetRequested;
     private bool serialIrq;
+    private bool floatingPointError;
 
     public AtPortBus(BoardMemory memory, DateTime? utcEpoch = null)
     {
@@ -22,6 +23,7 @@ public sealed class AtPortBus : IPortBus
     }
 
     public Pic8259Pair Pic { get; } = new();
+    internal bool IgnoreFloatingPointError { get; private set; }
     public bool SerialInputReady => com1.InputReady;
     public bool NmiMasked => (rtcAddress & 0x80) != 0;
     public ulong? NextEvent
@@ -90,11 +92,24 @@ public sealed class AtPortBus : IPortBus
                 com1.Write(port - 0x3f8, (byte)value);
                 UpdateSerialIrq();
                 break;
+            case 0xf0:
+                Pic.SetIrq(13, asserted: false);
+                IgnoreFloatingPointError = floatingPointError;
+                break;
             case 0x92:
                 memory.A20Enabled = (value & 2) != 0;
                 resetRequested |= (value & 1) != 0;
                 break;
         }
+    }
+
+    internal void UpdateFloatingPointError(bool active)
+    {
+        if (active && !floatingPointError)
+            Pic.SetIrq(13, asserted: true);
+        if (!active)
+            IgnoreFloatingPointError = false;
+        floatingPointError = active;
     }
 
     public bool ConsumeResetRequest()

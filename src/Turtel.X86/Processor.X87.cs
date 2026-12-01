@@ -8,30 +8,51 @@ public sealed partial class Processor
     private const uint NativeFloatingPointExceptions = 1 << 5;
 
     private readonly X87State x87 = new();
+    private bool ignoreLegacyFloatingPointError;
+
+    public bool WaitingForFloatingPoint { get; private set; }
+    public bool LegacyFloatingPointError => x87.ExceptionPending && (Cr0 & NativeFloatingPointExceptions) == 0;
+
+    public void SetLegacyFloatingPointErrorIgnored(bool value)
+    {
+        ignoreLegacyFloatingPointError = value;
+        if (value)
+            WaitingForFloatingPoint = false;
+    }
+
+    private void ResetFloatingPoint()
+    {
+        WaitingForFloatingPoint = false;
+        ignoreLegacyFloatingPointError = false;
+        x87.Reset();
+    }
 
     public ushort FpuControlWord => x87.Control;
     public ushort FpuStatusWord => x87.Status;
     public ushort FpuTagWord => x87.Tags;
     public ReadOnlySpan<Extended80> FpuRegisters => x87.Storage;
 
-    private void WaitForFloatingPoint()
+    private bool WaitForFloatingPoint()
     {
         if ((Cr0 & (MonitorCoprocessor | TaskSwitched)) == (MonitorCoprocessor | TaskSwitched))
             throw new CpuFault(7, null, "FWAIT encountered CR0.MP and CR0.TS.");
-        CheckPendingFloatingPointException();
+        return CanExecuteWaitingFloatingPointInstruction();
     }
 
-    private void CheckPendingFloatingPointException()
+    private bool CanExecuteWaitingFloatingPointInstruction()
     {
         if (!x87.ExceptionPending)
-            return;
+            return true;
         if ((Cr0 & NativeFloatingPointExceptions) != 0)
             throw new CpuFault(16, null, "Pending native x87 exception.");
+        if (ignoreLegacyFloatingPointError)
+            return true;
 
-        throw new NotSupportedException("Delivery of the pending x87 exception through IRQ13 is not implemented.");
+        WaitingForFloatingPoint = true;
+        return false;
     }
 
-    private void ExecuteX87(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
+    private bool ExecuteX87(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
         byte modRm = Fetch(ref next);
         Operand operand = DecodeOperand(modRm, address32, segmentOverride, ref next);
@@ -39,11 +60,14 @@ public sealed partial class Processor
             throw new CpuFault(7, null, "An x87 instruction encountered CR0.EM or CR0.TS.");
 
         int operation = (modRm >> 3) & 7;
+        if (!operand.IsRegister && operation == 1 && opcode is 0xdb or 0xdd or 0xdf)
+            throw new CpuFault(6, null, "FISTTP requires SSE3.");
+
         bool noWait = operand.IsRegister
-            ? (opcode == 0xdb && modRm is 0xe2 or 0xe3) || (opcode == 0xdf && modRm == 0xe0)
+            ? (opcode == 0xdb && modRm is >= 0xe0 and <= 0xe4) || (opcode == 0xdf && modRm == 0xe0)
             : operation is 6 or 7 && opcode is 0xd9 or 0xdd;
-        if (!noWait)
-            CheckPendingFloatingPointException();
+        if (!noWait && !CanExecuteWaitingFloatingPointInstruction())
+            return false;
 
         if (operand.IsRegister)
             ExecuteX87Register(opcode, modRm);
@@ -55,6 +79,7 @@ public sealed partial class Processor
             : (opcode == 0xd9 && operation >= 4) || (opcode == 0xdd && operation is 4 or 6 or 7);
         if (!control)
             RecordX87Pointers(opcode, modRm, operand);
+        return true;
     }
 
     private void ExecuteX87Register(byte opcode, byte modRm)
@@ -87,6 +112,8 @@ public sealed partial class Processor
                 break;
             case (0xdb or 0xdf, >= 0xe8 and <= 0xf7): // FCOMI/FUCOMI and the pop forms
                 CompareX87Registers(index, unordered: modRm < 0xf0, integerFlags: true, pops: opcode == 0xdf ? 1 : 0);
+                break;
+            case (0xdb, 0xe0 or 0xe1 or 0xe4): // Obsolete coprocessor controls.
                 break;
             case (0xdb, 0xe2): // FNCLEX
                 x87.ClearExceptions();
@@ -182,7 +209,7 @@ public sealed partial class Processor
                 x87.SetCondition1(false);
                 break;
             default:
-                throw new NotSupportedException($"x87 register encoding {opcode:X2} {modRm:X2} is not implemented.");
+                throw new CpuFault(6, null, $"Reserved x87 register encoding {opcode:X2} {modRm:X2}.");
         }
     }
 
@@ -271,7 +298,7 @@ public sealed partial class Processor
                 WriteOperand(operand, 2, x87.Status);
                 break;
             default:
-                throw new NotSupportedException($"x87 memory encoding {opcode:X2} /{operation} is not implemented.");
+                throw new CpuFault(6, null, $"Reserved x87 memory encoding {opcode:X2} /{operation}.");
         }
     }
 

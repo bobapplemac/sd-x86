@@ -5,7 +5,7 @@ public sealed partial class Processor
     // The directed tests can examine the faulting state before vector delivery.
     internal void ExecuteInstruction()
     {
-        if (Halted)
+        if (Halted || WaitingForFloatingPoint)
             throw new InvalidOperationException("The processor is waiting for an interrupt or reset.");
 
         if (pendingString is PendingString started)
@@ -143,7 +143,8 @@ public sealed partial class Processor
                 WriteRegister(2, operandBytes, highDividend);
                 break;
             case 0x9b: // FWAIT
-                WaitForFloatingPoint();
+                if (!WaitForFloatingPoint())
+                    return;
                 break;
             case 0x9c: // PUSHF
                 Push(EFlags & ~(Virtual8086 | Resume), operandBytes);
@@ -190,7 +191,8 @@ public sealed partial class Processor
                 ReturnNear(opcode, operandBytes, ref next);
                 break;
             case >= 0xd8 and <= 0xdf:
-                ExecuteX87(opcode, operandBytes, address32, segmentOverride, ref next);
+                if (!ExecuteX87(opcode, operandBytes, address32, segmentOverride, ref next))
+                    return;
                 break;
             case >= 0xe4 and <= 0xe7 or >= 0xec and <= 0xef: // IN/OUT
                 ExecutePortIo(opcode, operandBytes, ref next);

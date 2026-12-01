@@ -67,16 +67,9 @@ internal static class X87Checks
         Require(cpu.FpuStatusWord == 0x82c1 && cpu.FpuTagWord == 0,
             "Unmasked stack overflow must retain the full stack and set the pending exception.");
         uint waiting = cpu.Eip;
-        try
-        {
-            cpu.Step();
-        }
-        catch (NotSupportedException error) when (error.Message.Contains("pending x87 exception"))
-        {
-            Require(cpu.Eip == waiting, "FWAIT must retain the restart address on a pending exception.");
-            return;
-        }
-        throw new InvalidOperationException("FWAIT must surface the pending unmasked x87 exception.");
+        cpu.Step();
+        Require(cpu.WaitingForFloatingPoint && cpu.LegacyFloatingPointError && cpu.Eip == waiting,
+            "A legacy pending x87 exception must block FWAIT at its restart address.");
     }
 
     public static void UnmaskedInvalidDividePreservesStack()
@@ -236,6 +229,69 @@ internal static class X87Checks
             cpu.Step();
         Require(cpu.FpuStatusWord == 0x3000 && cpu.FpuRegisters[6] == new Extended80(1UL << 63, 0x3fff) &&
             cpu.FpuRegisters[7] == negativeZero, "FSINCOS of negative zero must push one above the signed sine.");
+    }
+
+    public static void LegacyFloatingPointIrqResumesWait()
+    {
+        byte[] rom = new byte[65_536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+        byte[] program =
+        [
+            0xbc, 0, 0x90,         // MOV SP,9000h
+            0xdb, 0xe3,           // FNINIT
+            0xd9, 0x2e, 0, 2,     // FLDCW [200h]
+            0xd9, 0xee, 0xd9, 0xee,
+            0xde, 0xf9,           // Unmasked invalid divide
+            0xfb, 0x90,           // STI; NOP
+            0x9b,                 // FWAIT
+            0x43, 0xfa, 0xf4       // INC BX; CLI; HLT
+        ];
+        byte[] handler =
+        [
+            0x30, 0xc0, 0xe6, 0xf0, // Clear the board latch and allow the handler to wait.
+            0x9b, 0xdb, 0xe2,       // FWAIT; FNCLEX
+            0xb0, 0x20, 0xe6, 0xa0, 0xe6, 0x20, 0xcf
+        ];
+        program.CopyTo(rom, 0);
+        handler.CopyTo(rom, 0x100);
+        var machine = new AtMachine(2, rom);
+        machine.Memory.LoadRam(0x200, [0x7e, 3]);
+        machine.Memory.LoadRam(0x75 * 4, [0, 1, 0, 0xf0]);
+        Processor cpu = machine.Processor;
+        var trace = new List<string>();
+        for (int i = 0; i < 10; i++)
+        {
+            machine.Advance();
+            trace.Add($"{cpu.Eip:X4}/{cpu.FpuStatusWord:X4}/{cpu.FpuControlWord:X4}/{cpu.FpuTagWord:X4}");
+        }
+        Require(cpu.WaitingForFloatingPoint && cpu.Eip == 0x11 && !machine.Ports.Pic.InterruptPending,
+            $"FWAIT must stop while IRQ13 is masked. EIP={cpu.Eip:X8}, SW={cpu.FpuStatusWord:X4}, waiting={cpu.WaitingForFloatingPoint}, IRQ={machine.Ports.Pic.InterruptPending}, trace={string.Join(", ", trace)}.");
+
+        machine.Ports.Write(0x21, 1, 0xfb);
+        machine.Ports.Write(0xa1, 1, 0xdf);
+        machine.Advance();
+        Require(cpu.Eip == 0x100 && !cpu.WaitingForFloatingPoint, "The cascaded IRQ13 must enter its real-mode handler.");
+        for (int i = 0; i < 14 && !cpu.Halted; i++)
+            machine.Advance();
+        Require(cpu.Halted && cpu.GeneralRegisters[3] == 1 && (cpu.FpuStatusWord & 0xbf) == 0,
+            "Port F0, FNCLEX, EOI and IRET must release the blocked FWAIT and let the original code retire.");
+        Require(!machine.Ports.Pic.InterruptPending && !cpu.LegacyFloatingPointError,
+            "The board and FPU must release their error requests after acknowledgement.");
+    }
+
+    public static void ReservedX87EncodingRaisesInvalidOpcode()
+    {
+        (_, Processor cpu) = Prepare([0xdb, 0x0e, 0, 2]); // FISTTP dword [200h] requires SSE3.
+        try
+        {
+            cpu.ExecuteInstruction();
+        }
+        catch (CpuFault fault) when (fault.Vector == 6)
+        {
+            Require(cpu.Eip == 0 && cpu.FpuTagWord == 0x5555, "A reserved x87 encoding must preserve the prior state.");
+            return;
+        }
+        throw new InvalidOperationException("The FISTTP encoding must raise #UD on the P6 profile.");
     }
 
     public static void X87LogarithmOfZero()

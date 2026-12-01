@@ -95,6 +95,8 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(X87Checks.X87ExtractAndScaleExceptions), X87Checks.X87ExtractAndScaleExceptions),
     (nameof(X87Checks.X87TrigonometryRangeAndStack), X87Checks.X87TrigonometryRangeAndStack),
     (nameof(X87Checks.X87LogarithmOfZero), X87Checks.X87LogarithmOfZero),
+    (nameof(X87Checks.LegacyFloatingPointIrqResumesWait), X87Checks.LegacyFloatingPointIrqResumesWait),
+    (nameof(X87Checks.ReservedX87EncodingRaisesInvalidOpcode), X87Checks.ReservedX87EncodingRaisesInvalidOpcode),
     (nameof(X87Checks.MaskedAndUnmaskedStackOverflow), X87Checks.MaskedAndUnmaskedStackOverflow)
 ];
 int failures = 0;
@@ -160,7 +162,7 @@ static void ReportsCurrentProcessorIdentity()
     cpu.Step();
     cpu.Step();
     Equal(0x610u, cpu.GeneralRegisters[0]);
-    Equal((1u << 15) | (1u << 8) | (1u << 6) | (1u << 4) | (1u << 3), cpu.GeneralRegisters[2]);
+    Equal((1u << 15) | (1u << 8) | (1u << 6) | (1u << 4) | (1u << 3) | 1u, cpu.GeneralRegisters[2]);
     Equal(0u, cpu.GeneralRegisters[1]);
     Equal(0u, cpu.GeneralRegisters[3]);
 

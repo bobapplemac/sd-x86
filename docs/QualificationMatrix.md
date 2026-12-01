@@ -8,8 +8,8 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 |---|---|---|
 | S1-01 | Demonstrated on Windows | The direct loader entered the unmodified Linux 6.1.175 bzImage in protected mode and executed through kernel extraction. See the reproducible bounded probe in the engineering log. |
 | S1-02 | Demonstrated on Windows | The Linux kernel early COM1 log shows completed memory-zone setup, supervisor write protection, available RAM and SLUB initialization. |
-| S1-03 | Partial | Directed PIT IRQ0 wakes the CPU with deterministic fast-forward. Linux calibrates TSC, selects a clocksource and advances guest time. Demonstrate scheduling. |
-| S1-04–S1-05 | Open on SD-X86 | The independent QEMU run reached the BusyBox shell. The production CLI passes a synthetic COM1 echo on Windows and Ubuntu WSL2. The unmodified kernel reaches x87 initialization and stops because CPUID.FPU remains clear. Demonstrate an interactive SD-X86 Linux shell. |
+| S1-03 | Partial | Directed PIT IRQ0 wakes the CPU with deterministic fast-forward. Linux advances guest time and runs the watchdog kernel thread. Investigate the watchdog skew and capture guest timer IRQ counts. |
+| S1-04–S1-05 | Open on SD-X86 | The independent QEMU run reached the BusyBox shell. The production CLI passes a synthetic COM1 echo on Windows and Ubuntu WSL2. The unmodified kernel initializes x87 and unpacks the initramfs. Demonstrate an interactive SD-X86 Linux shell. |
 | S1-06 | Open | Show more than one guest process executing and terminating on SD-X86. |
 | S1-07 | Open on SD-X86 | The independent QEMU run exercised a RAM filesystem. Repeat on SD-X86. |
 | S1-08 | Partial | Directed integer and x87 slices pass. A finite arithmetic sweep matches SoftFloat on both hosts. Execute guest integer and x87 programs and verify results. |

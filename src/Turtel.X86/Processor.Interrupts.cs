@@ -28,6 +28,7 @@ public sealed partial class Processor
             DeliverFault(fault, external: true);
         }
         Halted = false;
+        WaitingForFloatingPoint = false;
         pendingString = null;
         return true;
     }

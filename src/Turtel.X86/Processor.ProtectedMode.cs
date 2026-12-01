@@ -26,7 +26,7 @@ public sealed partial class Processor
         interruptInhibition = 0;
         ResetTaskRegisters();
         ResetDebugRegisters();
-        x87.Reset();
+        ResetFloatingPoint();
         Array.Clear(directoryPointers);
         Cr0 = 0x6000_0010 | ProtectionEnable;
         Cr2 = Cr3 = Cr4 = 0;
