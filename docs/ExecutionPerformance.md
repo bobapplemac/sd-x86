@@ -272,3 +272,14 @@ The final Windows stock real-time replay ran with the normal unrestricted schedu
 The equivalent final WSL2 replay ran with unrestricted scheduling and 0.1% WSL2 CPU utilization before launch. Linux selected PIT. Systemd queued the serial device at guest monotonic 532.532819 s and began coldplug at 555.438121 s. The serial device and getty dependency timed out. The guest remained without a login for the additional 120 host seconds. Serial SHA-256 `ceac4dc4f8e7c1406eac83171f4f9ed8737c6a5f04e071dc9a4366f83c52191f`. The normal-scheduler results reproduce the dependency failure observed when controlling affinity.
 
 Final platform regression transcript SHA-256 `86cb745f9274968681b9df90ffa0709a5959839b6ded54fe4879d3d49ad3fd5e` for Windows and `a29e5b0bc544f8a5cbff4eff3c9c8fda9d66f3902011129a82a80288620d5ab0` for WSL2.
+
+Both final deterministic stock replays used normal scheduling. The guests authenticated over serial, compiled and ran C, installed and ran the verified Debian package, and exchanged ICMP and independently authenticated SSH in both directions on the approved isolated native TAPs. Each guest shut down normally, cold-booted the same image, authenticated again, read the persisted marker and shut down normally a second time.
+
+| Host | First cold boot to getty | Guest C compile and run | Cold restart to getty |
+|---|---:|---:|---:|
+| Windows x64 | 540.828 s | 15.797 s | 541.719 s |
+| Ubuntu WSL2 | 571.524 s | 17.223 s | 566.043 s |
+
+The fresh starting-source runs measured 735.093 s and 820.168 s to the first getty and 21.953 s and 25.545 s to compile and run the same C test. Those full qualification times came from different host-load conditions. The fixed-boundary comparison uses matched conditions and the same guest work.
+
+Independent `debugfs` 1.47.0 confirmed the final marker on both closed images. The golden disk retained its SHA-256 `706406e76cc9ac5dac2b5c027a78a2320258ed75e005c470368c450ac6a608de`. Final deterministic serial SHA-256 `6daf28316ef4e1fc51034629ca6084b74d6a2b7e981c1d9aaaa5bf222670ffbe` on Windows and `699effe66de0e142cb2763e01b9775fba44c72f80efa6b9e4fb2f523416b752b` on WSL2. Independent persistence and original fixture digest transcript SHA-256 `eccf9f1c1f1b8478191daa60d430c50c1415130a48bf79a69c024bd938546fd3`.
