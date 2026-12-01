@@ -283,3 +283,38 @@ Both final deterministic stock replays used normal scheduling. The guests authen
 The fresh starting-source runs measured 735.093 s and 820.168 s to the first getty and 21.953 s and 25.545 s to compile and run the same C test. Those full qualification times came from different host-load conditions. The fixed-boundary comparison uses matched conditions and the same guest work.
 
 Independent `debugfs` 1.47.0 confirmed the final marker on both closed images. The golden disk retained its SHA-256 `706406e76cc9ac5dac2b5c027a78a2320258ed75e005c470368c450ac6a608de`. Final deterministic serial SHA-256 `6daf28316ef4e1fc51034629ca6084b74d6a2b7e981c1d9aaaa5bf222670ffbe` on Windows and `699effe66de0e142cb2763e01b9775fba44c72f80efa6b9e4fb2f523416b752b` on WSL2. Independent persistence and original fixture digest transcript SHA-256 `eccf9f1c1f1b8478191daa60d430c50c1415130a48bf79a69c024bd938546fd3`.
+
+### Matched normal-scheduling Release workloads
+
+The paired benchmarks compare the starting source `8c430fe3202f6a9bd6157a031bf3fb353ce79e05` with the final source on each host. The archived starting binary was built at `53c5632`. The subsequent changes through `8c430fe` were documentation only. Run the fixed workload ROMs described in [Performance.md](Performance.md) with `tools/measure-clock-workload.py`, using the matching Release CLI, `--host-process` and the indicated clock mode. Both hosts used normal scheduler and runtime settings. The five pairs alternated build order and discarded the first pair. WSL2 followed Windows with no qualification or benchmark workloads running concurrently. Descriptive medians below use the four retained pairs.
+
+| Workload and unit in millions per host second | Windows start → final | Ubuntu WSL2 start → final |
+|---|---:|---:|
+| Deterministic integer retired loop instructions | 34.265 → 35.205 | 32.244 → 33.429 |
+| Deterministic 32-bit memory accesses | 12.040 → 12.280 | 11.164 → 11.559 |
+| Deterministic REP byte elements | 18.520 → 18.721 | 17.844 → 17.558 |
+| Deterministic x87 FADD operations | 1.315 → 1.326 | 1.431 → 1.454 |
+| Deterministic mixed x87 FDIV and FMUL operations | 1.284 → 1.287 | 1.424 → 1.423 |
+| Deterministic integer retired loop instructions with idle UDP loopback | 33.061 → 33.278 | 29.983 → 30.935 |
+| Real-time integer retired loop instructions | 19.109 → 20.296 | 18.034 → 18.454 |
+| Real-time masked-PIT retired loop instructions | 18.281 → 19.825 | 17.445 → 18.623 |
+| Real-time active-IRQ retired loop instructions | 18.054 → 19.869 | 17.466 → 18.525 |
+
+The deterministic comparisons matched their guest work, output checks, TSC ticks and IRQ counts. The REP loop contains 3,000 retired instructions and processes 8,192,000 byte elements. Its element throughput describes the work of separate interpreter boundaries. The WSL2 REP median fell 1.6%. Its observed elapsed ranges overlap at 0.446–0.467 s for the starting build and 0.455–0.498 s for the final build.
+
+The active real-time workload uses a periodic PIT with a nominal rate near 1 kHz. It completed the same 60 million loop instructions in median Windows times of 3.324 → 3.020 s, with 3,309 → 3,003 IRQ0 deliveries. Under WSL2 the median times were 3.435 → 3.239 s, with 3,416 → 3,222 deliveries. Elapsed time explains the different counts. This test measures useful work with live IRQ servicing. The masked case completed the same loop work with zero deliveries. The final integer workloads consumed roughly one logical CPU and had median process RSS near 25–28 MiB on Windows and 38–41 MiB on WSL2. The x87 workloads reported about 43 MiB and 55 MiB respectively and used additional process-wide CPU time during the shorter measurement interval.
+
+The final microbenchmark JSONL SHA-256 values are `a38278680bf066155129e630877909dfaa67db63d303ad57e16edad8292400a8` on Windows and `74569c10cb189f79390552a9492a38f84e3ab79582bca76f02cd7d58f6323dd3` on WSL2. Windows one-CPU investigation hashes are `a07a8b240c70c8b0b9d96c685912d6422471b7132454201186195145edd7a1c3` for default scheduling, `4d4be585e7b5bf4233e954ca8690df46ebaf376931fd7d4589e1bdf3c1aaf019` for the diagnostic processor-count override, and `2083599d68502f2e0260aa18bf60b380a89e75580ced23e3fd967b90d0451f50` for the fast and slow JIT capture observations.
+
+### Matched stock firmware-boot comparison
+
+Run `tools/measure-stock-boot.py` with the two pinned Release binaries, the same SD-BIOS and golden disk, and `--steps 6000000000`. The Windows pair started with the baseline. The WSL2 pair started with the final build. Image copying happened outside the measurement, and each run used a fresh copy. Both hosts used normal scheduling, default JIT settings and a quiet, serialized test sequence. Host-level CPU utilization before the Windows sequence was 1.4%, and WSL2 reported 0.0% before its sequence.
+
+| Host | Starting elapsed | Final elapsed | Elapsed reduction | Million scheduler boundaries/s, start → final |
+|---|---:|---:|---:|---:|
+| Windows x64 | 295.375 s | 235.563 s | 20.2% | 20.313 → 25.471 |
+| Ubuntu WSL2 | 329.799 s | 246.564 s | 25.2% | 18.193 → 24.334 |
+
+The paired cold processes each reached the six-billion-boundary limit and wrote the same 14,860 serial bytes, SHA-256 `70c9be56734125c1e8da01440064b83b9a6c36e238146e3748442979a0d2a487`. These counts include REP continuation and board events. The exact retired-instruction rates are available for the separately counted diagnostic phases. The fixed stock timing transcripts have SHA-256 `030ab982071ca23981c28ee8d1834696e66eff4c75cef110be36e1087e7c42ae` on Windows and `c3a1a238b9552617c3fe45b83d0f32501507ff545d3fb7f1b0c0b35b1742fded` on WSL2. The golden disk digest matched again after the comparisons.
+
+The bounded investigation retained four production changes across five work packages. The processor and board still use the same managed source on both hosts. Production grew by 132 C# lines from the starting source, concentrated in the paging contract, physical RAM paths and reset/invalidation handling. The final results preserve the stock deterministic qualification and measure faster firmware and guest work on both platforms. Ordinary write intent and stores still walk pages, and the sampled stock workload still spends time in decoding, guest arithmetic and board scheduling. The final real-time replays leave the systemd dependency failure open. Future work should first measure the actual userspace interval and interrupt delivery around that deadline. [Owner review](EngineeringLog.md#final-owner-review-queue).
