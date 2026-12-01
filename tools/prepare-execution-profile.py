@@ -17,6 +17,8 @@ parser.add_argument("--instruction-paths", action="store_true",
                     help="Classify operand, segment and immediate paths at instruction boundaries")
 parser.add_argument("--arithmetic-paths", action="store_true",
                     help="Count arithmetic operand forms and split reads with write intent")
+parser.add_argument("--decoder-paths", action="store_true",
+                    help="Count instruction prefixes, address encodings and MOV operand forms")
 parser.add_argument("--code-page-reuse", action="store_true",
                     help="Estimate reusable paged instruction starts in the instruction-local fetch revision")
 args = parser.parse_args()
@@ -52,6 +54,10 @@ if args.write_cache:
 if args.arithmetic_paths:
     cpu_fields += ("ArithmeticRegister", "ArithmeticMemoryReadOnly", "ArithmeticMemoryWrite",
                    "WriteIntentReads", "SplitWriteIntentReads")
+if args.decoder_paths:
+    cpu_fields += ("DecodedInstructions", "PrefixedInstructions", "PrefixBytes",
+                   "Address16", "Address32", "Address32Sib", "Address32Direct", "Address32PlainBase",
+                   "MovRegister", "MovMemoryLoad", "MovMemoryStore")
 machine_fields = ("DeviceAdvances", "Irqs")
 pic_fields = ("Irq0RisingEdges", "Irq0AlreadyPending", "Irq0Acknowledged") if args.realtime_counters else ()
 if args.realtime_counters:
@@ -125,6 +131,40 @@ if args.arithmetic_paths:
                 ProfileSplitWriteIntentReads++;
         }
         ulong value = ReadPhysical(TranslateLinear(linear, supervisor, writeIntent), firstBytes);""")
+if args.decoder_paths:
+    edit("Turtel.X86/Processor.Execution.cs", "        if (lockPrefix && (repeat", """        uint prefixBytes = unchecked(next - Eip - 1);
+        ProfileDecodedInstructions++;
+        if (prefixBytes != 0)
+        {
+            ProfilePrefixedInstructions++;
+            ProfilePrefixBytes += prefixBytes;
+        }
+        if (lockPrefix && (repeat""")
+    edit("Turtel.X86/Processor.Operands.cs", "        (uint offset, Segment defaultSegment) = address32", """        if (address32)
+        {
+            ProfileAddress32++;
+            if (rm == 4)
+                ProfileAddress32Sib++;
+            else if (mode == 0 && rm == 5)
+                ProfileAddress32Direct++;
+            else if (mode == 0)
+                ProfileAddress32PlainBase++;
+        }
+        else
+        {
+            ProfileAddress16++;
+        }
+        (uint offset, Segment defaultSegment) = address32""")
+    edit("Turtel.X86/Processor.Execution.cs",
+         "        byte modRm = Fetch(ref next);\n        Operand register = new((modRm >> 3) & 7);",
+         """        byte modRm = Fetch(ref next);
+        if ((modRm & 0xc0) == 0xc0)
+            ProfileMovRegister++;
+        else if ((opcode & 2) != 0)
+            ProfileMovMemoryLoad++;
+        else
+            ProfileMovMemoryStore++;
+        Operand register = new((modRm >> 3) & 7);""")
 edit("Turtel.X86/Processor.Faults.cs", "            DispatchTaskDebugTrap();\n        }\n        catch",
      "            if (pendingString is null && !WaitingForFloatingPoint) ProfileRetired++;\n            DispatchTaskDebugTrap();\n        }\n        catch")
 for file, signature, field in (
