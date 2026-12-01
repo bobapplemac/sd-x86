@@ -98,8 +98,8 @@ public sealed partial class Processor
 
         switch ((opcode, modRm))
         {
-            case (0xd8, >= 0xd0 and <= 0xdf): // FCOM, FCOMP
-                CompareX87Registers(index, unordered: false, integerFlags: false, pops: modRm < 0xd8 ? 0 : 1);
+            case (0xd8 or 0xdc, >= 0xd0 and <= 0xdf) or (0xde, >= 0xd0 and <= 0xd7): // FCOM, FCOMP
+                CompareX87Registers(index, unordered: false, integerFlags: false, pops: opcode == 0xde || modRm >= 0xd8 ? 1 : 0);
                 break;
             case (0xdd, >= 0xe0 and <= 0xef): // FUCOM, FUCOMP
                 CompareX87Registers(index, unordered: true, integerFlags: false, pops: modRm < 0xe8 ? 0 : 1);
@@ -177,7 +177,7 @@ public sealed partial class Processor
                 if (x87.ReadRegister(index, out Extended80 loaded))
                     x87.Push(loaded);
                 break;
-            case (0xd9, >= 0xc8 and <= 0xcf): // FXCH ST(i)
+            case (0xd9 or 0xdd or 0xdf, >= 0xc8 and <= 0xcf): // FXCH ST(i)
                 if (x87.ReadRegister(0, out Extended80 top) && x87.ReadRegister(index, out Extended80 other))
                 {
                     x87.WriteRegister(0, other);
@@ -185,16 +185,24 @@ public sealed partial class Processor
                 }
                 x87.SetCondition1(false);
                 break;
-            case (0xdd, >= 0xc0 and <= 0xc7): // FFREE ST(i)
+            case (0xdd or 0xdf, >= 0xc0 and <= 0xc7): // FFREE / FFREEP ST(i)
                 x87.Free(index);
+                if (opcode == 0xdf)
+                    x87.Pop();
                 break;
-            case (0xdd, >= 0xd0 and <= 0xdf): // FST / FSTP ST(i)
+            case (0xdd or 0xdf, >= 0xd0 and <= 0xdf): // FST / FSTP ST(i)
                 if (x87.ReadRegister(0, out Extended80 stored))
                 {
                     x87.WriteRegister(index, stored);
-                    if (modRm >= 0xd8)
+                    if (opcode == 0xdf || modRm >= 0xd8)
                         x87.Pop();
                 }
+                x87.SetCondition1(false);
+                break;
+            case (0xd9, >= 0xd8 and <= 0xdf): // FSTP alias without a stack-underflow exception.
+                if (!x87.IsEmpty(0))
+                    x87.WriteRegister(index, x87.ReadRawRegister(0));
+                x87.Pop();
                 x87.SetCondition1(false);
                 break;
             case (0xd9, 0xe0 or 0xe1): // FCHS / FABS

@@ -109,6 +109,7 @@ FIXTURES = {
     "real-mode-x87-formats.asm": (0x801, False, False),
     "protected-x87-faults.asm": (0xF0801, False, False),
     "real-mode-x87-data.asm": (0x801, False, False),
+    "real-mode-x87-aliases.asm": (0x801, False, False),
     "real-mode-x87-exponents.asm": (0x801, False, False),
 }
 
@@ -174,6 +175,13 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
                 print("QEMU omitted the write bit for LOCK INC on a non-present page")
                 reference["ECX"] = 2
                 reference["memory"][4] = 2
+        if source.name == "real-mode-x87-aliases.asm":
+            if actual["EAX"] != 0x3f800000 or actual["memory"][6:] != [0, 0x38]:
+                raise SystemExit(f"D9 D9 must pop without changing the live destination: {actual}")
+            # The native probe confirms the value 1.0 remains when the source is empty.
+            if reference["EAX"] == 0:
+                print("QEMU overwrote the live destination with the empty source's old value")
+                reference["EAX"] = 0x3f800000
 
         if len(reference) != 10 or len(reference["memory"]) != 8 or actual != reference:
             raise SystemExit(f"Snapshot mismatch in {source.name}\nTurtel: {actual}\nQEMU:   {reference}")
