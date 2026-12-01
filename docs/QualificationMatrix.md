@@ -26,7 +26,8 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | S2-01 | Demonstrated on Windows and Ubuntu WSL2 | CPU reset enters the high ROM alias and transfers to the SD-BIOS POST in real mode. Directed checks cover the reset state and board fast reset. |
 | S2-02–S2-05 | Demonstrated on Windows and Ubuntu WSL2 | SD-BIOS POST and BIOS service checks pass. The official Debian GRUB binary conventionally cold-boots the pinned Stage 1 kernel and initramfs from ext2 through SD-BIOS and ATA. |
 | S2-06 | Demonstrated on Windows and Ubuntu WSL2 | The unmodified stock Debian 6.1.0-47-686-pae kernel starts through SD-BIOS, ATA and packaged GRUB. Later userspace milestones remain open. |
-| S2-07–S2-08 | Open | Normal systemd and authenticated serial login on the installed Debian filesystem. |
+| S2-07 | Partial | The Ubuntu WSL2 diagnostic boots the installed ext4 filesystem and runs stock systemd. Production completion on both hosts is pending. |
+| S2-08 | Open | Authenticated serial login on SD-X86. The QEMU reference passes. |
 | S2-09 | Partial | Two raw sectors survive PIO write, flush, file reopen and a fresh ROM boot on Windows and Ubuntu WSL2. QEMU matches the full output image. Debian filesystem persistence remains open. |
 | S2-10 | Partial | NE2000 register, remote DMA, receive ring, transmit and IRQ evidence. Binding the standard Debian `ne` driver during the installation test remains open. |
 | S2-11–S2-14 | Open | Isolated bidirectional IP, ping and independent-peer SSH in both directions. |

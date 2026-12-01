@@ -42,3 +42,24 @@ dotnet src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll --bios "$ROM" --disk "$DI
 The fixture composes a gzip initramfs with `pata_legacy`, `ata_piix`, `sd_mod` and `ext4`. The first driver binds the SD-X86 legacy ATA channel. The second driver lets the same disk boot on the QEMU PC reference. GRUB uses the ext4 UUID, COM1 and the normal initramfs entry. The ext4 build disables the `metadata_csum_seed` and `orphan_file` features for GRUB compatibility. The system enables a stock serial getty and disables password and root SSH authentication. Use the fixture's generated local console credential and keep it outside transcripts. There is no stock kernel configuration or source delta.
 
 The managed interpreter may take many wall-clock minutes in stock kernel arithmetic before launching the first userspace process. The QEMU reference and measured managed progress are recorded in the [engineering log](EngineeringLog.md).
+
+## Acceptance checks
+
+Use `tests/check-debian-console.py` to boot a new writable copy of the golden disk, authenticate at the serial console, compile and run a C program, and shut down. The optional `--package` exercises offline installation of the verified Debian `hello` archive. With `--reboot`, a fresh VM reopens the same disk and verifies a file from the first boot. The command accepts a private fixture console credential file. If the root builder and the test run under different users, transfer the file to the test account with mode 0600 and leave both paths outside Git.
+
+```sh
+python3 tests/check-debian-console.py \
+  --cli src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll --bios "$ROM" \
+  --disk "$OUTPUT/bookworm-i386.img" --copy "$NEW_DISPOSABLE_DISK" \
+  --key "$LOCAL_KEY" --log "$NEW_TRANSCRIPT" --package "$HELLO_DEB" --reboot
+```
+
+For the Linux network test, first enter a private namespace with `unshare --user --map-root-user --net -- bash`. In that namespace create the TAP with the commands below, then add `--tap sdx86-tap --ssh` to the acceptance command. The host needs OpenSSH client tools, Python Paramiko and `ping`. The test binds the stock Debian `ne` module at 300h and IRQ5, configures 192.0.2.2/30, exercises ICMP both ways, and uses ephemeral SSH keys and verified host keys in both directions. The second SSH server listens at 192.0.2.1:2222 and accepts only the test command and client key. Closing the namespace removes the transient TAP.
+
+```sh
+ip tuntap add dev sdx86-tap mode tap
+ip link set dev sdx86-tap up
+ip addr add 192.0.2.1/30 dev sdx86-tap
+```
+
+For the independent reference, use `--qemu PATH_TO_QEMU_SYSTEM_I386` instead of `--cli` and pass the packaged SeaBIOS ROM with `--bios`. The reference uses its own Pentium II, PIIX ATA and ISA NE2000 implementations and the same original Debian guest software.

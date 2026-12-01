@@ -1,0 +1,242 @@
+"""Cold-boot the Debian fixture and exercise its serial console and services."""
+
+import argparse
+import base64
+import hashlib
+from pathlib import Path
+import queue
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+
+
+HELLO_SHA256 = "1c85790d934517fc7ca4ca3207db85c3cd4aab4b795809d77c38a6fbf2e529b1"
+
+
+def guest_command(args):
+    if args.qemu:
+        command = [args.qemu, "-machine", "pc,accel=tcg", "-cpu", "pentium2", "-m", "256",
+                   "-boot", "c", "-nodefaults", "-no-reboot", "-vga", "none", "-display", "none",
+                   "-monitor", "none", "-serial", "stdio", "-bios", args.bios,
+                   "-drive", f"file={args.copy},format=raw,if=ide"]
+        if args.tap:
+            command += ["-netdev", f"tap,id=lab,ifname={args.tap},script=no,downscript=no",
+                        "-device", "ne2k_isa,netdev=lab,iobase=0x300,irq=5,mac=02:53:44:58:38:36"]
+        else:
+            command += ["-nic", "none"]
+    else:
+        command = [args.dotnet, args.cli, "--bios", args.bios, "--disk", args.copy]
+    if args.tap and not args.qemu:
+        command += ["--network", "tap:" + args.tap]
+    return command
+
+
+class Serial:
+    def __init__(self, guest, log, password):
+        self.guest = guest
+        self.log = log
+        self.password = password
+        self.chunks = queue.Queue()
+        self.pending = bytearray()
+        self.authenticating = False
+        self.reader = threading.Thread(target=self.read, daemon=True)
+        self.reader.start()
+
+    def read(self):
+        while chunk := self.guest.stdout.read1(65536):
+            self.chunks.put(chunk)
+        self.chunks.put(None)
+
+    def await_text(self, marker, timeout):
+        deadline = time.monotonic() + timeout
+        while marker not in self.pending:
+            try:
+                chunk = self.chunks.get(timeout=max(0, deadline - time.monotonic()))
+            except queue.Empty:
+                raise RuntimeError("Timed out awaiting " + repr(marker)) from None
+            if chunk is None:
+                raise RuntimeError("Guest exited before " + repr(marker))
+            self.pending.extend(chunk)
+            if marker not in self.pending and len(self.pending) > 8192:
+                self.record(bytes(self.pending[:-4096]))
+                del self.pending[:-4096]
+        end = self.pending.index(marker) + len(marker)
+        result = bytes(self.pending[:end])
+        self.record(result)
+        del self.pending[:end]
+        return result
+
+    def record(self, contents):
+        if not self.authenticating:
+            self.log.write(contents.replace(self.password, b"<redacted>"))
+
+    def send(self, text):
+        self.guest.stdin.write(text + b"\r")
+        self.guest.stdin.flush()
+
+    def run(self, shell, timeout=1800):
+        token = uuid.uuid4().hex
+        marker = ("\r\nDONE_" + token + "_").encode()
+        wrapped = shell + "; rc=$?; printf '\\n%s%s_%s\\n' DONE_ " + token + ' "$rc"'
+        self.send(wrapped.encode("ascii"))
+        output = self.await_text(marker, timeout)
+        status = self.await_text(b"\n", timeout).strip()
+        if status != b"0":
+            raise RuntimeError("Guest command failed with status " + repr(status))
+        return output
+
+
+def public_key(output):
+    match = re.search(rb"(?:^|[\r\n])(ssh-ed25519 [A-Za-z0-9+/=]+)(?: |[\r\n])", output)
+    if not match:
+        raise RuntimeError("Expected an Ed25519 public key from the guest")
+    return match[1].decode("ascii")
+
+
+def check_ssh(serial):
+    with tempfile.TemporaryDirectory() as directory:
+        keys = Path(directory)
+        host_key = keys / "host"
+        host_client = keys / "client"
+        for key in (host_key, host_client):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+
+        guest_host = public_key(serial.run("cat /etc/ssh/ssh_host_ed25519_key.pub"))
+        known_hosts = keys / "known_hosts"
+        known_hosts.write_text(f"192.0.2.2 {guest_host}\n", encoding="ascii")
+        host_client_pub = shlex.quote(host_client.with_suffix(".pub").read_text(encoding="ascii").strip())
+        serial.run("install -d -m 0700 -o sdx86 -g sdx86 /home/sdx86/.ssh"
+                   f" && printf '%s\\n' {host_client_pub} > /home/sdx86/.ssh/authorized_keys"
+                   " && chown sdx86:sdx86 /home/sdx86/.ssh/authorized_keys"
+                   " && chmod 0600 /home/sdx86/.ssh/authorized_keys"
+                   " && systemctl is-active ssh")
+        output = subprocess.check_output(
+            ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+             "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known_hosts}",
+             "-i", host_client, "sdx86@192.0.2.2", "test \"$(id -un)\" = sdx86 && echo SDX86_SSH_GUEST"],
+            timeout=1800)
+        if output.strip() != b"SDX86_SSH_GUEST":
+            raise RuntimeError("Expected the command result from the guest OpenSSH server")
+        print("PASS independent host OpenSSH authenticated to the Debian guest", flush=True)
+
+        guest_client = keys / "guest.pub"
+        guest_client.write_text(public_key(serial.run(
+            "ssh-keygen -q -t ed25519 -N '' -f /tmp/sdx86-peer && cat /tmp/sdx86-peer.pub")) + "\n")
+        host_pub = shlex.quote("[192.0.2.1]:2222 " + host_key.with_suffix(".pub").read_text().strip())
+        serial.run(f"printf '%s\\n' {host_pub} > /tmp/sdx86-peer-host")
+        peer_script = Path(__file__).parent / "fixtures" / "debian-ssh-peer.py"
+        with subprocess.Popen([sys.executable, peer_script, host_key, guest_client],
+                              stdout=subprocess.PIPE) as peer:
+            try:
+                if peer.stdout.readline().strip() != b"Ready isolated SSH peer":
+                    raise RuntimeError("The independent SSH server did not listen")
+                serial.run("test \"$(ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes"
+                           " -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/tmp/sdx86-peer-host"
+                           " -p 2222 -i /tmp/sdx86-peer sdx86-lab@192.0.2.1 sdx86-peer-check)\""
+                           " = SDX86_INDEPENDENT_PEER")
+                if peer.wait(timeout=30) or peer.stdout.readline().strip() != b"PASS independent SSH server authenticated 192.0.2.2":
+                    raise RuntimeError("Expected the independently verified SSH peer result")
+                print("PASS Debian guest OpenSSH authenticated to the independent SSH peer", flush=True)
+            finally:
+                if peer.poll() is None:
+                    peer.kill()
+
+
+def cold_boot(args, command, password, package, log, persisted):
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as guest:
+        serial = Serial(guest, log, password)
+        try:
+            serial.await_text(b"sdx86-bookworm login:", args.timeout)
+            print("PASS cold boot reached Debian serial getty", flush=True)
+            serial.send(b"root")
+            serial.await_text(b"Password:", 180)
+            serial.authenticating = True
+            serial.send(password)
+            serial.await_text(b"root@sdx86-bookworm:~#", 180)
+            serial.authenticating = False
+            serial.run("test \"$(id -u)\" = 0 && test \"$(cat /etc/debian_version | cut -d. -f1)\" = 12")
+            print("PASS authenticated Debian serial login", flush=True)
+            if persisted:
+                serial.run("test \"$(cat /var/tmp/sdx86-persistence)\" = SDX86_STAGE2_DISK")
+                print("PASS filesystem marker survived cold boot", flush=True)
+            else:
+                serial.run("printf '%s\\n' SDX86_STAGE2_DISK > /var/tmp/sdx86-persistence && sync")
+                serial.run("printf '%s\\n' '#include <stdio.h>' 'int main(void){puts(\"SDX86_NATIVE_GCC\");return 0;}' > /tmp/sdx86.c && gcc /tmp/sdx86.c -o /tmp/sdx86 && test \"$(/tmp/sdx86)\" = SDX86_NATIVE_GCC")
+                print("PASS compiled and ran a C program inside Debian", flush=True)
+                if package is not None:
+                    serial.run("stty -echo && : > /tmp/sdx86-package.b64")
+                    encoded = base64.b64encode(package).decode("ascii")
+                    for offset in range(0, len(encoded), 2048):
+                        block = encoded[offset:offset + 2048]
+                        serial.run(f"printf '%s' '{block}' >> /tmp/sdx86-package.b64")
+                    serial.run("stty echo && base64 -d /tmp/sdx86-package.b64 > /tmp/sdx86-hello.deb"
+                               f" && printf '%s  %s\\n' {HELLO_SHA256} /tmp/sdx86-hello.deb | sha256sum --check")
+                    serial.run("dpkg --install /tmp/sdx86-hello.deb"
+                               " && test \"$(dpkg-query -W hello | cut -f2)\" = 2.10-3"
+                               " && test \"$(LC_ALL=C hello)\" = 'Hello, world!'")
+                    print("PASS installed and ran Debian hello 2.10-3 i386", flush=True)
+                if args.tap:
+                    serial.run("modprobe ne io=0x300 irq=5 && ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
+                    serial.run("ping -I eth0 -c 3 -W 10 192.0.2.1")
+                    subprocess.run(["ping", "-I", args.tap, "-c", "3", "-W", "10", "192.0.2.2"], check=True)
+                    print("PASS ICMP reached the independent host and guest stacks", flush=True)
+                    if args.ssh:
+                        check_ssh(serial)
+            serial.send(b"systemctl halt")
+            serial.await_text(b"System halted", 1800)
+            print("PASS Debian completed shutdown", flush=True)
+        finally:
+            if guest.poll() is None:
+                guest.kill()
+            serial.reader.join(5)
+            while not serial.chunks.empty():
+                chunk = serial.chunks.get_nowait()
+                if chunk:
+                    serial.pending.extend(chunk)
+            serial.record(bytes(serial.pending))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dotnet", default="dotnet")
+    engine = parser.add_mutually_exclusive_group(required=True)
+    engine.add_argument("--cli", type=Path)
+    engine.add_argument("--qemu", type=Path)
+    parser.add_argument("--bios", required=True, type=Path)
+    parser.add_argument("--disk", required=True, type=Path)
+    parser.add_argument("--copy", required=True, type=Path)
+    parser.add_argument("--key", required=True, type=Path)
+    parser.add_argument("--log", required=True, type=Path)
+    parser.add_argument("--tap")
+    parser.add_argument("--ssh", action="store_true", help="Use a local Paramiko SSH peer")
+    parser.add_argument("--package", type=Path)
+    parser.add_argument("--timeout", default=5400, type=int)
+    parser.add_argument("--reboot", action="store_true")
+    args = parser.parse_args()
+    if args.ssh and not args.tap:
+        parser.error("--ssh requires --tap in a private network namespace")
+    if args.cli and shutil.which(args.dotnet) is None:
+        parser.error("Could not find the requested .NET executable")
+    password = args.key.read_bytes().strip()
+    if len(password) != 32 or any(byte not in b"0123456789abcdef" for byte in password):
+        raise ValueError("Expected the fixture's disposable console credential")
+    package = args.package.read_bytes() if args.package else None
+    if package is not None and hashlib.sha256(package).hexdigest() != HELLO_SHA256:
+        raise ValueError("Expected Debian hello 2.10-3 i386")
+    with args.disk.open("rb") as source, args.copy.open("xb") as output:
+        shutil.copyfileobj(source, output)
+    command = guest_command(args)
+    with args.log.open("xb", buffering=0) as log:
+        cold_boot(args, command, password, package, log, persisted=False)
+        if args.reboot:
+            cold_boot(args, command, password, None, log, persisted=True)
+
+
+if __name__ == "__main__":
+    main()
