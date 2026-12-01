@@ -486,7 +486,7 @@ Against the same write-cache baseline, the smaller implementation reduced native
 
 Windows and WSL2 each passed 73 directed groups for the smaller implementation. The directed evidence separates same-page ring-3 fetch permission, physical address map changes, an instruction-local-only bus and a precise cross-page instruction restart. The six focused ROMs under WSL2 matched the pinned executable and QEMU 8.2.2 for paging, PAE, explicit invalidation, paged task switching, VM86 and privilege. The retained implementation adds nine processor C# lines and takes the production total to 9,292.
 
-Built together with the retained string-memory change, the Windows source passed the same 73 directed groups. Four paged read-modify-write ROM pairs averaged 1.908 → 1.706 s. Two mixed Stage 1 pairs averaged 15.328 → 15.508 s, a 1.2% increase. The deterministic reports matched. The latest production replay will check the effect on the complete stock workload.
+Built together with the retained string-memory change, the Windows source passed the same 73 directed groups. Four paged read-modify-write ROM pairs averaged 1.908 → 1.706 s. Two mixed Stage 1 pairs averaged 15.328 → 15.508 s, a 1.2% increase. The deterministic reports matched. [Cumulative stock replay](#cumulative-windows-stock-realtime-replay).
 
 ## A20 address mask experiment
 
@@ -511,4 +511,10 @@ Four alternating Release pairs per ROM compared this cumulative source with the 
 | Paged REP STOSD | 1.851 s | 1.338 s | −27.7% |
 | Warmed unpaged memory | 0.612 s | 0.595 s | −2.6% |
 
-The REP ROMs report execution boundaries and include individual string elements. These comparisons time fixed synthetic work. The stock Debian replay gives a separate measurement of the cumulative implementation in real time.
+The REP ROMs report execution boundaries and include individual string elements. These comparisons time fixed synthetic work.
+
+### Cumulative Windows stock real-time replay
+
+The same Release CLI booted a fresh copy of the stock Debian disk with native TAP, unrestricted affinity and 1.9% host CPU utilization before launch. The Linux watchdog marked TSC unstable and selected PIT at guest monotonic 13.156 s. The observer received `/init` at 460.422 host seconds, the serial-device job at 644.266 s and coldplug start at 664.625 s. The corresponding guest times were 314.120, 497.716 and 517.946 s. The serial job appeared 9.312 host seconds earlier than in the write-cache replay. These two runs used different clocksource histories and provide single observations for each revision.
+
+The timeout reached the observer 90.656 host seconds after the serial-job marker. The console then reported the getty dependency failure, coldplug completion and root-system udev daemon startup, in that order. The observer continued for 120 seconds after detecting the timeout in the recorded serial stream and closed the disposable guest with exit status 42. Serial login, authenticated networking and cold persistence could not be exercised in this real-time run. Serial SHA-256 `a4fa8ad6307c868794083e3d1deaf6a6eb4c70f42ce7af13789ad220a3597f92`, timeline SHA-256 `fb68645f02770b10ee499891ae90deebce9cb55cec387eaca680ffc0f31e382d`.
