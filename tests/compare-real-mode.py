@@ -8,14 +8,18 @@ import tempfile
 import time
 
 
-def qemu_snapshot(command, rom, data_directory, halted_eip, serial):
+def qemu_snapshot(command, rom, data_directory, halted_eip, serial, clock_driven=False):
+    machine = "pc,accel=tcg,hpet=off" if clock_driven else "pc,accel=tcg"
+    processor = "pentium2,apic=off" if clock_driven else "pentium2"
     arguments = [
-        command, "-machine", "pc,accel=tcg", "-cpu", "pentium2", "-m", "16",
+        command, "-machine", machine, "-cpu", processor, "-m", "16",
         "-nodefaults", "-display", "none", "-nic", "none", "-bios", str(rom),
         "-qmp", "stdio", "-S",
     ]
     if serial:
         arguments.extend(["-serial", "null"])
+    if clock_driven:
+        arguments.extend(["-icount", "shift=0,sleep=off", "-rtc", "base=2000-01-01T00:00:00,clock=vm"])
     if data_directory:
         arguments.extend(["-L", data_directory])
 
@@ -45,13 +49,15 @@ def qemu_snapshot(command, rom, data_directory, halted_eip, serial):
             deadline = time.monotonic() + 3
             while True:
                 registers = execute("human-monitor-command", **{"command-line": "info registers"})
-                if "HLT=1" in registers:
+                at_endpoint = f"EIP={halted_eip:08X}" in registers.upper()
+                if "HLT=1" in registers and (at_endpoint or not clock_driven):
                     break
                 if time.monotonic() >= deadline:
-                    raise RuntimeError("ROM did not reach HLT")
+                    pic = execute("human-monitor-command", **{"command-line": "info pic"})
+                    raise RuntimeError(f"ROM did not reach the halted fixture endpoint:\n{registers}\n{pic}")
                 time.sleep(0.01)
 
-            if f"EIP={halted_eip:08X}" not in registers.upper():
+            if not at_endpoint:
                 raise RuntimeError(f"QEMU halted outside the fixture endpoint:\n{registers}")
             memory = execute("human-monitor-command", **{"command-line": "xp /8bx 0x200"})
             values = dict(re.findall(r"\b(EAX|ECX|EDX|EBX|ESP|EBP|ESI|EDI)=([0-9a-fA-F]{8})", registers))
@@ -70,6 +76,7 @@ def qemu_snapshot(command, rom, data_directory, halted_eip, serial):
 FIXTURES = {
     "real-mode-mov.asm": (0x801, False, False),
     "real-mode-arithmetic.asm": (0x801, False, False),
+    "real-mode-clocks.asm": (0x801, False, False),
     "real-mode-decimal.asm": (0x801, False, False),
     "real-mode-system-tables.asm": (0x801, False, False),
     "real-mode-stack-frames.asm": (0x801, False, False),
@@ -108,9 +115,11 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
     with tempfile.TemporaryDirectory() as directory:
         rom = pathlib.Path(directory) / "test.bin"
         subprocess.run([options.nasm, "-f", "bin", str(source), "-o", str(rom)], check=True)
-        observed = subprocess.check_output([options.dotnet, str(checks), "--rom", str(rom)], text=True)
+        clock_driven = source.name == "real-mode-clocks.asm"
+        mode = "--clock-rom" if clock_driven else "--rom"
+        observed = subprocess.check_output([options.dotnet, str(checks), mode, str(rom)], text=True)
         actual = json.loads(observed)
-        reference = qemu_snapshot(options.qemu, rom, options.qemu_data, halted_eip, serial)
+        reference = qemu_snapshot(options.qemu, rom, options.qemu_data, halted_eip, serial, clock_driven)
         if source.name == "protected-alignment.asm":
             # QEMU TCG 8.2.2 performs the unaligned store without #AC.
             subprocess.run([options.nasm, "-DCHECK_ALIGNMENT", "-f", "bin", str(source), "-o", str(rom)],

@@ -10,6 +10,12 @@ if (args is ["--rom", string path])
     return 0;
 }
 
+if (args is ["--clock-rom", string clockRom])
+{
+    PrintRomSnapshot(clockRom, runBoardClock: true);
+    return 0;
+}
+
 if (args is ["--x87-softfloat", string referenceVectors])
 {
     X87Checks.CompareSoftFloat(referenceVectors);
@@ -120,15 +126,20 @@ foreach ((string name, Action run) in checks)
 Console.WriteLine($"{checks.Length - failures} passed, {failures} failed");
 return failures == 0 ? 0 : 1;
 
-static void PrintRomSnapshot(string path)
+static void PrintRomSnapshot(string path, bool runBoardClock = false)
 {
-    var board = new BoardMemory(16, File.ReadAllBytes(path));
-    var cpu = new Processor(board, new AtPortBus(board));
+    var machine = new AtMachine(16, File.ReadAllBytes(path));
+    BoardMemory board = machine.Memory;
+    Processor cpu = machine.Processor;
+    int limit = runBoardClock ? 2_000_000 : 256;
     for (int steps = 0; cpu.InstructionLinearAddress != 0xf0800; steps++)
     {
-        if (steps == 256 || cpu.Shutdown)
+        if (steps == limit || cpu.Shutdown)
             throw new InvalidOperationException($"The ROM stopped at {cpu.Cs.Selector:X4}:{cpu.Eip:X8} after {steps} steps (shutdown={cpu.Shutdown}).");
-        cpu.Step();
+        if (!runBoardClock)
+            cpu.Step();
+        else if (!machine.Advance())
+            throw new InvalidOperationException($"The board cannot advance from {cpu.Cs.Selector:X4}:{cpu.Eip:X8} at tick {machine.Tick}.");
     }
 
     string[] registerNames = ["EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI"];
