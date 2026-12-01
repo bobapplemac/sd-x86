@@ -98,6 +98,7 @@ FIXTURES = {
     "protected-call-gate.asm": (0xF0801, False, False),
     "protected-privilege.asm": (0xF0801, False, False),
     "protected-page-fault.asm": (0xF0801, False, True),
+    "protected-rmw-page-fault.asm": (0xF0801, False, True),
     "protected-debug-access.asm": (0xF0801, False, False),
     "protected-debug-boundaries.asm": (0xF0801, False, False),
     "real-mode-debug.asm": (0x801, False, False),
@@ -146,6 +147,14 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
             if not reference["ESI"] & resume:
                 print(f"QEMU omitted saved RF: QEMU={reference['ESI']:#x}, Turtel={actual['ESI']:#x}")
                 reference["ESI"] |= resume
+        if source.name == "protected-rmw-page-fault.asm":
+            if actual["ECX"] != 2 or actual["memory"][4:] != [2, 0, 0, 0]:
+                raise SystemExit(f"LOCK INC must report a supervisor write to a non-present page: {actual}")
+            # The separate native LOCK INC probe reports W/R=1. QEMU faults during its read.
+            if reference["ECX"] == 0 and reference["memory"][4:] == [0, 0, 0, 0]:
+                print("QEMU omitted the write bit for LOCK INC on a non-present page")
+                reference["ECX"] = 2
+                reference["memory"][4] = 2
 
         if len(reference) != 10 or len(reference["memory"]) != 8 or actual != reference:
             raise SystemExit(f"Snapshot mismatch in {source.name}\nTurtel: {actual}\nQEMU:   {reference}")

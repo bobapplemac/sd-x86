@@ -18,7 +18,7 @@ public sealed partial class Processor
         Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
         RequireLockableMemory(destination);
 
-        uint previous = ReadOperand(destination, bytes);
+        uint previous = ReadOperand(destination, bytes, writeIntent: true);
         WriteOperand(destination, bytes, ReadRegister(register, bytes));
         WriteRegister(register, bytes, previous);
     }
@@ -30,7 +30,7 @@ public sealed partial class Processor
         int register = (modRm >> 3) & 7;
         Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
         RequireLockableMemory(destination);
-        uint previous = ReadOperand(destination, bytes);
+        uint previous = ReadOperand(destination, bytes, writeIntent: true);
         uint accumulator = ReadRegister(0, bytes);
         (_, uint flags) = CalculateArithmetic(ArithmeticOperation.Compare, bytes, accumulator, previous);
 
@@ -53,7 +53,7 @@ public sealed partial class Processor
             throw new CpuFault(6, null, "CMPXCHG8B needs the /1 memory encoding.");
 
         uint address = ResolveOperandAddress(destination, 8, write: true);
-        ulong previous = ReadDataValue(address, 8);
+        ulong previous = ReadDataValue(address, 8, writeIntent: true);
         ulong accumulator = registers[0] | ((ulong)registers[2] << 32);
         if (previous == accumulator)
         {
@@ -77,7 +77,7 @@ public sealed partial class Processor
         int register = (modRm >> 3) & 7;
         Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
         RequireLockableMemory(destination);
-        uint previous = ReadOperand(destination, bytes);
+        uint previous = ReadOperand(destination, bytes, writeIntent: true);
         (uint result, uint flags) = CalculateArithmetic(ArithmeticOperation.Add, bytes, previous, ReadRegister(register, bytes));
         if (destination.IsRegister)
         {

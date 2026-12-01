@@ -14,8 +14,8 @@ public sealed partial class Processor
 
     private readonly record struct PageMapping(ulong Address, ulong LeafEntryAddress, ulong LeafEntry);
 
-    private ulong TranslateLinear(uint address, bool supervisor = false) =>
-        (Cr0 & PagingEnable) == 0 ? address : WalkPages(address, write: false, supervisor).Address;
+    private ulong TranslateLinear(uint address, bool supervisor = false, bool writeIntent = false) =>
+        (Cr0 & PagingEnable) == 0 ? address : WalkPages(address, write: writeIntent, supervisor).Address;
 
     private PageMapping WalkPages(uint address, bool write, bool supervisor = false)
     {
@@ -107,15 +107,15 @@ public sealed partial class Processor
             WalkPages(unchecked(linear + firstBytes), write, supervisor);
     }
 
-    private ulong ReadLinearValue(uint linear, int bytes, bool supervisor = false)
+    private ulong ReadLinearValue(uint linear, int bytes, bool supervisor = false, bool writeIntent = false)
     {
         int firstBytes = Math.Min(bytes, (int)(PageMask + 1 - (linear & PageMask)));
-        ulong value = ReadPhysical(TranslateLinear(linear, supervisor), firstBytes);
+        ulong value = ReadPhysical(TranslateLinear(linear, supervisor, writeIntent), firstBytes);
         if (firstBytes == bytes)
             return value;
 
         uint secondLinear = unchecked(linear + (uint)firstBytes);
-        ulong high = ReadPhysical(TranslateLinear(secondLinear, supervisor), bytes - firstBytes);
+        ulong high = ReadPhysical(TranslateLinear(secondLinear, supervisor, writeIntent), bytes - firstBytes);
         return value | (high << (8 * firstBytes));
     }
 

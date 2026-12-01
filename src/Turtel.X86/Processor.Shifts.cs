@@ -22,7 +22,7 @@ public sealed partial class Processor
         if (operation is not (4 or 5 or 7))
             throw new NotSupportedException($"Shift opcode {opcode:X2} /{operation} is not implemented.");
 
-        uint original = ReadOperand(operand, bytes);
+        uint original = ReadOperand(operand, bytes, writeIntent: count != 0);
         if (count == 0)
             return;
 
@@ -64,10 +64,10 @@ public sealed partial class Processor
 
     private void Rotate(Operand operand, int bytes, int operation, int count)
     {
-        uint result = ReadOperand(operand, bytes);
         int width = bytes * 8;
         bool throughCarry = operation >= 2;
         int steps = throughCarry ? count % (width + 1) : count;
+        uint result = ReadOperand(operand, bytes, writeIntent: steps != 0);
         if (steps == 0)
             return;
 
@@ -99,7 +99,7 @@ public sealed partial class Processor
         byte modRm = Fetch(ref next);
         Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
         int count = (opcode & 1) == 0 ? Fetch(ref next) & 31 : (int)(registers[1] & 31);
-        uint original = ReadOperand(destination, bytes);
+        uint original = ReadOperand(destination, bytes, writeIntent: count != 0);
         if (count == 0)
             return;
 

@@ -80,10 +80,11 @@ public sealed partial class Processor
                 ApplyArithmetic(ArithmeticOperation.Test, operand, bytes, immediate);
                 break;
             case 2: // NOT r/m
-                WriteOperand(operand, bytes, ~ReadOperand(operand, bytes));
+                WriteOperand(operand, bytes, ~ReadOperand(operand, bytes, writeIntent: true));
                 break;
             case 3: // NEG r/m
-                (uint result, uint flags) = CalculateArithmetic(ArithmeticOperation.Subtract, bytes, 0, ReadOperand(operand, bytes));
+                uint previous = ReadOperand(operand, bytes, writeIntent: true);
+                (uint result, uint flags) = CalculateArithmetic(ArithmeticOperation.Subtract, bytes, 0, previous);
                 WriteOperand(operand, bytes, result);
                 EFlags = (EFlags & ~ArithmeticFlags) | flags;
                 break;
@@ -100,9 +101,10 @@ public sealed partial class Processor
 
     private void ApplyArithmetic(ArithmeticOperation operation, Operand destination, int bytes, uint source)
     {
-        uint left = ReadOperand(destination, bytes);
+        bool writesResult = operation is not (ArithmeticOperation.Compare or ArithmeticOperation.Test);
+        uint left = ReadOperand(destination, bytes, writeIntent: writesResult);
         (uint result, uint flags) = CalculateArithmetic(operation, bytes, left, source);
-        if (operation is not (ArithmeticOperation.Compare or ArithmeticOperation.Test))
+        if (writesResult)
             WriteOperand(destination, bytes, result);
         EFlags = (EFlags & ~ArithmeticFlags) | flags;
     }
@@ -110,7 +112,8 @@ public sealed partial class Processor
     private void IncrementOrDecrement(Operand operand, int bytes, bool decrement)
     {
         ArithmeticOperation operation = decrement ? ArithmeticOperation.Subtract : ArithmeticOperation.Add;
-        (uint result, uint flags) = CalculateArithmetic(operation, bytes, ReadOperand(operand, bytes), 1);
+        uint previous = ReadOperand(operand, bytes, writeIntent: true);
+        (uint result, uint flags) = CalculateArithmetic(operation, bytes, previous, 1);
         WriteOperand(operand, bytes, result);
         EFlags = (EFlags & ~(ArithmeticFlags & ~Carry)) | (flags & ~Carry);
     }

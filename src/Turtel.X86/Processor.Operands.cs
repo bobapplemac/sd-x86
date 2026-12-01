@@ -67,13 +67,13 @@ public sealed partial class Processor
         return unchecked(segment.Base + offset);
     }
 
-    private uint ReadOperand(Operand operand, int bytes)
+    private uint ReadOperand(Operand operand, int bytes, bool writeIntent = false)
     {
         if (operand.IsRegister)
             return ReadRegister(operand.Register, bytes);
 
-        uint linear = ResolveOperandAddress(operand, bytes, write: false);
-        return ReadData(linear, bytes);
+        uint linear = ResolveOperandAddress(operand, bytes, write: writeIntent);
+        return (uint)ReadDataValue(linear, bytes, writeIntent);
     }
 
     private void WriteOperand(Operand operand, int bytes, uint value)
@@ -90,10 +90,10 @@ public sealed partial class Processor
 
     private uint ReadData(uint linear, int bytes) => (uint)ReadDataValue(linear, bytes);
 
-    private ulong ReadDataValue(uint linear, int bytes)
+    private ulong ReadDataValue(uint linear, int bytes, bool writeIntent = false)
     {
-        CheckDataAlignment(linear, bytes, write: false);
-        ulong value = ReadLinearValue(linear, bytes);
+        CheckDataAlignment(linear, bytes, write: writeIntent);
+        ulong value = ReadLinearValue(linear, bytes, writeIntent: writeIntent);
         if (debugAccessEnabled)
             CheckAccessBreakpoints(linear, bytes, write: false);
         return value;

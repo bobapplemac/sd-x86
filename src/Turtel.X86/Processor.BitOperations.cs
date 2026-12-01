@@ -32,7 +32,7 @@ public sealed partial class Processor
             operand = operand with { Offset = address32 ? addressOffset : (ushort)addressOffset };
         }
 
-        uint previous = ReadOperand(operand, operandBytes);
+        uint previous = ReadOperand(operand, operandBytes, writeIntent: operation != 4);
         uint selected = 1u << bit;
         if (operation != 4)
         {
