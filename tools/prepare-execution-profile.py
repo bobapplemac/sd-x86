@@ -13,6 +13,8 @@ parser.add_argument("--read-cache", action="store_true", help="Count hits and mi
 parser.add_argument("--write-cache", action="store_true", help="Count write translation lookups in a revision with the write cache")
 parser.add_argument("--realtime-counters", action="store_true",
                     help="Count host clock updates, idle boundaries and the board's IRQ0 path")
+parser.add_argument("--instruction-paths", action="store_true",
+                    help="Classify operand, segment and immediate paths at instruction boundaries")
 args = parser.parse_args()
 tree = args.output
 if tree.exists():
@@ -33,6 +35,10 @@ def edit(file, before, after):
 cpu_fields = ("Steps", "Retired", "PagedSteps", "Faults", "Fetches", "SamePageFetches",
               "Walks", "PaeWalks", "Reads", "Writes", "ReadBytes", "WriteBytes",
               "OperandDecodes", "Pushes", "Pops", "RepContinuation")
+if args.instruction_paths:
+    cpu_fields += ("RegisterOperands", "MemoryOperands", "SegmentResolutions", "FlatWritableData",
+                   "Immediate1", "Immediate2", "Immediate4", "SamePageImmediate2", "SamePageImmediate4",
+                   "AlignedSamePageImmediate4", "DwordLinearReads", "AlignedDwordLinearReads")
 if args.read_cache:
     cpu_fields += ("TlbHits", "TlbMisses")
 if args.write_cache:
@@ -77,6 +83,47 @@ for file, signature, field in (
 ):
     mark = signature + "\n    {"
     edit(f"Turtel.X86/Processor.{file}.cs", mark, mark + f"\n        Profile{field}++;")
+if args.instruction_paths:
+    edit("Turtel.X86/Processor.Operands.cs",
+         "        if (mode == 3)\n            return new Operand(rm);",
+         """        if (mode == 3)
+        {
+            ProfileRegisterOperands++;
+            return new Operand(rm);
+        }
+        ProfileMemoryOperands++;""")
+    segment_resolution = "private uint ResolveSegmentAddress(SegmentState segment, uint offset, int bytes, bool write, bool stack)\n    {"
+    edit("Turtel.X86/Processor.Operands.cs", segment_resolution, segment_resolution + """
+        ProfileSegmentResolutions++;
+        if ((Cr0 & ProtectionEnable) != 0 && segment.Base == 0 && segment.Limit == uint.MaxValue &&
+            (segment.Attributes & 0x8e) == 0x82)
+            ProfileFlatWritableData++;""")
+    fetch_immediate = "private uint FetchImmediate(ref uint offset, int bytes)\n    {"
+    edit("Turtel.X86/Processor.Execution.cs", fetch_immediate, fetch_immediate + """
+        uint linear = unchecked(Cs.Base + offset);
+        bool samePage = hasStableInstructionReads && offset - Eip <= 15U - (uint)bytes &&
+            (ulong)offset + (uint)bytes - 1 <= Cs.Limit &&
+            (linear & PageMask) <= PageMask + 1 - (uint)bytes;
+        switch (bytes)
+        {
+            case 1: ProfileImmediate1++; break;
+            case 2: ProfileImmediate2++; if (samePage) ProfileSamePageImmediate2++; break;
+            case 4:
+                ProfileImmediate4++;
+                if (samePage)
+                {
+                    ProfileSamePageImmediate4++;
+                    if ((linear & 3) == 0) ProfileAlignedSamePageImmediate4++;
+                }
+                break;
+        }""")
+    read_linear = "private ulong ReadLinearValue(uint linear, int bytes, bool supervisor = false, bool writeIntent = false)\n    {"
+    edit("Turtel.X86/Processor.Paging.cs", read_linear, read_linear + """
+        if (bytes == 4)
+        {
+            ProfileDwordLinearReads++;
+            if ((linear & 3) == 0) ProfileAlignedDwordLinearReads++;
+        }""")
 write_linear = "    private void WriteLinear(uint linear, int bytes, ulong value, bool supervisor = false)\n    {"
 edit("Turtel.X86/Processor.Paging.cs", write_linear,
      write_linear + "\n        ProfileWrites++;\n        ProfileWriteBytes += (uint)bytes;")

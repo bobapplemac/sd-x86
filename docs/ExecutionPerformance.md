@@ -386,3 +386,26 @@ The separate tables are retained for the improvement in write-intensive work on 
 Both hosts passed 71 directed groups. The added group covers repeated writes, a read-modify-write, dirty tracking after INVLPG, remapping after a same-value CR3 load, and write protection restored after a CR0 change. WSL2 matched the pinned executable and independent QEMU 8.2.2 on the six focused ROMs for classic paging, PAE, usable translation invalidation, read-modify-write fault handling, alignment priorities and paged task switching, including the existing QEMU fault-bit reconciliation. Native Windows passed the full Stage 1 Linux/BusyBox fixture in both clock modes. The real-time two-second sleep measured 2.008 guest and 2.000 host seconds. Stock Debian real-time qualification remains open.
 
 The archive tool still instruments the historical and qualified baseline revisions. On the new tree, add `--write-cache` to count write lookups separately. A 67,108,864-boundary Windows real-time PAE ROM smoke run recorded 7,456,537 write-cache hits, one write-cache miss and three page walks across reads and writes.
+
+### Unpaged Windows and stock checkpoint
+
+One follow-up stock deterministic pair under normal Windows scheduling compared `3aaa05891afe01a08a01e55a1908444ce7a68faa` and `318b9384622c889bf4f642f7393b09401cf0dd0b` with `tools/measure-stock-boot.py --steps 6000000000 --trials 1`. The fixed point took 230.813 and 229.984 host seconds. Both 14,860-byte serial streams had SHA-256 `70c9be56734125c1e8da01440064b83b9a6c36e238146e3748442979a0d2a487`. The single pair gives no clear stock boot throughput gain.
+
+The short unpaged Windows CLI memory loop averaged 1.286 s on the baseline and 1.341 s with the cache in four alternating pairs. REP averaged 0.437 and 0.424 s. With idle loopback Ethernet the memory loop averaged 1.342 and 1.338 s. The real-time interrupt workload averaged 3.002 and 3.048 s, including one 3.165 s candidate trial. Deterministic reports agreed on work, TSC, RTC and IRQ observations.
+
+The first memory-only follow-up measured three pairs per runtime setting, with identical fixed guest observations. Pinning preserved the 32-processor runtime setting and restricted the process to logical CPU 8.
+
+| Native Windows setting | Qualified executable | Separate tables |
+|---|---:|---:|
+| Default | 1.295 s | 1.370 s |
+| Pinned | 1.459 s | 1.465 s |
+| Dynamic PGO disabled | 2.200 s | 2.249 s |
+| Tiering disabled | 2.070 s | 2.082 s |
+
+The default Tier 1 listings showed that the cache's paged `out` argument put the shared physical-address local on the stack. The unpaged path stored its address there and loaded it back. The baseline kept that address in a register. Both versions inlined the relevant aligned board-store path and neither unpaged path copied a page-walk result or indexed a translation array. A small test revision gave the paged lookup its own local and eliminated the observed unpaged store/reload. In a four-triplet comparison the baseline, retained cache and test revision averaged 1.317, 1.321 and 1.422 s. The CPU spill and its removal did not explain the timing by themselves. The test revision was discarded.
+
+Six alternating unpaged ROM pairs with an 8-million-boundary warmup and a 24-million-boundary measured window under default Windows scheduling averaged 0.605 and 0.601 s. All snapshots matched. The slower short CLI results remain an unexplained cold-process variation to revisit in final cumulative timing. Warmed execution, pinned runs, the independent idle-loopback series and the later unpinned triplets showed similar throughput. The warmed result SHA-256 is `0c43e6491bab76d3376551772c54d685e23a4baaf068019a3ca46b5ba72a2829f`.
+
+## Instruction-path counts
+
+An archived Windows Release diagnostic of `318b9384622c889bf4f642f7393b09401cf0dd0b` ran the pinned Stage 1 Linux/BusyBox kernel and validation archive to 900 million deterministic boundaries. Use `--read-cache --write-cache --instruction-paths` with the profile archive tool. From the samples at 469,762,048 and 872,415,232 boundaries, 398,575,470 guest instructions retired and 402,649,808 processor steps were paged. The operand decoder produced 98,430,521 register and 80,395,087 memory operands. All 94,577,423 segment resolutions in this interval used flat, writable, ordinary data segments. Every four-byte immediate except 72 fit within one code page and the instruction and segment limits. The eligible count was 62,571,314, with 24,598,630 aligned to four bytes. These counts support focused segment and fetch experiments. They measure opportunities to remove work and do not assign CPU time. Counter stream SHA-256 `c0dc59884ac28302e6d1e70ab9c7cf8435f8c41ef89d0950af3a159b7f90ab8b`.
