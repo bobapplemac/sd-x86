@@ -16,6 +16,12 @@ if (args is ["--clock-rom", string clockRom])
     return 0;
 }
 
+if (args is ["--scalar-native", string scalarReference])
+{
+    ArithmeticChecks.CompareNativeScalar(scalarReference);
+    return 0;
+}
+
 if (args is ["--x87-softfloat", string referenceVectors])
 {
     X87Checks.CompareSoftFloat(referenceVectors);

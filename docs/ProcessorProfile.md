@@ -21,7 +21,7 @@ The ranges below are hexadecimal. Group entries require the indicated ModR/M ext
 
 | Opcode range | Implemented families | Representative evidence and remaining work |
 |---|---|---|
-| 00–3F | ADD, OR, ADC, SBB, AND, SUB, XOR and CMP register, memory and accumulator immediates. Segment pushes/pops, segment prefixes and decimal adjust. 0F opens the extended map. | Exhaustive byte arithmetic, real-mode arithmetic and decimal ROMs. Continue 16- and 32-bit seeded cases across the memory forms. |
+| 00–3F | ADD, OR, ADC, SBB, AND, SUB, XOR and CMP register, memory and accumulator immediates. Segment pushes/pops, segment prefixes and decimal adjust. 0F opens the extended map. | Exhaustive byte arithmetic, real-mode arithmetic and decimal ROMs, and 7,296 native 16- and 32-bit cases across register, memory and immediate forms. |
 | 40–6F | INC/DEC, register and immediate stack forms, PUSHA/POPA, BOUND, ARPL, IMUL immediate, INS/OUTS, segment and size overrides. | Real-mode frame, multiply and segment ROMs. Compare I/O string permission and partial completion combinations. |
 | 70–8F | Jcc short, group 1 immediate arithmetic, TEST, XCHG, MOV, segment MOV, LEA and POP r/m. | Arithmetic and memory-addressing ROMs, including the 82h byte alias and its LOCK memory form. Continue invalid ModR/M coverage. |
 | 90–AF | NOP/XCHG accumulator, CBW/CWDE, CWD/CDQ, far CALL, FWAIT, PUSHF/POPF, LAHF/SAHF, moffs MOV, TEST and scalar strings. | Real/protected control transfers, flag and REP checks. More coverage for overridden REP addresses and asynchronous debug or IRQ arrival. |

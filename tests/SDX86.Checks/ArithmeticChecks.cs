@@ -1,8 +1,83 @@
+using System.Buffers.Binary;
 using SDX86.Core;
 using Turtel.X86;
 
 internal static class ArithmeticChecks
 {
+    public static void CompareNativeScalar(string path)
+    {
+        var rom = new byte[65536];
+        new byte[] { 0xea, 0, 8, 0, 0 }.CopyTo(rom, 0xfff0); // JMP 0000:0800
+        var board = new BoardMemory(2, rom);
+        var cpu = new Processor(board);
+        int rows = 0;
+        int executions = 0;
+        Span<byte> immediate = stackalloc byte[4];
+        foreach (string line in File.ReadLines(path))
+        {
+            string[] fields = line.Split(' ');
+            int operation = int.Parse(fields[0]);
+            int bits = int.Parse(fields[1]);
+            byte carry = fields[2] == "1" ? (byte)0xf9 : (byte)0xf8; // STC or CLC
+            uint left = Convert.ToUInt32(fields[3], 16);
+            uint right = Convert.ToUInt32(fields[4], 16);
+            uint expected = Convert.ToUInt32(fields[5], 16);
+            uint expectedFlags = Convert.ToUInt32(fields[6], 16);
+            uint flagMask = Convert.ToUInt32(fields[7], 16);
+            uint operandMask = bits == 16 ? 0xffffu : uint.MaxValue;
+            uint untouchedHighWord = 0xcafe0000u & ~operandMask;
+            byte opcode = (byte)(operation * 8);
+            byte groupRegister = (byte)(0xc0 + opcode);
+            BinaryPrimitives.WriteUInt32LittleEndian(immediate, right);
+            ReadOnlySpan<byte> fullImmediate = immediate[..(bits / 8)];
+
+            CheckScalarForm("reg,reg", [(byte)(opcode + 1), 0xd8], memoryDestination: false);
+            CheckScalarForm("reg,mem", [(byte)(opcode + 3), 0x06, 4, 2], memoryDestination: false);
+            CheckScalarForm("mem,reg", [(byte)(opcode + 1), 0x1e, 0, 2], memoryDestination: true);
+            CheckScalarForm("acc,imm", [(byte)(opcode + 5), .. fullImmediate], memoryDestination: false);
+            CheckScalarForm("group reg,imm", [0x81, groupRegister, .. fullImmediate], memoryDestination: false);
+            CheckScalarForm("group mem,imm", [0x81, (byte)(opcode + 6), 0, 2, .. fullImmediate], memoryDestination: true);
+            if ((unchecked((uint)(sbyte)right) & operandMask) == right)
+                CheckScalarForm("group mem,imm8", [0x83, (byte)(opcode + 6), 0, 2, (byte)right], memoryDestination: true);
+            rows++;
+
+            void CheckScalarForm(string form, ReadOnlySpan<byte> instruction, bool memoryDestination)
+            {
+                Span<byte> operands = stackalloc byte[8];
+                BinaryPrimitives.WriteUInt32LittleEndian(operands, left | untouchedHighWord);
+                BinaryPrimitives.WriteUInt32LittleEndian(operands[4..], right);
+                board.LoadRam(0x200, operands);
+                // Read full EAX and EBX before applying the requested operand width.
+                board.LoadRam(0x800, [0x66, 0xa1, 0, 2, 0x66, 0x8b, 0x1e, 4, 2, carry]);
+                uint instructionAddress = 0x80a;
+                if (bits == 32)
+                    board.WriteByte(instructionAddress++, 0x66);
+                board.LoadRam(instructionAddress, instruction);
+                cpu.Reset();
+                for (int step = 0; step < 4; step++)
+                    cpu.Step();
+                cpu.ExecuteInstruction();
+
+                uint memory = 0;
+                for (int index = 0; index < 4; index++)
+                    memory |= (uint)board.ReadByte(0x200u + (uint)index) << (index * 8);
+                uint expectedRegister = (memoryDestination ? left : expected) | untouchedHighWord;
+                uint expectedMemory = (memoryDestination ? expected : left) | untouchedHighWord;
+                if (cpu.GeneralRegisters[0] != expectedRegister || cpu.GeneralRegisters[3] != right ||
+                    memory != expectedMemory || (cpu.EFlags & flagMask) != expectedFlags ||
+                    cpu.Eip != instructionAddress + instruction.Length)
+                    throw new InvalidOperationException(
+                        $"Native scalar row {rows + 1} ({line}), {form}: " +
+                        $"EAX={cpu.GeneralRegisters[0]:X8}, EBX={cpu.GeneralRegisters[3]:X8}, " +
+                        $"memory={memory:X8}, flags={cpu.EFlags:X8}, EIP={cpu.Eip:X4}.");
+                executions++;
+            }
+        }
+        if (rows != 7296)
+            throw new InvalidDataException($"Expected 7,296 native scalar vectors, found {rows}.");
+        Console.WriteLine($"PASS {rows:N0} native scalar vectors in {executions:N0} instruction executions");
+    }
+
     public static void ExhaustiveByteArithmetic()
     {
         // The oracle uses signed and unsigned widened arithmetic and a separate nibble calculation.
