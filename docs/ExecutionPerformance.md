@@ -518,3 +518,19 @@ The REP ROMs report execution boundaries and include individual string elements.
 The same Release CLI booted a fresh copy of the stock Debian disk with native TAP, unrestricted affinity and 1.9% host CPU utilization before launch. The Linux watchdog marked TSC unstable and selected PIT at guest monotonic 13.156 s. The observer received `/init` at 460.422 host seconds, the serial-device job at 644.266 s and coldplug start at 664.625 s. The corresponding guest times were 314.120, 497.716 and 517.946 s. The serial job appeared 9.312 host seconds earlier than in the write-cache replay. These two runs used different clocksource histories and provide single observations for each revision.
 
 The timeout reached the observer 90.656 host seconds after the serial-job marker. The console then reported the getty dependency failure, coldplug completion and root-system udev daemon startup, in that order. The observer continued for 120 seconds after detecting the timeout in the recorded serial stream and closed the disposable guest with exit status 42. Serial login, authenticated networking and cold persistence could not be exercised in this real-time run. Serial SHA-256 `a4fa8ad6307c868794083e3d1deaf6a6eb4c70f42ce7af13789ad220a3597f92`, timeline SHA-256 `fb68645f02770b10ee499891ae90deebce9cb55cec387eaca680ffc0f31e382d`.
+
+## Focused cumulative WSL2 checks
+
+The same archived production source passed all 73 directed groups in Release under Ubuntu WSL2. The TLB invalidation, PAE, REP interrupt and paged VM86 interrupt ROMs passed the pinned snapshots and independent QEMU 8.2.2 comparisons. Full WSL2 clock-mode and stock Debian acceptance testing remains scheduled for the final cumulative revision. Checks SHA-256 `45d2e634e5cb032b10f4cbe6a1fde882e8c3f4e5a6d43e18d5a5a52b89f61a5f`, build and check transcript SHA-256 `0633ce3b4e1e8aff1d793748d1146cc272586dd316f7dfdacd74d0c8e8a0db11`.
+
+Four alternating pairs per warmed ROM used the same work and qualified baseline `3aaa05891afe01a08a01e55a1908444ce7a68faa` as the Windows comparison. The Stage 1 test used two alternating 450-million-boundary Release pairs with the pinned validation initramfs. All comparable state matched, as did the Stage 1 serial bytes. Programs ran serially with unrestricted affinity and 0.0–3.2% reported WSL2 CPU utilization before each measurement.
+
+| Workload | Qualified baseline | Cumulative WSL2 | Elapsed change |
+|---|---:|---:|---:|
+| Paged read-modify-write | 2.103 s | 1.811 s | −13.9% |
+| Paged REP STOSB | 2.195 s | 1.423 s | −35.1% |
+| Paged REP STOSD | 2.197 s | 1.396 s | −36.5% |
+| Warmed unpaged memory | 0.632 s | 0.635 s | +0.5% |
+| Fixed Stage 1 checkpoint | 16.805 s | 15.084 s | −10.2% |
+
+Both hosts showed improvements in the paged workloads. The small WSL2 unpaged mean change is within the observed run-to-run spread. Stage 1 checkpoint state and serial SHA-256 `b874818e95d299012db8aa5ff35898a5457327a94befd2da10a8727721afa9e8`. Raw WSL2 timing SHA-256 values in table order `0f56f8ffffc2fdfeff5215c2f3f96dcb3c270c171ade57183dd0f79ce2a7ef0e`, `fab3cc967f4bd668e27fed52a7517fd5d580e3ea09daf9f327edd7b0951e9d1c`, `26ab7bb116c3e2ae89063a870c881dd9437d71603040869086feb295e56de4fc`, `58193df30812920f41e1302820e0b05d342af0d6a29ff2ac8fcee9c3fab9b6d6`, `5151428d80e6d6c1f6cb2a5efc10bf4be0cc3f0fd9619a8d375e34410d16efad`.

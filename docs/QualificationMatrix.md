@@ -109,3 +109,5 @@ The later instruction-page and string changes passed their focused Windows and W
 At cumulative source `5b008d5ac9a3f919dd52e033cf216a205d3fbff7`, native Windows passed the full directed and arithmetic reference suites, Stage 1 in both modes, firmware, persistent ATA, the isolated native TAP and loopback tests, and host clock and wake checks. [Cumulative Windows checks](ExecutionPerformance.md#cumulative-windows-checks).
 
 The same cumulative Windows CLI reproduced the stock real-time serial-device timeout. Coldplug finished and the udev daemon started afterward. No login appeared during the follow-up observation. Stock Debian real-time acceptance remains open. [Cumulative Windows stock replay](ExecutionPerformance.md#cumulative-windows-stock-realtime-replay).
+
+The focused WSL2 cumulative run at `5b008d5ac9a3f919dd52e033cf216a205d3fbff7` passed 73 directed groups, four pinned and independent QEMU ROM comparisons and the fixed Stage 1 state and serial check. The final cumulative WSL2 qualification remains open. [Focused WSL2 checks](ExecutionPerformance.md#focused-cumulative-wsl2-checks).
