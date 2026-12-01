@@ -97,3 +97,5 @@ Final production revision `3aaa05891afe01a08a01e55a1908444ce7a68faa` was built i
 | Stock Debian real time | Reached systemd. The serial device wait expired, the getty dependency failed and serial login stayed unavailable during the subsequent 120-second observation. | Same stock dependency failure. |
 
 Deterministic timing is provisionally qualified for stock Debian on both hosts. Real-time stock Debian authentication, networking and cold persistence remain open. Final source acceptance is reserved to the owner.
+
+An unrestricted Windows replay of the qualified baseline and a separate diagnostic build reproduced the serial-device timeout. Board time and PIC IRQ0 activity continued through the observed startup window. The replay adds diagnostic evidence for the outstanding real-time case. [Real-time userspace profiling](ExecutionPerformance.md#real-time-userspace-profiling).

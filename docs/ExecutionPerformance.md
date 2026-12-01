@@ -330,3 +330,26 @@ For managed stacks on Windows, attach `dotnet-trace collect --profile dotnet-sam
 The native Windows baseline replay used the qualified CLI assembly, normal scheduling, a fresh golden disk copy and the existing isolated TAP. The serial trace records `/init` at guest monotonic 340.850416 s, the serial-device job at 543.029175 s and coldplug at 565.316648 s. Root filesystem remount finished at 608.401710 s and journald started at 615.503209 s. The stock serial-device wait expired and the getty dependency failed. The observer closed the disposable guest after another 120 host seconds without a login. Serial SHA-256 `1f16806317f9b5d19c319d3d3b5feca5fdbab5897ca79fdcd1a0ae8e0a10d8a6`.
 
 The 100-second Windows EventPipe capture started when the observer read the serial-job marker from the harness log. The main sampled worker was attributed overwhelmingly to a runtime polling frame, `Thread.<PollGC>g__PollGCWorker`, with some samples in the interpreter. This capture provides insufficient method attribution to rank emulator costs. The separate counter replay supplies guest throughput, elapsed time and IRQ0 observations across the startup markers. EventPipe trace SHA-256 `8be876209ec78e92cd0c08a9914a8a356e1c088ae554a37d7c2eab75ec79036a`. Speedscope SHA-256 `5ced78b5bd8229f3bb332e1c277e9cedc256245b61b6b4246872bd9fcc5e34c7`.
+
+The counted Windows replay on the same Ryzen 9 5950X left affinity unrestricted and started at 1.8% host CPU utilization. It reached `/init` at guest time 321.397 s. The harness received the serial-device job and coldplug markers 669.344 and 691.188 host seconds after launch. It received the timeout 90.926 seconds after the serial job and 69.085 seconds after coldplug. Each window below uses the first and last complete counter snapshots within the corresponding marker interval. Diagnostic code adds overhead, so these rates describe the counted run.
+
+| Observation | Serial job to timeout | Coldplug to timeout |
+|---|---:|---:|
+| Host monotonic interval, s | 81.993 | 61.903 |
+| Board elapsed time, s | 81.993 | 61.903 |
+| Host process CPU time, s | 81.766 | 61.766 |
+| Execution boundaries | 1,073,741,824 | 805,306,368 |
+| Retired guest instructions | 967,346,241 | 712,348,590 |
+| REP continuations | 106,322,416 | 92,894,269 |
+| PAE walks | 288,033,238 | 232,830,956 |
+| Read translation misses | 13,731,423 | 10,608,494 |
+| Linear writes | 261,155,711 | 211,652,337 |
+| Operand decodes | 686,219,038 | 487,209,454 |
+| Device advances | 97,063,918 | 73,259,572 |
+| PIC IRQ0 rising inputs | 20,456 | 15,443 |
+| IRQ0 rising inputs with a request pending | 109 | 91 |
+| PIC IRQ0 acknowledgements | 20,347 | 15,352 |
+
+The longer window processed 13.10 million boundaries and retired 11.80 million guest instructions per second. The process used nearly one full host CPU, sampled the clock on every boundary and reported zero idle boundaries. It allocated 9.30 MB without any observed collections and ended at 142.5 MiB RSS. The PIC counters describe the rising inputs that reached the PIC and its acknowledgements. They do not count edges coalesced by the PIT before signaling the PIC. Steady board time and the observed IRQ0 activity focus the next experiment on execution capacity, while the exact cause of udev's missed deadline remains open. Linear writes and write-intent walks are recurring work in this window, and a cache for successful write translations is the first candidate. A controlled Release replay of any retained implementation must determine whether reducing that work changes the real-time outcome.
+
+Systemd reported the coldplug job finished and the udev daemon started after the serial-device timeout. No getty appeared during the 120 seconds of observation after the timeout was detected. Serial SHA-256 `abb36d5dbf6017443f7caf82492f8689eff677b3d23593de672e94ce85ac5cb9`, timeline SHA-256 `595f5c6e3669f62bd4d00f0529318b40b136c0c567ae7436fdd27dec66af821b`, counter stream SHA-256 `d2a43a4e7546a50846c64d63c3b685d7fa58c15027b639b0a3c305ae47870a36`.
