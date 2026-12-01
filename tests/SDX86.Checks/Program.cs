@@ -4,6 +4,14 @@ using System.Buffers.Binary;
 using Turtel.X86;
 using System.Text.Json;
 
+if (args is ["--benchmark-rom", string benchmarkPath, string warmupCount, string measuredCount] &&
+    int.TryParse(warmupCount, out int warmup) && warmup >= 0 &&
+    int.TryParse(measuredCount, out int measured) && measured > 0)
+{
+    RomBenchmark.Run(benchmarkPath, warmup, measured);
+    return 0;
+}
+
 if (args is ["--rom", string path])
 {
     PrintRomSnapshot(path);

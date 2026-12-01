@@ -9,6 +9,7 @@ import zipfile
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path, help="New directory for the instrumented source tree")
 parser.add_argument("--revision", default="8c430fe3202f6a9bd6157a031bf3fb353ce79e05")
+parser.add_argument("--read-cache", action="store_true", help="Count hits and misses in a revision with the read cache")
 args = parser.parse_args()
 tree = args.output
 if tree.exists():
@@ -26,14 +27,23 @@ def edit(file, before, after):
     path.write_text(code.replace(before, after), encoding="utf-8")
 
 
-fields = ("Steps", "Retired", "PagedSteps", "Faults", "Fetches", "SamePageFetches",
-          "Walks", "PaeWalks", "Reads", "Writes", "ReadBytes", "WriteBytes",
-          "OperandDecodes", "Pushes", "Pops", "RepContinuation", "DeviceAdvances",
-          "Irqs", "BusByteReads", "BusByteWrites", "BusAlignedReads")
-cpu_fields = fields[:16]
+cpu_fields = ("Steps", "Retired", "PagedSteps", "Faults", "Fetches", "SamePageFetches",
+              "Walks", "PaeWalks", "Reads", "Writes", "ReadBytes", "WriteBytes",
+              "OperandDecodes", "Pushes", "Pops", "RepContinuation")
+if args.read_cache:
+    cpu_fields += ("TlbHits", "TlbMisses")
+machine_fields = ("DeviceAdvances", "Irqs")
+bus_fields = ("BusByteReads", "BusByteWrites", "BusAlignedReads")
+fields = cpu_fields + machine_fields + bus_fields
 insert = "    public ulong " + ", ".join("Profile" + f for f in cpu_fields) + ";"
 edit("Turtel.X86/Processor.Paging.cs", "    private const uint WriteProtect",
      insert + "\n    public readonly ulong[] ProfileOpcodes = new ulong[256];\n\n    private const uint WriteProtect")
+if args.read_cache:
+    edit("Turtel.X86/Processor.Paging.cs", "        if (entry.Tag != tag)\n        {",
+         "        if (entry.Tag != tag)\n        {\n            ProfileTlbMisses++;")
+    edit("Turtel.X86/Processor.Paging.cs", "        return entry.Frame | (address & PageMask);",
+         "        else\n        {\n            ProfileTlbHits++;\n        }\n"
+         "        return entry.Frame | (address & PageMask);")
 for file, signature, update in (
     ("Faults", "        if (Shutdown)", "        ProfileSteps++;\n        if ((Cr0 & PagingEnable) != 0) ProfilePagedSteps++;"),
     ("Faults", "            DeliverFault(fault);", "            ProfileFaults++;"),
@@ -74,7 +84,7 @@ edit("SDX86.Cli/Program.cs", "        ulong steps = 0;", """        using var pr
         ulong nextSample = 65536;
         ulong steps = 0;""")
 counters = ", ".join(f"{obj}.Profile{field}" for obj, group in
-                     (("cpu", fields[:16]), ("machine", fields[16:18]), ("machine.Memory", fields[18:]))
+                     (("cpu", cpu_fields), ("machine", machine_fields), ("machine.Memory", bus_fields))
                      for field in group)
 names = ", ".join('"' + field + '"' for field in fields)
 edit("SDX86.Cli/Program.cs", "            bool transmitted = false;", """            if (steps >= nextSample)
