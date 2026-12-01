@@ -77,6 +77,7 @@ FIXTURES = {
     "real-mode-mov.asm": (0x801, False, False),
     "real-mode-arithmetic.asm": (0x801, False, False),
     "real-mode-clocks.asm": (0x801, False, False),
+    "real-mode-rep-interrupt.asm": (0x801, False, False),
     "real-mode-decimal.asm": (0x801, False, False),
     "real-mode-system-tables.asm": (0x801, False, False),
     "real-mode-stack-frames.asm": (0x801, False, False),
@@ -89,6 +90,7 @@ FIXTURES = {
     "protected-paging.asm": (0xF0801, False, False),
     "protected-pae.asm": (0xF0801, False, False),
     "uart-registers.asm": (0x801, True, False),
+    "real-mode-uart-interrupt.asm": (0x801, True, False),
     "real-mode-atomic.asm": (0x801, False, False),
     "real-mode-bits.asm": (0x801, False, False),
     "real-mode-x87.asm": (0x801, False, False),
@@ -110,6 +112,7 @@ FIXTURES = {
     "real-mode-segments.asm": (0x801, False, False),
     "real-mode-x87-integer.asm": (0x801, False, False),
     "real-mode-x87-formats.asm": (0x801, False, False),
+    "real-mode-x87-specials.asm": (0x801, False, False),
     "protected-x87-faults.asm": (0xF0801, False, False),
     "real-mode-x87-data.asm": (0x801, False, False),
     "real-mode-x87-aliases.asm": (0x801, False, False),
@@ -121,7 +124,8 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
     with tempfile.TemporaryDirectory() as directory:
         rom = pathlib.Path(directory) / "test.bin"
         subprocess.run([options.nasm, "-f", "bin", str(source), "-o", str(rom)], check=True)
-        clock_driven = source.name in {"real-mode-clocks.asm", "paged-virtual-8086-interrupt.asm"}
+        clock_driven = source.name in {"real-mode-clocks.asm", "paged-virtual-8086-interrupt.asm",
+                                       "real-mode-rep-interrupt.asm", "real-mode-uart-interrupt.asm"}
         mode = "--clock-rom" if clock_driven else "--rom"
         observed = subprocess.check_output([options.dotnet, str(checks), mode, str(rom)], text=True)
         actual = json.loads(observed)
@@ -194,6 +198,19 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
             if reference["EAX"] == 0:
                 print("QEMU overwrote the live destination with the empty source's old value")
                 reference["EAX"] = 0x3f800000
+        if source.name == "real-mode-x87-specials.asm":
+            if actual["memory"] != [1, 0, 1, 0, 2, 0, 4, 0] or actual["ESI"] != 1:
+                raise SystemExit(f"Incorrect x87 special operand or status result: {actual}")
+            if reference["memory"][4] == 0:
+                print("QEMU omitted the denormal operand status bit for extended FADDP")
+                reference["memory"][4] = 2
+        if source.name == "real-mode-rep-interrupt.asm":
+            if actual["memory"] != [1, 1, 1, 1, 0x5a, 0x5a, 0, 0]:
+                raise SystemExit(f"IRQ0 must restart the incomplete REP STOSB: {actual}")
+            # The TCG timer did not interrupt the REP; both engines completed the same stores.
+            if reference["memory"][:4] == [0, 1, 0, 1]:
+                print("QEMU delivered IRQ0 after the last REP iteration with the following IP")
+                reference["memory"][:4] = [1, 1, 1, 1]
 
         if len(reference) != 10 or len(reference["memory"]) != 8 or actual != reference:
             raise SystemExit(f"Snapshot mismatch in {source.name}\nTurtel: {actual}\nQEMU:   {reference}")

@@ -1,6 +1,6 @@
 # Stage 1 and 2 qualification matrix
 
-The [specification](DevelopmentSpecification.md) governs acceptance. The [engineering log](EngineeringLog.md) records individual contracts, exact tool and fixture versions, test results and outstanding evidence. The [processor profile](ProcessorProfile.md) tracks instruction and system coverage. G0, G1 and G2 remain open.
+The [specification](DevelopmentSpecification.md) governs acceptance. The [engineering log](EngineeringLog.md) records exact tool and fixture versions, test results and outstanding evidence. The [processor profile](ProcessorProfile.md) tracks instruction and system coverage. G0 and G1 are provisionally accepted. G2 remains open. The planned disk, BIOS and network interfaces are in the [Stage 2 platform contracts](Stage2Contracts.md).
 
 ## Stage 1
 
@@ -8,14 +8,14 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 |---|---|---|
 | S1-01 | Demonstrated on Windows and Ubuntu WSL2 | The production CLI booted the pinned Linux 6.1.175 bzImage through the documented 32-bit entry. |
 | S1-02 | Demonstrated on Windows and Ubuntu WSL2 | Both boots initialized memory management and reached userspace. The Windows early log captures memory-zone setup, supervisor write protection and SLUB. |
-| S1-03 | Demonstrated on Windows and Ubuntu WSL2 | Linux counted over 7,400 IRQ0 deliveries and scheduled the parent and child in the validation program. The earlier verbose-boot clocksource watchdog skew remains unexplained. |
+| S1-03 | Demonstrated on Windows and Ubuntu WSL2 | Linux counted over 7,300 IRQ0 deliveries and scheduled the validation program's parent and child. A verbose boot selects one-shot PIT timing while Linux's PIT clocksource still assumes periodic mode. The watchdog warning is documented under timing diagnostics. |
 | S1-04 | Demonstrated on Windows and Ubuntu WSL2 | The unmodified Linux kernel started BusyBox 1.36.1. |
 | S1-05 | Demonstrated on Windows and Ubuntu WSL2 | The production CLI took commands through COM1 and returned their output to the host. |
 | S1-06 | Demonstrated on Windows and Ubuntu WSL2 | The guest check forks, runs the child and waits for its exit. Multiple shell commands also ran to completion. |
 | S1-07 | Demonstrated on Windows and Ubuntu WSL2 | The shell wrote and read /tmp/ticks in the initramfs. |
 | S1-08 | Demonstrated on Windows and Ubuntu WSL2 | The guest validated integer results and the raw x87 1/3 result. Scoped x87 qualification is tracked in S1-10. |
 | S1-09 | Demonstrated on Windows and Ubuntu WSL2 | The guest verified its ring-3 selector, copy-on-write isolation and the Linux signal from ring-3 HLT. |
-| S1-10 | Partial | 55 directed groups and 40 QEMU ROMs pass, with recorded oracle differences. The matrix includes paged task restart and VM86 IRQ entry. Complete remaining x87, peripheral and combined CPU-event coverage. |
+| S1-10 | Provisionally qualified | Independent evidence covers decoder and scalar operations, protected/VM86 transitions, classic/PSE/PAE paging, exceptions and restart, x87 numeric and architectural state, PIC/PIT/RTC/UART device behavior and deterministic scheduling. G1 records the exact suite totals and residual uncertainties. |
 | S1-11 | Demonstrated on Windows and Ubuntu WSL2 | Two fresh Linux-host fixture builds agreed. The pinned kernel reached an interactive shell on both hosts with the base and validation archives. |
 | S1-12 | Demonstrated for the fixture boot path | Upstream Linux and BusyBox build from verified sources with configuration changes. The supplemental archive adds an original guest check program. Owner source review remains pending. |
 

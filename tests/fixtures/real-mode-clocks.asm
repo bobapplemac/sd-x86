@@ -24,6 +24,15 @@ org 0
     sti
     hlt                           ; wake only when the counter reaches zero
     cli
+    mov al, 0x38                  ; mode 4, software-triggered strobe
+    out 0x43, al
+    mov ax, 500
+    out 0x40, al
+    mov al, ah
+    out 0x40, al
+    sti
+    hlt                           ; a second IRQ on the strobe's rising edge
+    cli
     mov al, 0xff
     out 0x21, al
 
