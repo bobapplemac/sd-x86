@@ -212,3 +212,16 @@ The cumulative Windows run used a fresh golden disk copy, native TAP and the nor
 The Ubuntu WSL2 run likewise used a fresh copy, private TAP and the stock firmware and kernel. Linux selected PIT. Systemd queued the serial device at guest monotonic 528.001849 s and began coldplug at 551.043162 s. The device and getty dependency failed. No login appeared during the additional 120 host seconds of observation and the disposable guest stopped. Serial SHA-256 `7f0f87458d1cc879c5b6a979a9bca0e0f6d77299f914c8142e8f3a820c4cd79a`. Both replay processes used logical CPU 8 with the benchmark and qualification workloads serialized.
 
 The native Windows timing diagnostic used the existing Stage 1 validation kernel and initrd with `clocksource=pit tsc=unstable` appended to that invocation. Linux confirmed PIT as the clocksource. A two-second sleep measured 2.001143 guest seconds and 2.031 host seconds between the serial markers. The trace checks elapsed time through the selected fallback in the diagnostic fixture. The Debian boots used the unchanged stock command line. The exact cause of the stock dependency delay remains unproven. The earlier constrained QEMU boots show that a low instruction rate relative to guest time can reproduce it. Serial SHA-256 `8ebe21c01249b69ca13ff9561274de1c1cd3ee55185af05045f4631ce08a9aa5`.
+
+### Stock Debian deterministic replay
+
+Both hosts booted fresh copies through SD-BIOS and Debian GRUB, authenticated over serial, compiled and ran the C test, installed and ran verified Debian `hello` 2.10-3 i386, and passed ICMP and independent authenticated SSH in both directions. Windows used the dedicated TAP-Windows6 adapter and WSL2 used the private Linux TAP. Each guest shut down normally, re-opened the same image for a fresh firmware boot, reauthenticated and read back the ext4 marker. Each guest then shut down normally a second time. Independent e2fsprogs 1.47.0 `debugfs` read the marker from both closed images.
+
+| Host | Cold boot to getty | Guest C compile and run | Second cold boot to getty |
+|---|---:|---:|---:|
+| Windows x64 | 544.516 s | 15.438 s | 550.672 s |
+| Ubuntu WSL2 | 570.073 s | 17.093 s | 585.338 s |
+
+Windows and WSL2 serial SHA-256 `bd9dfa052edf6ef5438f5379bf109a46344299454d4403e36af744f8b8c7efe1` and `805ffc2e86413d6774008678b248be303b568a87aae37a23687fcba0b9c46394`. The harness transcript SHA-256 values are `32315ae5366170abba7ffd232cfb311b9021baa7253670bc8d8f9af49aa81359` and `21bd3e3f8118dc5dc3f4643d405d4aa85db4b8800a9c350e510c32778fc0d5b4`. See the [Debian fixture](DebianFixture.md) for full reproduction.
+
+Independent QEMU 8.2.2 and SeaBIOS 1.16.3 repeated the normal Debian qualification on a separate copy. The first and second gettys arrived in 28.787 and 29.104 seconds and the C workload took 1.241 seconds. Serial SHA-256 `17d75a1066b7815e15d59191f0c7ec9649d19f386f8c6f8f0493e7a159228d13`. The original golden disk retained SHA-256 `706406e76cc9ac5dac2b5c027a78a2320258ed75e005c470368c450ac6a608de` after all replays.
