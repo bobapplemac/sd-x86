@@ -9,6 +9,7 @@ public sealed class AtMachine
     public const uint TimeStampTicksPerClock = 100;
 
     private uint clocksIntoTick;
+    private bool nmiPending;
 
     public AtMachine(int ramMiB = BoardMemory.DefaultRamMiB, ReadOnlySpan<byte> systemRom = default,
         DateTime? utcEpoch = null)
@@ -22,6 +23,9 @@ public sealed class AtMachine
     public AtPortBus Ports { get; }
     public Processor Processor { get; }
     public ulong Tick { get; private set; }
+
+    /// <summary>Latches a board NMI request for delivery at an eligible boundary.</summary>
+    public void RequestNmi() => nmiPending = true;
 
     /// <summary>Processes one CPU boundary or an idle device deadline.</summary>
     /// <returns>Whether virtual execution could advance without new host input.</returns>
@@ -37,6 +41,13 @@ public sealed class AtMachine
         }
 
         Processor.SetLegacyFloatingPointErrorIgnored(Ports.IgnoreFloatingPointError);
+        if (nmiPending && !Ports.NmiMasked && Processor.DeliverNonMaskableInterrupt())
+        {
+            nmiPending = false;
+            AdvanceCpuBoundary();
+            return true;
+        }
+
         if (Processor.CanAcceptMaskableInterrupt && Ports.Pic.InterruptPending)
         {
             Processor.DeliverMaskableInterrupt(Ports.Pic.Acknowledge());

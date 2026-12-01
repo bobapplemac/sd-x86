@@ -81,6 +81,27 @@ public sealed partial class Processor
             next = NearTarget(unchecked(next + (uint)displacement), operandBytes);
     }
 
+    private void ExecuteLoop(byte opcode, int operandBytes, bool address32, ref uint next)
+    {
+        int displacement = FetchRelativeDisplacement(ref next, 1);
+        int countBytes = address32 ? 4 : 2;
+        uint count = ReadRegister(1, countBytes);
+        if (opcode == 0xe3)
+        {
+            if (count == 0)
+                next = NearTarget(unchecked(next + (uint)displacement), operandBytes);
+            return;
+        }
+
+        count = unchecked(count - 1);
+        if (!address32)
+            count = (ushort)count;
+        bool zero = (EFlags & Zero) != 0;
+        if (count != 0 && (opcode == 0xe2 || zero == (opcode == 0xe1)))
+            next = NearTarget(unchecked(next + (uint)displacement), operandBytes);
+        WriteRegister(1, countBytes, count);
+    }
+
     private int FetchRelativeDisplacement(ref uint next, int bytes)
     {
         uint encoded = FetchImmediate(ref next, bytes);

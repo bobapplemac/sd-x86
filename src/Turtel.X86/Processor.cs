@@ -43,7 +43,7 @@ public sealed partial class Processor
         Shutdown = false;
         pendingString = null;
         TimeStampCounter = 0;
-        interruptInhibition = 0;
+        ResetInterruptState();
         ResetTaskRegisters();
         ResetDebugRegisters();
         ResetFloatingPoint();

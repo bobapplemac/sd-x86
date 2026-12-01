@@ -37,7 +37,7 @@ public sealed partial class Processor
             case Segment.Es: Es = state; break;
             case Segment.Ss:
                 Ss = state;
-                interruptInhibition = 2;
+                interruptInhibition = stackSegmentInhibition = 2;
                 break;
             case Segment.Ds: Ds = state; break;
             case Segment.Fs: Fs = state; break;

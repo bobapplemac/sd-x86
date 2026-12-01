@@ -70,6 +70,7 @@ def qemu_snapshot(command, rom, data_directory, halted_eip, serial):
 FIXTURES = {
     "real-mode-mov.asm": (0x801, False, False),
     "real-mode-arithmetic.asm": (0x801, False, False),
+    "real-mode-loops.asm": (0x801, False, False),
     "real-mode-control.asm": (0x801, False, False),
     "real-mode-multiply.asm": (0x801, False, False),
     "protected-paging.asm": (0xF0801, False, False),
@@ -79,6 +80,7 @@ FIXTURES = {
     "real-mode-bits.asm": (0x801, False, False),
     "real-mode-x87.asm": (0x801, False, False),
     "protected-descriptor-queries.asm": (0xF0801, False, False),
+    "protected-io-bitmap.asm": (0xF0801, True, False),
     "protected-privilege.asm": (0xF0801, False, False),
     "protected-page-fault.asm": (0xF0801, False, True),
     "real-mode-debug.asm": (0x801, False, False),

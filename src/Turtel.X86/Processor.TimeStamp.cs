@@ -13,7 +13,7 @@ public sealed partial class Processor
     private void ReadTimeStampCounter()
     {
         if ((Cr4 & TimeStampDisable) != 0 && CurrentPrivilegeLevel != 0)
-            throw new NotSupportedException("Delivery of a timestamp-counter privilege fault is not implemented.");
+            throw new CpuFault(13, 0, "CR4.TSD restricts RDTSC to ring zero.");
 
         ReadTimeStampValue();
     }

@@ -145,6 +145,52 @@ internal static class InterruptChecks
             "Vector delivery clears GD so the original debug register read can restart.");
     }
 
+    public static void NmiMaskAndInterruptShadow()
+    {
+        byte[] rom = new byte[65_536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+        byte[] program =
+        [
+            0xbc, 0, 0x90, // MOV SP,9000h
+            0xfa, 0xf4,    // CLI; HLT
+            0x8e, 0xd3,    // MOV SS,BX (BX is initially zero)
+            0xbb, 0x34, 0x12,
+            0xf4
+        ];
+        program.CopyTo(rom, 0);
+        new byte[] { 0x40, 0xcf }.CopyTo(rom, 0x100); // INC AX; IRET.
+        var machine = new AtMachine(2, rom);
+        machine.Memory.LoadRam(8, [0, 1, 0, 0xf0]);
+        Processor cpu = machine.Processor;
+        for (int step = 0; step < 4; step++)
+            machine.Advance();
+
+        machine.Ports.Write(0x70, 1, 0x80);
+        machine.RequestNmi();
+        Require(!machine.Advance() && cpu.Halted, "The RTC NMI mask must hold a pending request.");
+        machine.Ports.Write(0x70, 1, 0);
+        machine.Advance();
+        Require(!cpu.Halted && cpu.Eip == 0x100 && !cpu.CanAcceptMaskableInterrupt,
+            "NMI must wake the processor independently of IF.");
+
+        machine.RequestNmi();
+        machine.Advance();
+        Require(cpu.Eip == 0x101 && cpu.GeneralRegisters[0] == 1, "NMI delivery must be blocked during the handler.");
+        machine.Advance(); // IRET
+        machine.Advance();
+        Require(cpu.Eip == 0x100, "IRET must release the queued second NMI.");
+        machine.Advance();
+        machine.Advance();
+
+        machine.Advance(); // MOV SS
+        machine.RequestNmi();
+        machine.Advance(); // MOV BX,1234h
+        Require(cpu.Eip == 10 && cpu.GeneralRegisters[3] == 0x1234,
+            "The stack-segment shadow must let the following instruction complete before accepting NMI.");
+        machine.Advance();
+        Require(cpu.Eip == 0x100, "NMI must be eligible after the stack-segment shadow.");
+    }
+
     public static void ByteAndWidePortIo()
     {
         byte[] image = new byte[65536];

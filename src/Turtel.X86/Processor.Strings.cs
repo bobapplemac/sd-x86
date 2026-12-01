@@ -53,12 +53,12 @@ public sealed partial class Processor
         switch (operation)
         {
             case 0x6c: // INS
-                RequireIoPrivilege();
+                RequireIoPrivilege((ushort)registers[2], bytes);
                 uint input = ports?.Read((ushort)registers[2], bytes) ?? uint.MaxValue;
                 WriteOperand(to, bytes, input);
                 break;
             case 0x6e: // OUTS
-                RequireIoPrivilege();
+                RequireIoPrivilege((ushort)registers[2], bytes);
                 uint output = ReadOperand(from, bytes);
                 ports?.Write((ushort)registers[2], bytes, output);
                 break;

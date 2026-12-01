@@ -75,6 +75,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(InterruptChecks.ProtectedInterruptAndTrapGateFrames), InterruptChecks.ProtectedInterruptAndTrapGateFrames),
     (nameof(InterruptChecks.DoubleFaultFrameAndShutdownReset), InterruptChecks.DoubleFaultFrameAndShutdownReset),
     (nameof(InterruptChecks.GeneralDetectFaultRestartsDebugRegisterAccess), InterruptChecks.GeneralDetectFaultRestartsDebugRegisterAccess),
+    (nameof(InterruptChecks.NmiMaskAndInterruptShadow), InterruptChecks.NmiMaskAndInterruptShadow),
     (nameof(InterruptChecks.ByteAndWidePortIo), InterruptChecks.ByteAndWidePortIo),
     (nameof(ControlTransferChecks.LoadsLocalAndTaskDescriptors), ControlTransferChecks.LoadsLocalAndTaskDescriptors),
     (nameof(UartChecks.DivisorAndTransmitTiming), UartChecks.DivisorAndTransmitTiming),
@@ -123,8 +124,8 @@ static void PrintRomSnapshot(string path)
     var cpu = new Processor(board, new AtPortBus(board));
     for (int steps = 0; cpu.InstructionLinearAddress != 0xf0800; steps++)
     {
-        if (steps == 100)
-            throw new InvalidOperationException("The ROM did not reach the fixture endpoint.");
+        if (steps == 256 || cpu.Shutdown)
+            throw new InvalidOperationException($"The ROM stopped at {cpu.Cs.Selector:X4}:{cpu.Eip:X8} after {steps} steps (shutdown={cpu.Shutdown}).");
         cpu.Step();
     }
 

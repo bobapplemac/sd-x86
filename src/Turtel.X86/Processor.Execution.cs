@@ -194,6 +194,9 @@ public sealed partial class Processor
                 if (!ExecuteX87(opcode, operandBytes, address32, segmentOverride, ref next))
                     return;
                 break;
+            case >= 0xe0 and <= 0xe3: // LOOPcc and JCXZ/JECXZ
+                ExecuteLoop(opcode, operandBytes, address32, ref next);
+                break;
             case >= 0xe4 and <= 0xe7 or >= 0xec and <= 0xef: // IN/OUT
                 ExecutePortIo(opcode, operandBytes, ref next);
                 break;
@@ -252,6 +255,8 @@ public sealed partial class Processor
     {
         if (interruptInhibition != 0)
             interruptInhibition--;
+        if (stackSegmentInhibition != 0)
+            stackSegmentInhibition--;
     }
 
     private static bool CanDecodeLockedOpcode(byte opcode) =>

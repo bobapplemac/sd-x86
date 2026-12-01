@@ -10,6 +10,8 @@ public sealed partial class Processor
 
     // Set to two while executing STI or MOV SS. Retirement counts down the current instruction.
     private int interruptInhibition;
+    private int stackSegmentInhibition;
+    private bool nmiBlocked;
 
     public bool Halted { get; private set; }
     public bool CanAcceptMaskableInterrupt => !Shutdown && (EFlags & InterruptEnable) != 0 && interruptInhibition == 0;
@@ -19,6 +21,23 @@ public sealed partial class Processor
         if (!CanAcceptMaskableInterrupt)
             return false;
 
+        DispatchHardwareInterrupt(vector);
+        return true;
+    }
+
+    /// <summary>Accepts a non-maskable interrupt at an instruction boundary when possible.</summary>
+    public bool DeliverNonMaskableInterrupt()
+    {
+        if (Shutdown || nmiBlocked || stackSegmentInhibition != 0)
+            return false;
+
+        nmiBlocked = true;
+        DispatchHardwareInterrupt(2);
+        return true;
+    }
+
+    private void DispatchHardwareInterrupt(byte vector)
+    {
         try
         {
             Eip = EnterInterrupt(vector, Eip, InterruptSource.Hardware, external: true);
@@ -30,13 +49,18 @@ public sealed partial class Processor
         Halted = false;
         WaitingForFloatingPoint = false;
         pendingString = null;
-        return true;
+    }
+
+    private void ResetInterruptState()
+    {
+        interruptInhibition = stackSegmentInhibition = 0;
+        nmiBlocked = false;
     }
 
     private void ChangeInterruptFlag(bool enable)
     {
         if (CurrentPrivilegeLevel > ((EFlags >> 12) & 3))
-            throw new NotSupportedException("Delivery of an interrupt-flag privilege fault is not implemented.");
+            throw new CpuFault(13, 0, "Changing IF requires I/O privilege.");
 
         if (enable)
         {
@@ -65,7 +89,7 @@ public sealed partial class Processor
             EFlags &= ~(InterruptEnable | Trap | AlignmentCheck | Resume);
             ushort selector = (ushort)(entry >> 16);
             Cs = new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
-            interruptInhibition = 0;
+            interruptInhibition = stackSegmentInhibition = 0;
             return (ushort)entry;
         }
 
@@ -122,12 +146,14 @@ public sealed partial class Processor
         EFlags &= ~(Trap | NestedTask | Resume | Virtual8086);
         if ((type & 1) == 0)
             EFlags &= ~InterruptEnable;
-        interruptInhibition = 0;
+        interruptInhibition = stackSegmentInhibition = 0;
         return offset;
     }
 
     private uint ReturnFromInterrupt(int width)
     {
+        // IRET unblocks NMI even when it faults while checking the return frame.
+        nmiBlocked = false;
         if ((EFlags & NestedTask) != 0 && (Cr0 & ProtectionEnable) != 0)
             throw new NotSupportedException("IRET task return is not implemented.");
 
