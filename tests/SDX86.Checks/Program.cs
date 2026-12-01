@@ -71,6 +71,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(ArithmeticChecks.DivideFaultPreservesRegisters), ArithmeticChecks.DivideFaultPreservesRegisters),
     (nameof(ReportsCurrentProcessorIdentity), ReportsCurrentProcessorIdentity),
     (nameof(SystemChecks.TimestampMsrRoundTripAndReservedIndex), SystemChecks.TimestampMsrRoundTripAndReservedIndex),
+    (nameof(SystemChecks.InvalidAndUnavailableOpcodes), SystemChecks.InvalidAndUnavailableOpcodes),
     (nameof(LinuxBootLayout), LinuxBootLayout),
     (nameof(LinuxBootRejectsInvalidInputs), LinuxBootRejectsInvalidInputs),
     (nameof(LinuxBootProtectedEntry), LinuxBootProtectedEntry),

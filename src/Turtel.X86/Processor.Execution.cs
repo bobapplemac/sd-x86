@@ -55,11 +55,6 @@ public sealed partial class Processor
         if (lockPrefix && (repeat != RepeatPrefix.None || !CanDecodeLockedOpcode(opcode)))
             throw new CpuFault(6, null, "Invalid LOCK opcode.");
 
-        if (repeat == RepeatPrefix.NotEqual && opcode is not (0xa6 or 0xa7 or 0xae or 0xaf))
-            throw new NotSupportedException($"F2 prefix on opcode {opcode:X2} is not implemented.");
-        if (repeat == RepeatPrefix.Equal && opcode is not (0x0f or 0x90 or >= 0x6c and <= 0x6f or >= 0xa4 and <= 0xa7 or >= 0xaa and <= 0xaf))
-            throw new NotSupportedException($"F3 prefix on opcode {opcode:X2} is not implemented.");
-
         switch (opcode)
         {
             case <= 0x3d when (opcode & 7) <= 5:
@@ -81,7 +76,7 @@ public sealed partial class Processor
                 IncrementOrDecrement(new Operand(opcode & 7), operandBytes, decrement: opcode >= 0x48);
                 break;
             case 0x0f:
-                ExecuteTwoByteOpcode(operandBytes, address32, segmentOverride, repeat, ref next);
+                ExecuteTwoByteOpcode(operandBytes, address32, segmentOverride, ref next);
                 break;
             case >= 0x50 and <= 0x57: // PUSH reg
                 Push(ReadRegister(opcode & 7, operandBytes), operandBytes);
@@ -294,7 +289,7 @@ public sealed partial class Processor
                 next = TransferFar(opcode == 0x9a, selector, offset, operandBytes, next);
                 break;
             default:
-                throw new NotSupportedException($"Opcode {opcode:X2} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+                throw new CpuFault(6, null, $"Invalid opcode {opcode:X2}.");
         }
 
         Eip = next;

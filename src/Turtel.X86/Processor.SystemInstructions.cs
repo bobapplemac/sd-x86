@@ -2,12 +2,9 @@ namespace Turtel.X86;
 
 public sealed partial class Processor
 {
-    private void ExecuteTwoByteOpcode(int operandBytes, bool address32, Segment segmentOverride, RepeatPrefix repeat, ref uint next)
+    private void ExecuteTwoByteOpcode(int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
         byte opcode = Fetch(ref next);
-        // Later processors reuse these encodings for TZCNT and LZCNT.
-        if (repeat == RepeatPrefix.Equal && opcode is not (0x1e or 0xbc or 0xbd))
-            throw new NotSupportedException($"F3 prefix on opcode 0F {opcode:X2} is not implemented.");
         if (lockPrefix && opcode is not (0xab or 0xb0 or 0xb1 or 0xb3 or 0xba or 0xbb or 0xc0 or 0xc1 or 0xc7))
             throw new CpuFault(6, null, "Invalid LOCK opcode.");
         switch (opcode)
@@ -33,15 +30,8 @@ public sealed partial class Processor
                 throw new CpuFault(6, null, "Reserved undefined instruction.");
             case 0x34 or 0x35 or 0x77 or 0xaa: // SEP, MMX EMMS, and SMM RSM.
                 throw new CpuFault(6, null, "The instruction's facility is unavailable in this profile.");
-            case 0x1e when repeat == RepeatPrefix.Equal: // ENDBR32 on a processor without CET.
-                if (Fetch(ref next) != 0xfb)
-                    throw new NotSupportedException("This F3 0F 1E encoding is not implemented.");
-                break;
-            case 0x1f: // Multi-byte NOP decodes the address without accessing memory.
-                byte nopModRm = Fetch(ref next);
-                if ((nopModRm & 0x38) != 0)
-                    throw new CpuFault(6, null, "Invalid multi-byte NOP encoding.");
-                DecodeOperand(nopModRm, address32, segmentOverride, ref next);
+            case 0x0d or >= 0x18 and <= 0x1f: // NOP space, including ENDBR on this profile.
+                DecodeOperand(Fetch(ref next), address32, segmentOverride, ref next);
                 break;
             case 0x20 or 0x22: // MOV to/from control registers
                 MoveControlRegister(opcode, ref next);
@@ -55,6 +45,8 @@ public sealed partial class Processor
             case 0x31: // RDTSC
                 ReadTimeStampCounter();
                 break;
+            case 0x33: // RDPMC
+                throw new CpuFault(13, 0, "This profile implements no performance counter indices.");
             case >= 0x40 and <= 0x4f: // CMOVcc
                 byte cmovModRm = Fetch(ref next);
                 Operand cmovSource = DecodeOperand(cmovModRm, address32, segmentOverride, ref next);
@@ -84,7 +76,7 @@ public sealed partial class Processor
             case 0xa3 or 0xab or 0xb3 or 0xba or 0xbb: // BT, BTS, BTR, BTC
                 ExecuteBitOperation(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
-            case 0xbc or 0xbd: // BSF, BSR
+            case 0xbc or 0xbd: // BSF, BSR, including the F3 fallback on this profile.
                 ExecuteBitScan(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
             case 0xaf: // IMUL r, r/m
@@ -111,9 +103,6 @@ public sealed partial class Processor
             case 0xb6 or 0xb7 or 0xbe or 0xbf: // MOVZX, MOVSX
                 byte moveModRm = Fetch(ref next);
                 int sourceBytes = (opcode & 1) == 0 ? 1 : 2;
-                if (sourceBytes == operandBytes)
-                    throw new NotSupportedException("An extending move with equal operand widths is not implemented.");
-
                 Operand moveSource = DecodeOperand(moveModRm, address32, segmentOverride, ref next);
                 uint value = ReadOperand(moveSource, sourceBytes);
                 if ((opcode & 8) != 0)
@@ -128,7 +117,7 @@ public sealed partial class Processor
                     registers[swapped] = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(registers[swapped]);
                 break;
             default:
-                throw new NotSupportedException($"Opcode 0F {opcode:X2} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+                throw new CpuFault(6, null, $"Unavailable or invalid opcode 0F {opcode:X2}.");
         }
     }
 

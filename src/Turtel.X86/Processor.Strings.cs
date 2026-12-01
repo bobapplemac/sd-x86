@@ -20,7 +20,7 @@ public sealed partial class Processor
             ExecuteString(started.Opcode, started.OperandBytes, started.Address32, started.SegmentOverride,
                 started.Prefix, ref next);
         }
-        catch (Exception error) when (error is CpuFault or NotSupportedException)
+        catch (CpuFault)
         {
             if ((started.Opcode & 0xfe) is 0xa6 or 0xae)
                 EFlags = started.StartingFlags;

@@ -77,17 +77,19 @@ user_entry:
     cli
     sti
     rdtsc
+    mov ecx, -1
+    rdpmc
     mov [0x204], ebx
     int 0x30
 
 fault:
-    or ebp, [esp]                 ; all five error codes must be zero
+    or ebp, [esp]                 ; all six error codes must be zero
     inc ebx
     inc dword [esp+4]
     cmp ebx, 2
     jbe skip_second_byte           ; operand override and port opcode
     cmp ebx, 5
-    jne return
+    jb return
 skip_second_byte:
     inc dword [esp+4]
 return:

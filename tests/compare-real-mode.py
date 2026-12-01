@@ -82,6 +82,7 @@ FIXTURES = {
     "real-mode-stack-frames.asm": (0x801, False, False),
     "real-mode-loops.asm": (0x801, False, False),
     "real-mode-legacy-encodings.asm": (0x801, False, False),
+    "real-mode-prefix-fallback.asm": (0x801, False, False),
     "real-mode-control.asm": (0x801, False, False),
     "real-mode-multiply.asm": (0x801, False, False),
     "protected-alignment.asm": (0xF0801, False, False),
@@ -94,8 +95,10 @@ FIXTURES = {
     "protected-descriptor-queries.asm": (0xF0801, False, False),
     "protected-io-bitmap.asm": (0xF0801, True, False),
     "protected-task-switch.asm": (0xF0801, False, False),
+    "paged-task-switch.asm": (0xF0801, False, False),
     "protected-task-switch16.asm": (0xF0801, False, False),
     "protected-virtual-8086.asm": (0xF0801, False, False),
+    "paged-virtual-8086-interrupt.asm": (0xF0801, False, False),
     "protected-call-gate.asm": (0xF0801, False, False),
     "protected-privilege.asm": (0xF0801, False, False),
     "protected-page-fault.asm": (0xF0801, False, True),
@@ -118,7 +121,7 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
     with tempfile.TemporaryDirectory() as directory:
         rom = pathlib.Path(directory) / "test.bin"
         subprocess.run([options.nasm, "-f", "bin", str(source), "-o", str(rom)], check=True)
-        clock_driven = source.name == "real-mode-clocks.asm"
+        clock_driven = source.name in {"real-mode-clocks.asm", "paged-virtual-8086-interrupt.asm"}
         mode = "--clock-rom" if clock_driven else "--rom"
         observed = subprocess.check_output([options.dotnet, str(checks), mode, str(rom)], text=True)
         actual = json.loads(observed)
@@ -160,6 +163,15 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
             if debug["memory"] != [27, 0, 35, 0, 15, 1, 10, 1]:
                 raise SystemExit(f"Incorrect INT1 or INT imm8 privilege behavior: {debug}")
             print("PASS directed ring-3 INT1 preserves DR6 causes and bypasses the gate DPL check")
+        if source.name == "paged-task-switch.asm":
+            # QEMU TCG 8.2.2 does not deliver the trap requested by the TSS debug bit.
+            subprocess.run([options.nasm, "-DCHECK_TASK_TRAP", "-f", "bin", str(source), "-o", str(rom)],
+                           check=True)
+            trap = json.loads(subprocess.check_output(
+                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            if trap["EDX"] != 0x18002 or trap["memory"] != actual["memory"]:
+                raise SystemExit(f"Incorrect first task instruction or debug status: {trap}")
+            print("PASS directed paged task-switch trap, DR6.BT and local DR7 clearing")
         if fault_resume_image:
             resume = 1 << 16
             if not actual["ESI"] & resume:
