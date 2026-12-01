@@ -3,6 +3,7 @@
 import argparse
 import base64
 import hashlib
+import os
 from pathlib import Path
 import queue
 import re
@@ -31,7 +32,9 @@ def guest_command(args):
         else:
             command += ["-nic", "none"]
     else:
-        command = [args.dotnet, args.cli, "--bios", args.bios, "--disk", args.copy]
+        command = [args.dotnet, args.cli, "--bios", args.bios, "--disk", args.copy, "--clock", args.clock]
+        if args.tap_windows:
+            command += ["--network", "tap-windows:" + args.tap_windows]
     if args.tap and not args.qemu:
         command += ["--network", "tap:" + args.tap]
     return command
@@ -119,7 +122,7 @@ def check_ssh(serial):
                    " && chmod 0600 /home/sdx86/.ssh/authorized_keys"
                    " && systemctl is-active ssh")
         output = subprocess.check_output(
-            ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+            ["ssh", "-F", os.devnull, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
              "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known_hosts}",
              "-i", host_client, "sdx86@192.0.2.2", "test \"$(id -un)\" = sdx86 && echo SDX86_SSH_GUEST"],
             timeout=1800)
@@ -152,11 +155,13 @@ def check_ssh(serial):
 
 def cold_boot(args, command, password, package, log, persisted):
     network_error = None
+    boot_start = time.monotonic()
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as guest:
         serial = Serial(guest, log, password)
         try:
             serial.await_text(b"sdx86-bookworm login:", args.timeout)
             print("PASS cold boot reached Debian serial getty", flush=True)
+            print(f"Host monotonic boot to getty {time.monotonic() - boot_start:.3f} s", flush=True)
             serial.send(b"root")
             serial.await_text(b"Password:", args.timeout)
             serial.authenticating = True
@@ -184,11 +189,21 @@ def cold_boot(args, command, password, package, log, persisted):
                                " && test \"$(dpkg-query -W hello | cut -f2)\" = 2.10-3"
                                " && test \"$(LC_ALL=C hello)\" = 'Hello, world!'")
                     print("PASS installed and ran Debian hello 2.10-3 i386", flush=True)
-                if args.tap:
+                if args.tap or args.tap_windows:
                     try:
                         serial.run("modprobe ne io=0x300 irq=5 && ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
                         serial.run("ping -I eth0 -c 3 -W 10 192.0.2.1")
-                        subprocess.run(["ping", "-I", args.tap, "-c", "3", "-W", "10", "192.0.2.2"], check=True)
+                        if args.tap_windows:
+                            ping = subprocess.check_output(
+                                ["ping", "-S", "192.0.2.1", "-n", "3", "-w", "10000", "192.0.2.2"],
+                                timeout=45)
+                            print(ping.decode(errors="replace").strip(), flush=True)
+                            # Windows can return success for a locally generated unreachable message.
+                            if len(re.findall(rb"192\.0\.2\.2:[^\r\n]*\bTTL=\d+", ping, re.I)) != 3:
+                                raise RuntimeError("Expected three IPv4 echo replies from the Debian guest")
+                        else:
+                            subprocess.run(["ping", "-I", args.tap, "-c", "3", "-W", "10", "192.0.2.2"],
+                                           check=True)
                         print("PASS ICMP reached the independent host and guest stacks", flush=True)
                         if args.ssh:
                             check_ssh(serial)
@@ -221,15 +236,22 @@ def main():
     parser.add_argument("--copy", required=True, type=Path)
     parser.add_argument("--key", required=True, type=Path)
     parser.add_argument("--log", required=True, type=Path)
-    parser.add_argument("--tap")
+    network = parser.add_mutually_exclusive_group()
+    network.add_argument("--tap", help="Linux TAP interface in a private network namespace")
+    network.add_argument("--tap-windows", help="Dedicated TAP-Windows6 GUID with the isolated fixture subnet")
+    parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     parser.add_argument("--ssh", action="store_true", help="Use a local Paramiko SSH peer")
     parser.add_argument("--package", type=Path)
     parser.add_argument("--timeout", default=5400, type=int,
                         help="Wall-clock seconds allowed for boot and serial authentication")
     parser.add_argument("--reboot", action="store_true")
     args = parser.parse_args()
-    if args.ssh and not args.tap:
-        parser.error("--ssh requires --tap in a private network namespace")
+    if args.ssh and not (args.tap or args.tap_windows):
+        parser.error("--ssh requires an isolated TAP")
+    if args.tap_windows and (not args.cli or os.name != "nt"):
+        parser.error("--tap-windows requires the native Windows CLI")
+    if args.qemu and args.clock != "deterministic":
+        parser.error("--clock realtime applies only to the managed CLI")
     if args.cli and shutil.which(args.dotnet) is None:
         parser.error("Could not find the requested .NET executable")
     password = args.key.read_bytes().strip()

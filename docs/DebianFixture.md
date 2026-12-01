@@ -54,12 +54,24 @@ python3 tests/check-debian-console.py \
   --key "$LOCAL_KEY" --log "$NEW_TRANSCRIPT" --package "$HELLO_DEB" --reboot
 ```
 
-For the Linux network test, first enter a private namespace with `unshare --user --map-root-user --net -- bash`. In that namespace create the TAP with the commands below, then add `--tap sdx86-tap --ssh` to the acceptance command. The host needs OpenSSH client tools, Python Paramiko and `ping`. The test binds the stock Debian `ne` module at 300h and IRQ5, configures 192.0.2.2/30, exercises ICMP both ways, and uses ephemeral SSH keys and verified host keys in both directions. The second SSH server listens at 192.0.2.1:2222 and accepts only the test command and client key. Closing the namespace removes the transient TAP.
+The harness accepts `--clock deterministic` (default) and `--clock realtime`. The network checks bind the stock Debian `ne` module at 300h and IRQ5 and configure 192.0.2.2/30. They exercise IPv4 and ICMP in both directions. The optional SSH checks use ephemeral client keys and verify the two host keys. The independent SSH peer accepts only the test command and client key at 192.0.2.1:2222. The host needs OpenSSH client tools, Python Paramiko and `ping`.
+
+### Linux TAP
+
+Enter a private namespace with `unshare --user --map-root-user --net -- bash`. In that namespace create the TAP with the commands below, then add `--tap sdx86-tap --ssh` to the acceptance command. Closing the namespace removes the transient TAP.
 
 ```sh
 ip tuntap add dev sdx86-tap mode tap
 ip link set dev sdx86-tap up
 ip addr add 192.0.2.1/30 dev sdx86-tap
 ```
+
+### Native Windows TAP
+
+Select a dedicated TAP-Windows6 adapter by its interface GUID. In an administrator session configure only that interface with IPv4 address 192.0.2.1/30 and no default gateway. Leave it unbridged. Add `--tap-windows ADAPTER_GUID --ssh` to the acceptance command. A direct CLI boot takes `--network tap-windows:ADAPTER_GUID`. Under a default inbound block policy, permit the guest's ICMPv4 echo requests and the reverse SSH peer's TCP port 2222 only on that adapter, from 192.0.2.2 to 192.0.2.1. Remove the two temporary rules after the tests. The qualification adapter was classified Public.
+
+For the independent frame and handle-reuse probe, close any VM using the adapter. Assemble `tests/fixtures/windows-tap-arp.asm` with `nasm -f bin`, then run `tests/check-windows-tap.py --rom ROM --cli CLI --adapter ADAPTER_GUID --host-mac ADAPTER_MAC` with native Windows Python. It uses Windows IP Helper's ARP request and the guest NE2000 ROM's frame reply. The guest checks the host hardware address and the host checks the guest address. The CLI reaches its step limit and closes the handle before the probe opens the same TAP again. [Windows SendARP API](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-sendarp).
+
+### QEMU reference
 
 For the independent reference, use `--qemu PATH_TO_QEMU_SYSTEM_I386` instead of `--cli` and pass the packaged SeaBIOS ROM with `--bios`. The reference uses its own Pentium II, PIIX ATA and ISA NE2000 implementations and the same original Debian guest software.

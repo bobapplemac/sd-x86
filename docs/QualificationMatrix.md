@@ -2,7 +2,9 @@
 
 The [specification](DevelopmentSpecification.md) governs acceptance. The [engineering log](EngineeringLog.md) records exact tool and fixture versions, test results and outstanding evidence. The [processor profile](ProcessorProfile.md) tracks instruction and system coverage. G0, G1 and G2 are provisionally accepted for the configurations below. Final owner source acceptance remains pending. The disk, BIOS and network interfaces are defined in the [Stage 2 platform contracts](Stage2Contracts.md).
 
-## Stage 1
+## Historical initial qualification at `0e7f881491119327597437fbdb1398a6bccde809`
+
+### Stage 1
 
 | Criterion | Status | Evidence or remaining demonstration |
 |---|---|---|
@@ -19,7 +21,7 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | S1-11 | Demonstrated on Windows and Ubuntu WSL2 | Two fresh Linux-host fixture builds agreed. The pinned kernel reached an interactive shell on both hosts with the base and validation archives. |
 | S1-12 | Demonstrated for the fixture boot path | Upstream Linux and BusyBox build from verified sources with configuration changes. The supplemental archive adds an original guest check program. Owner source review remains pending. |
 
-## Stage 2
+### Stage 2
 
 | Criterion | Status | Evidence or remaining demonstration |
 |---|---|---|
@@ -36,7 +38,7 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | S2-18 | Demonstrated on Windows and Ubuntu WSL2 | All Stage 1 directed, independent reference and production direct-boot regressions passed after the Stage 2 implementation. |
 | S2-19 | Provisionally qualified | Both hosts passed SD-BIOS and official GRUB boot, authenticated serial login, native GCC, offline package installation, shutdown and cold persistence. The full Debian network demonstration ran on Linux TAP. The Windows host uses independently qualified isolated loopback Ethernet. |
 
-## Qualified host configurations
+### Qualified host configurations
 
 | Host | System | Ethernet |
 |---|---|---|
@@ -44,3 +46,15 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | Ubuntu 24.04 x64 under WSL2 6.18.54.1 | Production Stage 1 direct boot and Stage 2 Debian cold boot and persistence | Linux TAP with independent frame exchange, the stock `ne` driver, bidirectional IPv4 and ICMP, and authenticated SSH both ways. Independent loopback frame exchange also passed. |
 
 Both hosts used .NET SDK 10.0.401 and runtime 10.0.12. The stock Debian kernel and its configuration were unchanged. The fixture composes the initramfs and configures GRUB and the serial console. [Debian fixture](DebianFixture.md).
+
+## First post-qualification revision
+
+| Revision check | Evidence |
+|---|---|
+| Deterministic Stage 1, Windows and Ubuntu WSL2 | Both passed the serial shell, timer, process, privilege and arithmetic checks. Both serial transcripts match the historical run byte for byte. |
+| Real-time Stage 1, Windows and Ubuntu WSL2 | Both reached the serial shell and passed guest IRQ, process, privilege and arithmetic checks. Recorded clocksource selection and sleep timing vary with host wake precision and guest calibration. |
+| Native Windows Ethernet and Stage 2 deterministic | The independent Windows ARP request and guest NE2000 reply passed. The CLI exited at the step limit and the same adapter opened again. Stock Debian bound `ne` at 300h and IRQ5 and passed three ICMP exchanges in each direction, two authenticated SSH directions, and systemd shutdown. |
+| Real-time board timing | Both hosts tracked externally measured elapsed time and UTC. The HLT ROM passed 20 IRQ0 deliveries, 1,000 IRQ0 deliveries at approximately 1 kHz, and 250 ms host suspension with coalescence. Directed checks cover UART and ATA deadlines and guest writes to IA32_TSC independent of board time. |
+| Independent regression | 65 directed check groups passed on both hosts. WSL2 replayed 44 QEMU ROMs, the PIC reference, ATA write/flush/reopen and the wrapped Ethernet reference. The SD-BIOS binary matches the initial qualified ROM. |
+
+The Linux PIT watchdog and scheduling limits are recorded with their reproduction commands and measured intervals. [Engineering log](EngineeringLog.md), [clock usage](ClockModes.md).
