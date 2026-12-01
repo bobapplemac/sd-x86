@@ -78,6 +78,7 @@ FIXTURES = {
     "real-mode-atomic.asm": (0x801, False, False),
     "real-mode-bits.asm": (0x801, False, False),
     "real-mode-x87.asm": (0x801, False, False),
+    "protected-descriptor-queries.asm": (0xF0801, False, False),
     "protected-privilege.asm": (0xF0801, False, False),
     "protected-page-fault.asm": (0xF0801, False, True),
     "real-mode-debug.asm": (0x801, False, False),

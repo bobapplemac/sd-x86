@@ -14,7 +14,7 @@ public sealed partial class Processor
     private void ExecuteTaskRegisterInstruction(int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
         if ((Cr0 & ProtectionEnable) == 0 || (EFlags & Virtual8086) != 0)
-            throw new NotSupportedException("Delivery of a task-register instruction fault outside protected mode is not implemented.");
+            throw new CpuFault(6, null, "Descriptor verification and task-register instructions require protected mode.");
 
         byte modRm = Fetch(ref next);
         int operation = (modRm >> 3) & 7;
@@ -32,6 +32,9 @@ public sealed partial class Processor
             case 3: // LTR
                 RequireRingZero();
                 LoadTaskRegister((ushort)ReadOperand(operand, 2));
+                break;
+            case 4 or 5: // VERR / VERW
+                VerifySegment((ushort)ReadOperand(operand, 2), writing: operation == 5);
                 break;
             default:
                 throw new NotSupportedException($"0F 00 /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");

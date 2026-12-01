@@ -6,7 +6,7 @@ public sealed partial class Processor
     {
         byte opcode = Fetch(ref next);
         // Later processors reuse these encodings for TZCNT and LZCNT.
-        if (repeat == RepeatPrefix.Equal && opcode is not (0xbc or 0xbd))
+        if (repeat == RepeatPrefix.Equal && opcode is not (0x1e or 0xbc or 0xbd))
             throw new NotSupportedException($"F3 prefix on opcode 0F {opcode:X2} is not implemented.");
         if (lockPrefix && opcode is not (0xab or 0xb0 or 0xb1 or 0xb3 or 0xba or 0xbb or 0xc0 or 0xc1 or 0xc7))
             throw new CpuFault(6, null, "Invalid LOCK opcode.");
@@ -43,6 +43,9 @@ public sealed partial class Processor
                 }
 
                 throw new NotSupportedException($"0F 01 /{operation} at {Cs.Selector:X4}:{Eip:X8} is not implemented.");
+            case 0x02 or 0x03: // LAR / LSL
+                ReadDescriptorAttribute(limit: opcode == 0x03, operandBytes, address32, segmentOverride, ref next);
+                break;
             case 0x06: // CLTS
                 RequireRingZero();
                 Cr0 &= ~TaskSwitched;
@@ -53,6 +56,16 @@ public sealed partial class Processor
                 break;
             case 0x0b: // UD2
                 throw new CpuFault(6, null, "UD2.");
+            case 0x1e when repeat == RepeatPrefix.Equal: // ENDBR32 on a processor without CET.
+                if (Fetch(ref next) != 0xfb)
+                    throw new NotSupportedException("This F3 0F 1E encoding is not implemented.");
+                break;
+            case 0x1f: // Multi-byte NOP decodes the address without accessing memory.
+                byte nopModRm = Fetch(ref next);
+                if ((nopModRm & 0x38) != 0)
+                    throw new CpuFault(6, null, "Invalid multi-byte NOP encoding.");
+                DecodeOperand(nopModRm, address32, segmentOverride, ref next);
+                break;
             case 0x20 or 0x22: // MOV to/from control registers
                 MoveControlRegister(opcode, ref next);
                 break;
@@ -231,6 +244,18 @@ public sealed partial class Processor
 
     private SegmentState ReadSegmentDescriptor(ushort selector, out uint address, bool globalOnly = false)
     {
+        if (!TryFindSegmentDescriptor(selector, globalOnly, out address))
+            throw new NotSupportedException("Delivery of a segment selector reference fault is not implemented.");
+
+        return DecodeDescriptor(selector, ReadDescriptorValue(address));
+    }
+
+    private ulong ReadDescriptorValue(uint address) =>
+        ReadLinearValue(address, 8, supervisor: true);
+
+    private bool TryFindSegmentDescriptor(ushort selector, bool globalOnly, out uint address)
+    {
+        address = 0;
         uint offset = (uint)selector & 0xfff8;
         bool local = (selector & 4) != 0;
         uint tableBase;
@@ -238,23 +263,22 @@ public sealed partial class Processor
         if (local)
         {
             if (globalOnly || (Ldtr.Selector & ~3) == 0 || (Ldtr.Attributes & 0x9f) != 0x82)
-                throw new NotSupportedException("Delivery of an LDT selector fault is not implemented.");
+                return false;
             tableBase = Ldtr.Base;
             tableLimit = Ldtr.Limit;
         }
         else
         {
             if (offset == 0)
-                throw new NotSupportedException("Delivery of a null selector fault is not implemented.");
+                return false;
             tableBase = Gdtr.Base;
             tableLimit = Gdtr.Limit;
         }
 
         if (offset + 7 > tableLimit)
-            throw new NotSupportedException("Delivery of a segment selector limit fault is not implemented.");
+            return false;
         address = unchecked(tableBase + offset);
-        ulong descriptor = ReadLinear(address, 4, supervisor: true) | ((ulong)ReadLinear(unchecked(address + 4), 4, supervisor: true) << 32);
-        return DecodeDescriptor(selector, descriptor);
+        return true;
     }
 
     private SegmentState MarkDescriptorAccessed(SegmentState segment, uint address)
