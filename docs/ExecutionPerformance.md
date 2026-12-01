@@ -439,3 +439,21 @@ The initial Windows integer mean was 3.094 → 2.891 s, influenced by a 3.509 s 
 Both hosts passed 71 directed groups, independent exact conversion checks at their 10 MHz and 1 GHz frequencies, and the 1 kHz and 20 Hz halted PIT workloads. The 1 kHz case delivered all 1,000 requested interrupts, and the 20 Hz case delivered all 20 with no missed periods before suspension. Each host then recorded four elapsed periods without delivery during the 250 ms suspension case, while the ROM still received its 20 IRQs. Host and guest elapsed time and RTC checks passed.
 
 The mixed Windows comparison ran Linux/BusyBox through the production CLI in real time to 450 million boundaries. The first pair measured 26.203 → 26.922 s and the reversed pair 30.422 → 27.422 s. All four serial streams matched. The pairs point in opposite directions because of the wider baseline spread. The repeated integer gain alone did not justify adding cached host state to the serial loop, so both clock experiments were discarded. The production sampling and synchronization path is unchanged.
+
+## Direct memory access for string operands
+
+The highest sampled PC in the stock real-time coldplug window was a REP byte store. String memory operands always address memory, with ES fixed for the destination. The retained implementation uses the existing segment resolver and data access methods directly instead of constructing generic register-or-memory operands. Source overrides, alignment checks, debug access recording, port access order, and paging and segment faults use the existing paths. Each execution boundary still completes at most one REP element and retains the same register update and restart order.
+
+The baseline is production source `318b9384622c889bf4f642f7393b09401cf0dd0b`. Assemble `tools/benchmarks/pae-stos.asm` with `nasm -f bin`, adding `-DWRITE_DWORDS` for the dword variant. The ROMs fill 64 KiB of writable RAM mapped through PAE, check both ends and store the last verified fill value. Run `SDX86.Checks.dll --benchmark-rom ROM 32000000 64000000`. Four alternating Release pairs ran with ordinary host scheduling. The fixed Stage 1 comparison used two alternating pairs at 450 million boundaries with the same kernel and initramfs as the earlier paging checks.
+
+| Host and workload | Baseline | Direct string memory | Elapsed change |
+|---|---:|---:|---:|
+| Windows REP STOSB | 1.640 s | 1.574 s | −4.1% |
+| Windows REP STOSD | 1.590 s | 1.577 s | −0.8% |
+| Windows mixed Stage 1 | 16.203 s | 15.352 s | −5.3% |
+| WSL2 REP STOSB | 1.901 s | 1.812 s | −4.7% |
+| WSL2 mixed Stage 1 | 16.274 s | 15.205 s | −6.6% |
+
+All ROM observations and complete fixed Stage 1 reports matched within their pairs. Both hosts passed 71 directed groups, including the repeated-store debug trap, partial MOVS progress and CMPS fault flags. Under WSL2 the candidate matched the pinned executable and the four applicable QEMU 8.2.2 comparisons for REP interrupt recovery, I/O permissions, alignment and paged VM86. The existing REP oracle reconciliation accounts for QEMU delivering its timer interrupt after the last iteration, while the directed managed case requires restart during REP. The production processor gained five C# lines, bringing the repository total to 9,283. The implementation keeps the string instructions' memory-only operands explicit.
+
+Byte ROM SHA-256 `b60045a235b89fc31f058b8ff6549163bf8a9bc9701dcbec89c4c4fd391e4229`, dword ROM SHA-256 `bdff1d17c020415b4a1c94ef8ca5a22ce7e9ad5dac5e87ee7486cdd388821143`.

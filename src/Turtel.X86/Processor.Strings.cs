@@ -46,8 +46,6 @@ public sealed partial class Processor
         uint source = ReadRegister(6, addressBytes);
         uint destination = ReadRegister(7, addressBytes);
         Segment sourceSegment = segmentOverride == Segment.Default ? Segment.Ds : segmentOverride;
-        Operand from = new(-1, sourceSegment, source);
-        Operand to = new(-1, Segment.Es, destination);
         int operation = opcode & 0xfe;
 
         switch (operation)
@@ -55,27 +53,28 @@ public sealed partial class Processor
             case 0x6c: // INS
                 RequireIoPrivilege((ushort)registers[2], bytes);
                 uint input = ReadPort((ushort)registers[2], bytes);
-                WriteOperand(to, bytes, input);
+                WriteStringDestination(destination, bytes, input);
                 break;
             case 0x6e: // OUTS
                 RequireIoPrivilege((ushort)registers[2], bytes);
-                uint output = ReadOperand(from, bytes);
+                uint output = ReadStringMemory(sourceSegment, source, bytes);
                 WritePort((ushort)registers[2], bytes, output);
                 break;
             case 0xa4: // MOVS
-                WriteOperand(to, bytes, ReadOperand(from, bytes));
+                WriteStringDestination(destination, bytes, ReadStringMemory(sourceSegment, source, bytes));
                 break;
             case 0xa6: // CMPS
-                CompareStringValues(bytes, ReadOperand(from, bytes), ReadOperand(to, bytes));
+                CompareStringValues(bytes, ReadStringMemory(sourceSegment, source, bytes),
+                    ReadStringMemory(Segment.Es, destination, bytes));
                 break;
             case 0xaa: // STOS
-                WriteOperand(to, bytes, ReadRegister(0, bytes));
+                WriteStringDestination(destination, bytes, ReadRegister(0, bytes));
                 break;
             case 0xac: // LODS
-                WriteRegister(0, bytes, ReadOperand(from, bytes));
+                WriteRegister(0, bytes, ReadStringMemory(sourceSegment, source, bytes));
                 break;
             case 0xae: // SCAS
-                CompareStringValues(bytes, ReadRegister(0, bytes), ReadOperand(to, bytes));
+                CompareStringValues(bytes, ReadRegister(0, bytes), ReadStringMemory(Segment.Es, destination, bytes));
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(opcode));
@@ -97,6 +96,12 @@ public sealed partial class Processor
         if (remaining != 0 && repeatCondition)
             next = Eip;
     }
+
+    private uint ReadStringMemory(Segment segment, uint offset, int bytes) =>
+        ReadData(ResolveSegmentAddress(GetSegment(segment), offset, bytes, write: false, stack: segment == Segment.Ss), bytes);
+
+    private void WriteStringDestination(uint offset, int bytes, uint value) =>
+        WriteData(ResolveSegmentAddress(Es, offset, bytes, write: true, stack: false), bytes, value);
 
     private void CompareStringValues(int bytes, uint left, uint right)
     {
