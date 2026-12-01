@@ -2,6 +2,9 @@ namespace Turtel.X86;
 
 public sealed partial class Processor
 {
+    private uint instructionPage;
+    private ulong instructionFrame;
+
     // The directed tests can examine the faulting state before vector delivery.
     internal void ExecuteInstruction()
     {
@@ -368,9 +371,28 @@ public sealed partial class Processor
             throw new CpuFault(13, 0, "An instruction cannot exceed fifteen bytes.");
 
         RequireSegmentRange(Cs.Limit, offset, 1);
-        byte value = memory.ReadByte(TranslateLinear(unchecked(Cs.Base + offset)));
+        uint linear = unchecked(Cs.Base + offset);
+        byte value = memory.ReadByte(TranslateInstructionByte(linear, firstByte: offset == Eip));
         offset++;
         return value;
+    }
+
+    private ulong TranslateInstructionByte(uint linear, bool firstByte)
+    {
+        if ((Cr0 & PagingEnable) == 0)
+            return linear;
+        if (!hasStableInstructionReads)
+            return WalkPages(linear, write: false).Address;
+
+        uint page = linear & ~PageMask;
+        // A fresh decode always starts at EIP. Each later byte still checks the code segment.
+        if (firstByte || page != instructionPage)
+        {
+            ulong physical = WalkPages(linear, write: false).Address;
+            instructionPage = page;
+            instructionFrame = physical & ~(ulong)PageMask;
+        }
+        return instructionFrame | (linear & PageMask);
     }
 
     private uint FetchImmediate(ref uint offset, int bytes)

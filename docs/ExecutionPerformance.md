@@ -41,3 +41,20 @@ The fixed boot tool alternates build order between trials and compares the compl
 3. Measure ordinary operand and register movement after the translation changes. Prioritize the common MOV paths observed in the stock kernel and check the effect on other instruction classes.
 
 After these three packages, re-profile the complete machine. Up to two coherent additional packages can follow if the evidence supports them. The stock fixture and systemd deadlines are fixed. Earlier constrained QEMU results support an execution-capacity hypothesis for the serial startup failure. Each repeated attempt needs its own diagnosis.
+
+## Instruction-local fetch translation
+
+On a bus that explicitly guarantees stable reads during instruction fetch, each byte on the same linear page can use the first byte's physical frame. The decoder still reads each byte in order, checks each byte against the code-segment and 15-byte limits, and translates any byte on a new page. The first byte of every instruction starts a fresh translation. Buses that do not opt in keep the original series of walks.
+
+One fixed stock firmware-boot pair per host ran six billion boundaries on the same golden input. Windows ran the baseline first and WSL2 ran the candidate first. The host series overlapped with other qualification. All four runs produced identical 14,860-byte serial streams with SHA-256 `70c9be56734125c1e8da01440064b83b9a6c36e238146e3748442979a0d2a487`.
+
+| Host | Baseline seconds | Instruction-local fetch seconds |
+|---|---:|---:|
+| Windows | 323.625 | 283.687 |
+| Ubuntu WSL2 | 367.565 | 319.536 |
+
+Both hosts passed 67 directed checks. The added cross-page case checked exact CR2 and error code, unchanged EIP on the fault, read access bits and a correct restart from noncontiguous physical frames. It also verified the current instruction-local policy after changing a mapping between two instructions. WSL2 matched the pinned build and QEMU on all 44 ROMs. Direct Linux state, serial and timing matched the original at 40 million, 100 million, 450 million and 900 million boundaries.
+
+The unpaged fixed integer median fell from 32.638 to 31.416 M retired instructions/s on Windows and from 29.802 to 29.292 on WSL2. Memory throughput fell from 11.231 to 11.051 and 10.486 to 10.044 M accesses/s respectively. REP medians were essentially unchanged on Windows and fell by under 1% on WSL2. Each unpaged comparison used six retained alternating pairs and agreed on deterministic boundary counts. The stock paged boot benefit supports keeping the change while further iterations measure the unpaged trade-off. Windows and WSL2 JSONL SHA-256 `59ee3816421389b2e4e3bf1ce1821368573a3b865b9b190b8ec6ac836979d3ae` and `935a4b5844361100f2deccb864ded89e0be3a51dea745b6350221d2219eaf609`.
+
+The fresh full deterministic baseline reached the getty on Windows in 735.093 seconds and under WSL2 in 820.168 seconds. Guest C compile and execution took 21.953 and 25.545 host seconds. Both authenticated and completed the package and isolated networking exercise. The instrumented WSL2 boot reached the getty in 866.812 seconds, passed the guest C workload in 27.748 seconds and halted. Those timing figures include the overhead of profiling. Its raw counter and PC sample SHA-256 is `53d25c0129314daec7461268eda555a71521245ae81dc7983cfbbc4846cb42d7`.

@@ -5,6 +5,7 @@ public sealed partial class Processor
     private const uint Signature = 0x0610;
 
     private readonly IPhysicalMemory memory;
+    private readonly bool hasStableInstructionReads;
     private readonly IPortBus? ports;
     private readonly uint[] registers = new uint[8];
 
@@ -12,6 +13,7 @@ public sealed partial class Processor
     {
         ArgumentNullException.ThrowIfNull(memory);
         this.memory = memory;
+        hasStableInstructionReads = memory.HasStableInstructionReads;
         this.ports = ports;
         Reset();
     }

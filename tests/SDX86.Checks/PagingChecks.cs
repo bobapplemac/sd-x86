@@ -49,6 +49,29 @@ internal static class PagingChecks
             "Retry must write both physical pages in little-endian order.");
     }
 
+    public static void InstructionFetchChecksEachPageAndStartsFresh()
+    {
+        (BoardMemory board, Processor cpu) = StartPaged([0xe9, 0, 0, 0, 0]);
+        Write32(board, cpu.Eip + 1, 0x10_0ffe - (cpu.Eip + 5));
+        board.LoadRam(0x10_0ffe, [0xb8, 0x78]); // MOV EAX,12345678h spans two pages.
+        cpu.ExecuteInstruction();
+        ExpectFault(cpu, 0x10_1000, 0);
+        Require(cpu.Eip == 0x10_0ffe, "A cross-page instruction fault must retain its original EIP.");
+
+        Write32(board, 0x2404, 0x0050_0003);
+        board.LoadRam(0x50_0000, [0x56, 0x34, 0x12]);
+        cpu.ExecuteInstruction();
+        Require(cpu.GeneralRegisters[0] == 0x1234_5678 && cpu.Eip == 0x10_1003,
+            "Restart must fetch the whole instruction through both mappings.");
+        Require((Read32(board, 0x2404) & 0x20) != 0, "Instruction fetch must mark the second page accessed.");
+
+        Write32(board, 0x2404, 0x0060_0003);
+        board.LoadRam(0x60_0003, [0xb9, 0x11, 0x22, 0x33, 0x44]); // MOV ECX,44332211h
+        cpu.ExecuteInstruction();
+        Require(cpu.GeneralRegisters[1] == 0x4433_2211,
+            "An instruction-local translation must not carry over to the next instruction.");
+    }
+
     public static void PseLargePageAndReservedBits()
     {
         (BoardMemory board, Processor cpu) = StartPaged(

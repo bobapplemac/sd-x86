@@ -30,6 +30,7 @@ public sealed class BoardMemory : IPhysicalMemory
 
     public ulong RamEnd => (ulong)ram.Length;
     public bool A20Enabled { get; set; } = true;
+    public bool HasStableInstructionReads => true;
 
     public byte ReadByte(ulong address)
     {

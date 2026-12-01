@@ -96,6 +96,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(PicChecks.PollAndSpecialMask), PicChecks.PollAndSpecialMask),
     (nameof(PagingChecks.ClassicPagesTranslateAndSetAccessBits), PagingChecks.ClassicPagesTranslateAndSetAccessBits),
     (nameof(PagingChecks.PageProtectionAndSplitStoreRestart), PagingChecks.PageProtectionAndSplitStoreRestart),
+    (nameof(PagingChecks.InstructionFetchChecksEachPageAndStartsFresh), PagingChecks.InstructionFetchChecksEachPageAndStartsFresh),
     (nameof(PagingChecks.PseLargePageAndReservedBits), PagingChecks.PseLargePageAndReservedBits),
     (nameof(PagingChecks.PaeUsesCachedRootsAnd36BitFrames), PagingChecks.PaeUsesCachedRootsAnd36BitFrames),
     (nameof(InterruptChecks.PicInterruptWakesHaltedRealModeProcessor), InterruptChecks.PicInterruptWakesHaltedRealModeProcessor),
