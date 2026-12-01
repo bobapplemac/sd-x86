@@ -238,11 +238,39 @@ internal static class X87Checks
             cpu.FpuRegisters[7] == negativeZero, "FSINCOS of negative zero must push one above the signed sine.");
     }
 
-    public static void CompareMpfrTrigonometry(string path)
+    public static void X87LogarithmOfZero()
     {
-        byte[] operations = [0xfe, 0xff, 0xfb, 0xf2];
-        var fixtures = operations.Select(encoding => Prepare(
-            [0xdb, 0xe3, 0xd9, 0x2e, 0, 2, 0xdb, 0x2e, 0x10, 2, 0xd9, encoding])).ToArray();
+        byte[] code = [0xdb, 0xe3, 0xd9, 0x2e, 0, 2, 0xd9, 0xe8, 0xd9, 0xee, 0xd9, 0xf1];
+        foreach (bool masked in new[] { true, false })
+        {
+            (BoardMemory board, Processor cpu) = Prepare(code);
+            board.LoadRam(0x200, [masked ? (byte)0x7f : (byte)0x7b, 3]);
+            for (int step = 0; step < 5; step++)
+                cpu.Step();
+
+            if (masked)
+            {
+                Require(cpu.FpuStatusWord == 0x3804 && cpu.FpuRegisters[7] == new Extended80(1UL << 63, 0xffff),
+                    "Masked log2(0) times one must produce negative infinity, set ZE and pop.");
+            }
+            else
+            {
+                Require(cpu.FpuStatusWord == 0xb084 && cpu.FpuRegisters[6] == default &&
+                    cpu.FpuRegisters[7] == new Extended80(1UL << 63, 0x3fff),
+                    "Unmasked log2(0) must leave both inputs and TOP intact with a pending exception.");
+            }
+        }
+    }
+
+    public static void CompareMpfrTranscendentals(string path)
+    {
+        byte[] operations = [0xfe, 0xff, 0xfb, 0xf2, 0xf0, 0xf3, 0xf1, 0xf9];
+        var fixtures = operations.Select((encoding, operation) =>
+        {
+            byte[] loadSecond = operation >= 5 ? [0xdb, 0x2e, 0x20, 2] : [0x90];
+            return Prepare([0xdb, 0xe3, 0xd9, 0x2e, 0, 2, .. loadSecond, 0xdb, 0x2e, 0x10, 2, 0xd9, encoding]);
+        }).ToArray();
+
         int count = 0;
         foreach (string line in File.ReadLines(path))
         {
@@ -250,17 +278,19 @@ internal static class X87Checks
             int operation = int.Parse(fields[0], CultureInfo.InvariantCulture);
             int rounding = int.Parse(fields[1], CultureInfo.InvariantCulture);
             Extended80 argument = ParseExtended(fields[2], fields[3]);
-            Extended80 expected = ParseExtended(fields[4], fields[5]);
-            Extended80 expectedSecond = ParseExtended(fields[6], fields[7]);
+            Extended80 second = ParseExtended(fields[4], fields[5]);
+            Extended80 expected = ParseExtended(fields[6], fields[7]);
+            Extended80 expectedSecond = ParseExtended(fields[8], fields[9]);
             (BoardMemory board, Processor cpu) = fixtures[operation];
             cpu.Reset();
             cpu.Step();
             board.LoadRam(0x200, [0x7f, (byte)(rounding << 2)]);
             WriteExtended(board, 0x210, argument);
-            for (int step = 0; step < 4; step++)
+            WriteExtended(board, 0x220, second);
+            for (int step = 0; step < 5; step++)
                 cpu.Step();
 
-            bool push = operation >= 2;
+            bool push = operation is 2 or 3;
             int top = (cpu.FpuStatusWord >> 11) & 7;
             Extended80 actual = cpu.FpuRegisters[(top + (push ? 1 : 0)) & 7];
             Extended80 actualSecond = push ? cpu.FpuRegisters[top] : default;
@@ -273,8 +303,8 @@ internal static class X87Checks
             }
             count++;
         }
-        Require(count == 1280, $"Expected 1280 trigonometric inputs, got {count}.");
-        Console.WriteLine($"PASS MPFR trigonometric snapshots: {count} cases");
+        Require(count == 2560, $"Expected 2560 transcendental inputs, got {count}.");
+        Console.WriteLine($"PASS MPFR transcendental snapshots: {count} cases");
     }
 
     public static void CompareHostConstants(string path)

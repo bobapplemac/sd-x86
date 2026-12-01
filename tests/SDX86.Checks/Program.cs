@@ -16,9 +16,9 @@ if (args is ["--x87-softfloat", string referenceVectors])
     return 0;
 }
 
-if (args is ["--x87-trigonometry", string trigReference])
+if (args is ["--x87-transcendentals", string transcendentalReference])
 {
-    X87Checks.CompareMpfrTrigonometry(trigReference);
+    X87Checks.CompareMpfrTranscendentals(transcendentalReference);
     return 0;
 }
 
@@ -94,6 +94,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(X87Checks.X87RemainderQuotient), X87Checks.X87RemainderQuotient),
     (nameof(X87Checks.X87ExtractAndScaleExceptions), X87Checks.X87ExtractAndScaleExceptions),
     (nameof(X87Checks.X87TrigonometryRangeAndStack), X87Checks.X87TrigonometryRangeAndStack),
+    (nameof(X87Checks.X87LogarithmOfZero), X87Checks.X87LogarithmOfZero),
     (nameof(X87Checks.MaskedAndUnmaskedStackOverflow), X87Checks.MaskedAndUnmaskedStackOverflow)
 ];
 int failures = 0;
