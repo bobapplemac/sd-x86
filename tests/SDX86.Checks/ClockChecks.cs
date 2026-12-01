@@ -1,7 +1,31 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Reflection;
 using SDX86.Core;
 
 internal static class ClockChecks
 {
+    public static void CompareRealtimeScale(string cli)
+    {
+        Type clock = Assembly.LoadFrom(Path.GetFullPath(cli)).GetType("RealtimeClock", throwOnError: true)!;
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+        var scale = clock.GetMethod("ScaleElapsed", flags)!.CreateDelegate<Func<ulong, ulong>>();
+        ulong overflow = (ulong)clock.GetField("MaxSingleWordElapsed", flags)!.GetValue(null)!;
+        ulong frequency = (ulong)Stopwatch.Frequency;
+        ulong[] samples =
+        [
+            0, 1, frequency - 1, frequency, frequency + 1,
+            overflow - 1, overflow, overflow + 1, overflow + 2, long.MaxValue, ulong.MaxValue,
+        ];
+        foreach (ulong elapsed in samples)
+        {
+            BigInteger expected = (BigInteger)elapsed * AtMachine.TimeStampRate / frequency;
+            Require(scale(elapsed) == (ulong)(expected & ulong.MaxValue),
+                $"Host ticks {elapsed} must scale exactly at stopwatch frequency {frequency}.");
+        }
+        Console.WriteLine($"PASS exact elapsed TSC conversion across the wide-product boundary at {frequency} Hz");
+    }
+
     public static void PitRateGeneratorCountLatchAndReadBack()
     {
         var changes = new List<bool>();

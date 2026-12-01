@@ -52,6 +52,12 @@ if (args is ["--pic-snapshot", string picScript])
     return 0;
 }
 
+if (args is ["--realtime-scale", string clockCli])
+{
+    ClockChecks.CompareRealtimeScale(clockCli);
+    return 0;
+}
+
 if (args is ["--probe-linux", string kernelPath, string initrdPath])
     return ProbeLinuxEntry(kernelPath, initrdPath, 1000);
 

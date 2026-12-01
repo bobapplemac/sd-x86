@@ -40,16 +40,18 @@ The timing build measured about 25–43 MiB median RSS on Windows and 38–56 Mi
 
 The pinned timing build cold-booted the same stock Debian disk in deterministic mode on both hosts. Windows reached the serial getty in 1,505.610 host seconds and WSL2 in 1,484.489 seconds. The host timed the console command from submission through completion, including the native guest GCC compile and execution of the resulting program. It took 64.610 s on Windows and 51.059 s on WSL2. Both replays then installed the original Debian `hello` package, passed ICMP and authenticated SSH in both directions over isolated TAP, and shut down. Host runs overlapped with work-package validation, so these are representative observations on the shared workstation. Serial SHA-256 `140c708ce922ab21337637fd142a4f541587f9998332be8ebd7fe31ad991642e` and `775ab6740ae1c72606f2ee97f5037c706e057597401c77907e806b023f2f4ff0`. [Replay commands](DebianFixture.md).
 
-## Source size before production optimization
+## Production source size
 
 Counts include blank lines and comments in the tracked C# sources.
 
-| Subsystem | Initial files / lines | Timing files / lines |
-|---|---:|---:|
-| Turtel.X86 | 45 / 5,537 | 45 / 5,537 |
-| SDX86.Core | 10 / 2,422 | 10 / 2,464 |
-| SDX86.Boot | 1 / 162 | 1 / 162 |
-| SDX86.Cli | 6 / 679 | 8 / 865 |
+| Subsystem | Initial files / lines | Timing files / lines | Optimized files / lines |
+|---|---:|---:|---:|
+| Turtel.X86 | 45 / 5,537 | 45 / 5,537 | 45 / 5,547 |
+| SDX86.Core | 10 / 2,422 | 10 / 2,464 | 10 / 2,481 |
+| SDX86.Boot | 1 / 162 | 1 / 162 | 1 / 162 |
+| SDX86.Cli | 6 / 679 | 8 / 865 | 8 / 876 |
+
+The processor retains one interpreter and one x87 arithmetic implementation. The memory change adds one optional operation to the existing byte bus. The CLI reuses the channels and the existing clock and wait types. The firmware and bootloader sources match the timing revision. These counts describe the scope of the changes.
 
 ## Profiling
 
@@ -63,6 +65,8 @@ dotnet-trace collect --process-id PID --profile dotnet-sampled-thread-time \
 A 25-second Windows Stage 1 trace began 20 seconds into the unmodified deterministic guest boot. The serial path repeatedly appeared in `BoundedChannelReader<byte>.TryRead` and `Monitor.Enter_Slowpath`. The independent fixed integer trace also repeatedly sampled the monitor under the same CLI loop. EventPipe managed sampling favors safe points, so the share of samples in those frames gives a lead and does not measure the share of CPU time they consume. The bounded channel implementation acquires the monitor even when its queue is empty. Its dequeue is called on every eligible instruction boundary. Windows Speedscope SHA-256 `4f89f9e8e1c81de5589263071e6acb0c94b94245225af8698c75f50f21e298b8` for Stage 1 and `9c3a150a63fcf524333aea3a473ed65b86438dcc7bb3a2304d5f869d76be9f7d` for the integer ROM. [Bounded channel implementation](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Threading.Channels/src/System/Threading/Channels/BoundedChannel.cs), [managed sampling limitations](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/debug-highcpu).
 
 The cross-host `dotnet-counters collect --counters System.Runtime --refresh-interval 1` runs captured nine complete intervals each after the fixed loops were active. The integer workload allocated about 28 KB/s on Windows and 35 KB/s on WSL2 with zero observed collections. The x87 workload allocated roughly 467 MB/s and 450 MB/s, with 28.0 and 26.9 generation-zero collections/s respectively. The longer profiling ROM increases the loop counts to 100 million integer iterations and 20 million FADDs. It uses the same loop bodies as the counted benchmarks. The WSL2 kernel sampling attempt reported permission denied. The current profiles combine EventPipe, runtime counters and controlled workload measurements.
+
+The fixed integer and RAM kernels bound the cost of common decode, operand, register and flag work as groups. The counting build gave separate physical-bus and page-walk work counts during Linux execution. Managed sampling did not reliably apportion time among individual short decoder, segmentation and flag methods. Exception/restart paths are covered by the independent state comparisons. The masked and unmasked PIT loops expose the cost of active IRQ service, and the halted 1 kHz loop measures guest delivery and host-wait CPU use separately. Stage 1 and Stage 2 wall times include the processor, motherboard and asynchronous host I/O together.
 
 ## Differential checks
 
@@ -141,3 +145,29 @@ The Windows integer profile with an idle localhost peer repeatedly sampled the b
 Six alternating retained pairs used `tools/measure-clock-workload.py --loopback --host-process`. The peer socket listened on IPv4 localhost and sent no frames. The deterministic result and boundary counts agreed in all pairs. Median CPU use was approximately 101–113% of one core and end RSS 27.5–45 MiB on Windows. WSL2 observed 101–112% and 40–58 MiB. Raw JSONL SHA-256 `6b3b0564da865812aa264b54b75c83b607b1908c8ad4dd8f56bbc13aae6f0a6f` and `967ce9e453122652714bf139d5eed405724acb399a9cf62dac62afa00eee2090`.
 
 With an idle localhost peer, the cold deterministic Stage 1 pairs reached the serial prompt in 87.687 → 82.203 s on Windows and 93.086 → 79.493 s on WSL2. The host series overlapped and ran in opposite build order. All four passed the full guest checks. In both clock modes, both hosts passed production loopback frame tests against an independent UDP socket and private TAP tests against their native network stack or raw packet peer. Windows verified release and reopen of the dedicated TAP adapter. The halted UART fixture woke with the correct input through the same wait while Ethernet was idle. Its deterministic TSC remained 10,412. Host regression transcript SHA-256 `a43e602dfdd99abfa324366279dbd95a5d8bdb5369050ea7cd879f6e0310e5f2` and `5627346120f647c1c7e9595567eab7a8dab44b86ff84ea7c7acea1ad373c3b9f`. The two CLI files together lost eight physical lines.
+
+## RTC oscillator conversion experiment
+
+An active Windows real-time integer profile after the channel changes still sampled predominantly at runtime poll points, with too few device frames to estimate RTC or clock cost. Speedscope SHA-256 `ab5bed8f8d9a29c2df7d578f7c9ef9791b29ec8fb4801048f5660f18e989aed9`. The RTC computes the previous oscillator time from the same absolute board tick it converted on the previous advancement. An isolated experiment retained that conversion and skipped calendar and IRQ work between oscillator ticks. The absolute phase still advanced during oscillator disable.
+
+In six alternating retained real-time pairs, integer throughput changed from 18.729 to 18.768 M retired instructions/s on Windows and 17.020 to 16.795 M/s on WSL2. Memory changed from 6.826 to 6.810 and 6.308 to 6.239 M accesses/s. The ranges overlap. The 1 kHz halted IRQ test passed all trials on both hosts. Its host elapsed medians changed from 1.01157 to 1.00912 s and 1.00310 to 1.00207 s. The change introduced derived RTC state without a measurable advantage, so it was reverted. Windows and WSL2 JSONL SHA-256 `01535197c60c79f4e4c2c23974311e4ee33d878e386d866eb95163560058c4f0` and `af0022176c8da764d343da1b7292ea9b8d91a86cbe3087f394dd45db1913351c`.
+
+## Use a single-word product for exact host-clock conversion
+
+The CLI converts elapsed Stopwatch ticks to nominal TSC ticks at each real-time execution boundary. Reducing the ratio once preserves its exact floor and extends the range over which the product fits in 64 bits. For greater elapsed values the same reduced ratio uses the existing wide arithmetic. The fast path covers about 8.6 hours at 1 GHz under WSL2 and 35.8 days at 10 MHz on Windows. The monotonic origin, per-boundary sampling, deadline rounding and guest-writable counter semantics are the same.
+
+| Real-time workload | Windows previous → candidate | WSL2 previous → candidate |
+|---|---:|---:|
+| Integer, M retired loop instructions/s | 18.598 → 19.171 | 17.113 → 18.118 |
+| Memory, M 32-bit accesses/s | 6.857 → 7.063 | 6.279 → 6.623 |
+| Active PIT IRQs, M retired loop instructions/s | 17.634 → 18.155 | 16.612 → 17.605 |
+
+The six retained alternating trials showed disjoint integer and memory ranges on each host. The IRQ workload ranges overlap. CPU use and RSS remained within roughly 102% of one core and 27 MiB on Windows, and 102% and 41 MiB on WSL2. SHA-256 `e0ea86fad8778ee5cb6af93300d4233c62cf96903a199fc30403e761d258272d` and `6301255ed59468c8d47969bc1cee49124487472a92f37e34bcd754ed58965683`.
+
+`dotnet SDX86.Checks.dll --realtime-scale SDX86.Cli.dll` compared the conversion to the unreduced exact ratio using BigInteger. Both hosts passed at zero, around one second, on each side of the single-word product limit and at the largest signed and unsigned tick values. The code uses the same elapsed-time conversion for active execution and idle deadline checks.
+
+## Remaining investigations
+
+Paging traffic is still substantial after the aligned RAM improvement. A translation cache would require a contract and independent tests for CR0, CR3, CR4, INVLPG, privilege, page aliases, page-table modifications and accessed and dirty bits before it could be evaluated. Repeated instruction fetches also cross segment and page limits and may hit a byte-only physical bus. A useful next measurement is the distribution of same-page multi-byte fetches and the time attributable to those translations in a native CPU profile. The current implementation retains the existing ordered fetch path.
+
+The independent allocation counts and the JIT experiment support further focused x87 profiling if it can identify an exact-arithmetic improvement that survives both host runtimes. Retain the default runtime settings in qualification. The existing counted workloads give repeatable within-project comparisons. A comparison with historical processors still needs matched benchmark versions, compilers and methodology.
