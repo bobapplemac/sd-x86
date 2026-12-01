@@ -82,6 +82,9 @@ public sealed partial class Processor
             case (0xde, 0xd9) or (0xda, 0xe9): // FCOMPP, FUCOMPP
                 CompareX87Registers(1, unordered: opcode == 0xda, integerFlags: false, pops: 2);
                 break;
+            case (0xda or 0xdb, >= 0xc0 and <= 0xdf): // FCMOVcc
+                ConditionalX87Move(opcode, operation, index);
+                break;
             case (0xdb or 0xdf, >= 0xe8 and <= 0xf7): // FCOMI/FUCOMI and the pop forms
                 CompareX87Registers(index, unordered: modRm < 0xf0, integerFlags: true, pops: opcode == 0xdf ? 1 : 0);
                 break;
@@ -96,11 +99,14 @@ public sealed partial class Processor
                 break;
             case (0xd9, 0xd0): // FNOP
                 break;
-            case (0xd9, 0xe8): // FLD1
-                x87.Push(Extended80.One);
+            case (0xd9, 0xe4): // FTST
+                CompareX87Value(default, unordered: false, integerFlags: false, pops: 0);
                 break;
-            case (0xd9, 0xee): // FLDZ
-                x87.Push(default);
+            case (0xd9, 0xe5): // FXAM
+                ExamineX87Value();
+                break;
+            case (0xd9, >= 0xe8 and <= 0xee): // FLD constant
+                LoadX87Constant(modRm);
                 break;
             case (0xd9, 0xfa): // FSQRT
                 if (x87.ReadRegister(0, out Extended80 radicand) &&
@@ -210,6 +216,12 @@ public sealed partial class Processor
             case (0xdb or 0xdf, 2 or 3) or (0xdf, 7): // FIST / FISTP
                 int storeBytes = opcode == 0xdb ? 4 : operation == 7 ? 8 : 2;
                 StoreX87Integer(operand, storeBytes, pop: operation != 2);
+                break;
+            case (0xdf, 4): // FBLD
+                LoadPackedDecimal(operand);
+                break;
+            case (0xdf, 6): // FBSTP
+                StorePackedDecimal(operand);
                 break;
             case (0xdb, 5): // FLD m80fp
                 uint sourceAddress = ResolveOperandAddress(operand, 10, write: false);

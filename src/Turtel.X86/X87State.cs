@@ -87,18 +87,24 @@ internal sealed class X87State
             Status &= unchecked((ushort)~Condition1);
     }
 
-    public void SetComparison(int comparison)
+    public void SetComparison(int comparison) =>
+        SetConditions(comparison switch { 2 => 7, < 0 => 1, 0 => 4, _ => 0 }, condition1: false);
+
+    public void SetConditions(int codes, bool condition1)
     {
+        // The input packs C3, C2 and C0 in its three low bits.
         const ushort Condition0 = 0x0100;
         const ushort Condition2 = 0x0400;
         const ushort Condition3 = 0x4000;
         Status &= unchecked((ushort)~(Condition0 | Condition1 | Condition2 | Condition3));
-        if (comparison == 2)
-            Status |= Condition0 | Condition2 | Condition3; // Unordered.
-        else if (comparison < 0)
+        if ((codes & 1) != 0)
             Status |= Condition0;
-        else if (comparison == 0)
+        if ((codes & 2) != 0)
+            Status |= Condition2;
+        if ((codes & 4) != 0)
             Status |= Condition3;
+        if (condition1)
+            Status |= Condition1;
     }
 
     public bool ReadRegister(int logicalIndex, out Extended80 value)

@@ -154,6 +154,49 @@ internal static class X87Checks
     private static ushort ReadWord(BoardMemory board, uint address) =>
         (ushort)(board.ReadByte(address) | (board.ReadByte(address + 1) << 8));
 
+    public static void CompareAndExamineX87Sign()
+    {
+        byte[] code = [0xdb, 0xe3, 0xd9, 0xe8, 0xd9, 0xe0, 0xd9, 0xe5, 0xd9, 0xe4];
+        (_, Processor cpu) = Prepare(code);
+        for (int step = 0; step < 4; step++)
+            cpu.Step();
+        Require((cpu.FpuStatusWord & 0x4700) == 0x0600, "FXAM must set C1 for a negative normal and classify it in C2.");
+        cpu.Step();
+        Require((cpu.FpuStatusWord & 0x4700) == 0x0100, "FTST must clear C1 and indicate a negative result in C0.");
+    }
+
+    public static void CompareHostConstants(string path)
+    {
+        int count = 0;
+        foreach (string line in File.ReadLines(path))
+        {
+            string[] fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int rounding = int.Parse(fields[0], CultureInfo.InvariantCulture);
+            byte encoding = fields[1] switch
+            {
+                "fldl2t" => 0xe9,
+                "fldl2e" => 0xea,
+                "fldpi" => 0xeb,
+                "fldlg2" => 0xec,
+                "fldln2" => 0xed,
+                _ => throw new InvalidDataException($"Unknown constant in {line}.")
+            };
+            Extended80 expected = ParseExtended(fields[2], fields[3]);
+            byte[] code = [0xdb, 0xe3, 0xd9, 0x2e, 0, 2, 0xd9, encoding, 0xdb, 0x3e, 0x10, 2];
+            (BoardMemory board, Processor cpu) = Prepare(code);
+            board.LoadRam(0x200, [0x7f, (byte)(3 | (rounding << 2))]);
+            for (int step = 0; step < 3; step++)
+                cpu.Step();
+            Require((cpu.FpuStatusWord & 0x023f) == 0,
+                "Loading a constant must preserve precision and leave C1 clear on a successful push.");
+            cpu.Step();
+            Require(ReadExtended(board, 0x210) == expected, $"Constant differs from the host reference: {line}.");
+            count++;
+        }
+        Require(count == 20, $"Expected 20 sampled constant encodings, got {count}.");
+        Console.WriteLine($"PASS host x87 constants: {count} cases");
+    }
+
     public static void CompareSoftFloat(string path)
     {
         var fixtures = Enumerable.Range(0, 5).Select(PrepareArithmetic).ToArray();
