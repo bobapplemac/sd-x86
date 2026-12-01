@@ -108,6 +108,9 @@ public sealed partial class Processor
             case (0xd9, >= 0xe8 and <= 0xee): // FLD constant
                 LoadX87Constant(modRm);
                 break;
+            case (0xd9, 0xf2 or 0xfb or 0xfe or 0xff): // FPTAN / FSINCOS / FSIN / FCOS
+                ExecuteX87Trigonometric(modRm);
+                break;
             case (0xd9, 0xf4): // FXTRACT
                 ExtractX87Exponent();
                 break;

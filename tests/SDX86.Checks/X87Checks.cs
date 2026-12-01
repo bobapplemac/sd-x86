@@ -218,6 +218,65 @@ internal static class X87Checks
         }
     }
 
+    public static void X87TrigonometryRangeAndStack()
+    {
+        byte[] code = [0xdb, 0xe3, 0xdb, 0x2e, 0, 2, 0xd9, 0xfb]; // FNINIT; FLD [200h]; FSINCOS
+        (BoardMemory board, Processor cpu) = Prepare(code);
+        var outside = new Extended80(1UL << 63, 0x403e);
+        WriteExtended(board, 0x200, outside);
+        for (int step = 0; step < 3; step++)
+            cpu.Step();
+        Require(cpu.FpuStatusWord == 0x3c00 && cpu.FpuTagWord == 0x3fff && cpu.FpuRegisters[7] == outside,
+            "FSINCOS at 2^63 must set C2 and preserve the input and stack depth.");
+
+        (board, cpu) = Prepare(code);
+        var negativeZero = new Extended80(0, 0x8000);
+        WriteExtended(board, 0x200, negativeZero);
+        for (int step = 0; step < 3; step++)
+            cpu.Step();
+        Require(cpu.FpuStatusWord == 0x3000 && cpu.FpuRegisters[6] == new Extended80(1UL << 63, 0x3fff) &&
+            cpu.FpuRegisters[7] == negativeZero, "FSINCOS of negative zero must push one above the signed sine.");
+    }
+
+    public static void CompareMpfrTrigonometry(string path)
+    {
+        byte[] operations = [0xfe, 0xff, 0xfb, 0xf2];
+        var fixtures = operations.Select(encoding => Prepare(
+            [0xdb, 0xe3, 0xd9, 0x2e, 0, 2, 0xdb, 0x2e, 0x10, 2, 0xd9, encoding])).ToArray();
+        int count = 0;
+        foreach (string line in File.ReadLines(path))
+        {
+            string[] fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int operation = int.Parse(fields[0], CultureInfo.InvariantCulture);
+            int rounding = int.Parse(fields[1], CultureInfo.InvariantCulture);
+            Extended80 argument = ParseExtended(fields[2], fields[3]);
+            Extended80 expected = ParseExtended(fields[4], fields[5]);
+            Extended80 expectedSecond = ParseExtended(fields[6], fields[7]);
+            (BoardMemory board, Processor cpu) = fixtures[operation];
+            cpu.Reset();
+            cpu.Step();
+            board.LoadRam(0x200, [0x7f, (byte)(rounding << 2)]);
+            WriteExtended(board, 0x210, argument);
+            for (int step = 0; step < 4; step++)
+                cpu.Step();
+
+            bool push = operation >= 2;
+            int top = (cpu.FpuStatusWord >> 11) & 7;
+            Extended80 actual = cpu.FpuRegisters[(top + (push ? 1 : 0)) & 7];
+            Extended80 actualSecond = push ? cpu.FpuRegisters[top] : default;
+            if (top != (push ? 6 : 7) || (cpu.FpuStatusWord & 0x400) != 0 ||
+                actual != expected || actualSecond != expectedSecond)
+            {
+                throw new InvalidOperationException($"MPFR vector {count + 1}: {line}. " +
+                    $"Turtel returned {actual.SignExponent:x4} {actual.Significand:x16} and " +
+                    $"{actualSecond.SignExponent:x4} {actualSecond.Significand:x16}, status {cpu.FpuStatusWord:x4}.");
+            }
+            count++;
+        }
+        Require(count == 1280, $"Expected 1280 trigonometric inputs, got {count}.");
+        Console.WriteLine($"PASS MPFR trigonometric snapshots: {count} cases");
+    }
+
     public static void CompareHostConstants(string path)
     {
         int count = 0;

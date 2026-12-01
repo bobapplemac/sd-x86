@@ -4,13 +4,8 @@ public sealed partial class Processor
 {
     private void ExtractX87Exponent()
     {
-        if (!x87.IsEmpty(7))
-        {
-            x87.Push(Extended80.Indefinite);
-            if ((x87.Control & X87State.Invalid) != 0)
-                x87.WriteRegister(1, Extended80.Indefinite);
+        if (!CheckX87PairSpace())
             return;
-        }
         if (!x87.ReadRegister(0, out Extended80 value) ||
             (value.IsDenormal && !x87.Signal(X87State.Denormal)))
             return;
@@ -20,6 +15,17 @@ public sealed partial class Processor
             return;
         x87.Push(significand);
         x87.WriteRegister(1, exponent);
+    }
+
+    private bool CheckX87PairSpace()
+    {
+        if (x87.IsEmpty(7))
+            return true;
+
+        x87.Push(Extended80.Indefinite);
+        if ((x87.Control & X87State.Invalid) != 0)
+            x87.WriteRegister(1, Extended80.Indefinite);
+        return false;
     }
 
     private void ScaleX87Value()

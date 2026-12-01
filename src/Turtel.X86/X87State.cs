@@ -6,6 +6,7 @@ internal sealed class X87State
     private const ushort StackFault = 0x0040;
     private const ushort ErrorSummary = 0x0080;
     private const ushort Condition1 = 0x0200;
+    private const ushort Condition2 = 0x0400;
     private const ushort Busy = 0x8000;
     private const ushort ExceptionBits = 0x003f;
 
@@ -87,6 +88,14 @@ internal sealed class X87State
             Status &= unchecked((ushort)~Condition1);
     }
 
+    public void SetCondition2(bool value)
+    {
+        if (value)
+            Status |= Condition2;
+        else
+            Status &= unchecked((ushort)~Condition2);
+    }
+
     public void SetComparison(int comparison) =>
         SetConditions(comparison switch { 2 => 7, < 0 => 1, 0 => 4, _ => 0 }, condition1: false);
 
@@ -94,7 +103,6 @@ internal sealed class X87State
     {
         // The input packs C3, C2 and C0 in its three low bits.
         const ushort Condition0 = 0x0100;
-        const ushort Condition2 = 0x0400;
         const ushort Condition3 = 0x4000;
         Status &= unchecked((ushort)~(Condition0 | Condition1 | Condition2 | Condition3));
         if ((codes & 1) != 0)
