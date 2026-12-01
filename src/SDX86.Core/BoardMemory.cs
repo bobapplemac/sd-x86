@@ -85,6 +85,21 @@ public sealed class BoardMemory : IPhysicalMemory
         return false;
     }
 
+    public bool TryWriteAligned(ulong address, int bytes, ulong value)
+    {
+        address = ApplyA20(address);
+        // RAM endpoints and the A20 alias boundary are aligned to both supported widths.
+        if (bytes is not (4 or 8) || (address & (uint)(bytes - 1)) != 0 || !IsRam(address))
+            return false;
+
+        Span<byte> data = ram.AsSpan((int)address, bytes);
+        if (bytes == 4)
+            BinaryPrimitives.WriteUInt32LittleEndian(data, (uint)value);
+        else
+            BinaryPrimitives.WriteUInt64LittleEndian(data, value);
+        return true;
+    }
+
     /// <summary>Copies host-loaded bytes into a contiguous range of installed RAM.</summary>
     public void LoadRam(uint address, ReadOnlySpan<byte> data)
     {

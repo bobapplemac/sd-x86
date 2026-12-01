@@ -135,6 +135,9 @@ public sealed partial class Processor
 
     private void WritePhysical(ulong address, int bytes, ulong value)
     {
+        if (bytes is 4 or 8 && memory.TryWriteAligned(address, bytes, value))
+            return;
+
         for (int i = 0; i < bytes; i++)
             memory.WriteByte(address + (uint)i, (byte)(value >> (8 * i)));
     }

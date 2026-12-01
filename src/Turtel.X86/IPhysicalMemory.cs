@@ -28,4 +28,8 @@ public interface IPhysicalMemory
         value = 0;
         return false;
     }
+
+    /// <summary>Tries to write an aligned four- or eight-byte little-endian value to ordinary memory.</summary>
+    /// <remarks>Return false without any bus effects when individual byte writes are required.</remarks>
+    bool TryWriteAligned(ulong address, int bytes, ulong value) => false;
 }

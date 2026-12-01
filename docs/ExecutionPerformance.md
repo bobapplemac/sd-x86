@@ -138,3 +138,32 @@ The first experiment added a register-only ModR/M branch and accessed the known 
 The smaller candidate reused the usual r/m decoder and passed the always-register ModR/M field directly to `ReadRegister` or `WriteRegister`. The native Release checks passed 70 groups, including high-byte aliases, both MOV directions, word writes that preserve the upper half and unchanged flags. In a 60-million-boundary PAE CLI run, the retained comparison build showed two distinct timing ranges, about 4.14–4.19 and 5.95–5.97 s. The candidate stayed near 4.2 s. Those timings include process startup and tiering. The native Tier 1 MOV listing shrank from 2,208 to 1,935 bytes and the stack reservation fell from 216 to 200 bytes, with eight callee-saved registers and one bounds check in both listings.
 
 The check runner's `--benchmark-rom ROM 32000000 64000000` warms the same guest process before timing the next 64 million deterministic motherboard boundaries. It reports the final CPU registers, flags, control registers, EIP, TSC, board tick and eight RAM bytes. In four alternating native trials on logical CPU 8, the retained implementation took 2.062, 2.029, 2.120 and 2.068 s. The candidate took 2.056, 2.143, 2.083 and 2.127 s. Median elapsed time rose from 2.065 to 2.105 s. All eight trials produced identical final state. This isolates the steady-state path and separates it from the cold CLI results. The smaller candidate was dropped because the warm results show no measurable gain on the selected bottleneck. Raw paired benchmark SHA-256 `975f8f784862ccf9d0f46f379c95a808c54928b3cc616724ad3b7aaef2bafe30`.
+
+## Native Windows reprofile
+
+A diagnostic Release archive of `4d69cd89e12231fac5231c887dcce61b45cf0d85`, generated with `prepare-execution-profile.py --revision REVISION --read-cache`, cold-booted a fresh stock Debian image and authenticated over serial. It reached the getty in 620.625 host seconds, compiled and ran C in 17.359 seconds and completed normal shutdown. The process and harness inherited native affinity to logical CPU 8. These times include instrumentation. The earlier concurrent profiles and this quiet run are valuable for matching work counts and identifying costs.
+
+| Diagnostic interval | Paged boot arithmetic | Native C workloads |
+|---|---:|---:|
+| Scheduler boundaries | 2,483,027,968 | 268,435,456 |
+| Retired instructions | 2,482,677,508 | 237,829,113 |
+| REP continuations | 345,258 | 30,556,845 |
+| Host elapsed | 129.190 s | 15.442 s |
+| Host CPU share of one core | 99.3% | 99.5% |
+| Page walks | 210,184,820 | 80,020,430 |
+| Read-cache hits and misses | 3,118,232,796 / 155,783 | 308,266,429 / 2,239,598 |
+| Explicit guest store bytes | 836,615,145 | 250,674,391 |
+| IRQ deliveries | 5,202 | 46,523 |
+| RSS at interval end | 118.8 MiB | 196.0 MiB |
+| Managed bytes allocated | 531,592 | 2,796,432 |
+| Gen 0 / 1 / 2 collections | 0 / 0 / 0 | 1 / 0 / 0 |
+
+The arithmetic interval uses the same boundary range as the starting source. Its sampled guest PCs and work counts agree. The C interval covers full snapshots within the measured compile command and includes its guest kernel activity. Bytes written per boundary rose from 0.337 in the arithmetic window to 0.934 in the C window. Arithmetic produced 209,217,047 store ranges and compilation produced 74,013,621. A 20-second EventPipe thread-time sample in paged arithmetic attributed 79.1% of sampled intervals to `AtMachine.Advance`, 12.5% to MOV, 4.34% to primary PIC interrupt-pending checks and 3.37% to the linear write path. Inclusive attribution overlaps and depends on sampling points. This supports focused experiments with ordinary RAM stores and the common no-request PIC path.
+
+Reprofile JSONL SHA-256 `810dffb6237d91ac784886438fdd49c50da5994f773eb56af00d58c141945331`. Serial SHA-256 `ab703346e2944e5e05ce113344a6bbea6daf217443b0f6d533167be38dad0ace`. EventPipe Speedscope SHA-256 `7af088ab21f6042c439d6b8e4985465d194fa4712c0a39fdac57c2e5d7321e71`.
+
+## Aligned RAM stores
+
+The CPU asks the physical bus to handle aligned four- and eight-byte stores. The board applies A20 first and accepts ordinary RAM only. RAM endpoints and A20 decoding boundaries align to both widths. The default bus method declines the request, as do unaligned addresses, ROM, holes and addresses outside RAM. In those cases the ordered byte writes still apply. Page translation, write protection, accessed and dirty bit updates and validation of both pages of a split store run before this physical write.
+
+All four warmed native PAE pairs produced the same final state and took less time with the fast store path. Median time fell from 2.099 to 2.035 s. The four alternating unpaged memory pairs improved median throughput from 4.949 to 5.031 million 32-bit accesses/s after one discarded pair, with identical guest TSC and work counts. The first benchmark used the paged arithmetic ROM. The second used `tools/measure-clock-workload.py memory` and the existing real-mode workload ROM. Native Windows passed 70 directed tests and the 40- and 100-million-boundary Linux state, clock and serial comparisons. Test and measurement scopes included A20 aliasing, RAM endpoints, ROM rejection, supervisor write protection and a restartable split store. Timing output SHA-256 `73328c348057c557b2df204435df896e73c71bffe08b40047149a90d267061de` for PAE and `093b63ae2921a7d8ad6c63540c57bdb5b770a98b615206ccf40077b299247c36` for unpaged memory.

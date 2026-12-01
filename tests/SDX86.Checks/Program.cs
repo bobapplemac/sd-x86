@@ -83,6 +83,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(RomAliases), RomAliases),
     (nameof(PhysicalMap), PhysicalMap),
     (nameof(AlignedRamReads), AlignedRamReads),
+    (nameof(AlignedRamWrites), AlignedRamWrites),
     (nameof(A20Mask), A20Mask),
     (nameof(ResetVectorExecution), ResetVectorExecution),
     (nameof(IncompleteInstruction), IncompleteInstruction),
@@ -305,6 +306,32 @@ static void AlignedRamReads()
     memory.A20Enabled = false;
     Equal(true, memory.TryReadAligned(0x0010_0200, 4, out ulong alias));
     Equal(0x89ab_cdefUL, alias);
+}
+
+static void AlignedRamWrites()
+{
+    var memory = new BoardMemory(2, new byte[BoardMemory.SystemRomSize]);
+    Equal(true, memory.TryWriteAligned(0x0200, 8, 0x0123_4567_89ab_cdef));
+    Equal(true, memory.TryWriteAligned(0x0009_fffc, 4, 0xfedc_ba98_7654_3210));
+    byte[] expected = [0xef, 0xcd, 0xab, 0x89, 0x67, 0x45, 0x23, 0x01];
+    for (int i = 0; i < expected.Length; i++)
+        Equal(expected[i], memory.ReadByte(0x0200 + (uint)i));
+    Equal((byte)0x10, memory.ReadByte(0x0009_fffc));
+    Equal((byte)0x76, memory.ReadByte(0x0009_ffff));
+    Equal(false, memory.TryWriteAligned(0x0201, 4, 0));
+    Equal((byte)0xcd, memory.ReadByte(0x0201));
+    Equal(false, memory.TryWriteAligned(BoardMemory.ConventionalRamEnd, 8, 0));
+    Equal(false, memory.TryWriteAligned(BoardMemory.SystemRomBase, 4, uint.MaxValue));
+    Equal((byte)0, memory.ReadByte(BoardMemory.SystemRomBase));
+    Equal(false, memory.TryWriteAligned(BoardMemory.ResetRomBase, 8, ulong.MaxValue));
+    Equal(false, memory.TryWriteAligned(memory.RamEnd, 4, 0));
+
+    memory.A20Enabled = false;
+    Equal(true, memory.TryWriteAligned(0x0010_0200, 4, 0x1234_5678));
+    Equal((byte)0x78, memory.ReadByte(0x0200));
+    Equal((byte)0x12, memory.ReadByte(0x0203));
+    memory.A20Enabled = true;
+    Equal((byte)0, memory.ReadByte(0x0010_0200));
 }
 
 static void A20Mask()
