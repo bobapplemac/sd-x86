@@ -156,7 +156,7 @@ internal static class X87Checks
 
     public static void CompareSoftFloat(string path)
     {
-        var fixtures = Enumerable.Range(0, 4).Select(PrepareArithmetic).ToArray();
+        var fixtures = Enumerable.Range(0, 5).Select(PrepareArithmetic).ToArray();
         int count = 0;
         foreach (string line in File.ReadLines(path))
         {
@@ -174,7 +174,7 @@ internal static class X87Checks
                     $"SoftFloat vector {count}: {line}. Turtel returned {actual.Value.SignExponent:x4} " +
                     $"{actual.Value.Significand:x16} {actual.Exceptions:x2}.");
         }
-        Require(count == 3072, $"Expected 3072 independent arithmetic inputs, got {count}.");
+        Require(count == 3840, $"Expected 3840 independent arithmetic inputs, got {count}.");
         Console.WriteLine($"PASS SoftFloat 3e arithmetic snapshots: {count} cases");
     }
 
@@ -187,14 +187,16 @@ internal static class X87Checks
 
     private static (BoardMemory Board, Processor Cpu) PrepareArithmetic(int operation)
     {
-        byte arithmetic = operation switch { 0 => 0xc1, 1 => 0xc9, 2 => 0xe9, 3 => 0xf9, _ => throw new ArgumentOutOfRangeException(nameof(operation)) };
+        bool squareRoot = operation == 4;
+        byte[] secondLoad = squareRoot ? [0x90] : [0xdb, 0x2e, 0x20, 2];
+        byte arithmetic = operation switch { 0 => 0xc1, 1 => 0xc9, 2 => 0xe9, 3 => 0xf9, 4 => 0xfa, _ => throw new ArgumentOutOfRangeException(nameof(operation)) };
         byte[] code =
         [
             0xdb, 0xe3,
             0xd9, 0x2e, 0, 2,    // FLDCW [200h]
             0xdb, 0x2e, 0x10, 2, // FLD tword [210h]
-            0xdb, 0x2e, 0x20, 2, // FLD tword [220h]
-            0xde, arithmetic,     // Compute ST(1) op ST(0), then pop.
+            .. secondLoad,        // FLD tword [220h] for binary operations.
+            squareRoot ? (byte)0xd9 : (byte)0xde, arithmetic,
             0xdb, 0x3e, 0x30, 2  // FSTP tword [230h]
         ];
         return Prepare(code);

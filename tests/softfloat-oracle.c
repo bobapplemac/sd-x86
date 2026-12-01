@@ -24,6 +24,7 @@ int main(void)
         case 1: result = extF80_mul(left, right); break;
         case 2: result = extF80_sub(left, right); break;
         case 3: result = extF80_div(left, right); break;
+        case 4: result = extF80_sqrt(left); break;
         default: return 2;
         }
 

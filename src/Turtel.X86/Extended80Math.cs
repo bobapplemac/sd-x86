@@ -120,7 +120,7 @@ internal static partial class Extended80Math
     private static X87Result RoundFinite(BigInteger numerator, BigInteger denominator, int power,
         bool negative, ushort control)
     {
-        int precision = ((control >> 8) & 3) switch { 0 => 24, 2 => 53, _ => 64 };
+        int precision = PrecisionBits(control);
         int rounding = RoundingControl(control);
         int exponent = RatioExponent(numerator, denominator) + power;
         BigInteger leadingBit = BigInteger.One << (precision - 1);
@@ -196,6 +196,7 @@ internal static partial class Extended80Math
 
     private static int PowerOf(Extended80 value) => Math.Max(1, value.Exponent) - Extended80.ExponentBias - 63;
 
+    private static int PrecisionBits(ushort control) => ((control >> 8) & 3) switch { 0 => 24, 2 => 53, _ => 64 };
     private static int RoundingControl(ushort control) => (control >> 10) & 3;
 
     private static Extended80 PropagateNaN(Extended80 left, Extended80 right)

@@ -102,6 +102,16 @@ public sealed partial class Processor
             case (0xd9, 0xee): // FLDZ
                 x87.Push(default);
                 break;
+            case (0xd9, 0xfa): // FSQRT
+                if (x87.ReadRegister(0, out Extended80 radicand) &&
+                    (!radicand.IsDenormal || radicand.Negative || x87.Signal(X87State.Denormal)))
+                {
+                    X87Result root = Extended80Math.SquareRoot(radicand, x87.Control);
+                    x87.SetCondition1(root.RoundedUp);
+                    if (x87.Signal(root.Exceptions) || root.Exceptions == Extended80Math.Precision)
+                        x87.WriteRegister(0, root.Value);
+                }
+                break;
             case (0xd9, 0xfc): // FRNDINT
                 if (x87.ReadRegister(0, out Extended80 original) &&
                     (!original.IsDenormal || x87.Signal(X87State.Denormal)))

@@ -66,32 +66,37 @@ def qemu_snapshot(command, rom, data_directory, halted_eip, serial):
             emulator.kill()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--nasm", default="nasm")
-    parser.add_argument("--qemu", default="qemu-system-i386")
-    parser.add_argument("--qemu-data")
-    parser.add_argument("--dotnet", default="dotnet")
-    parser.add_argument("--checks", type=pathlib.Path)
-    parser.add_argument("--fixture", default="real-mode-mov.asm")
-    parser.add_argument("--halted-eip", type=lambda text: int(text, 0), default=0x801)
-    parser.add_argument("--serial", action="store_true")
-    parser.add_argument("--fault-resume-image", action="store_true",
-                        help="Check the required saved RF in ESI even when QEMU omits it")
-    options = parser.parse_args()
+# The reset ROMs included in the independent regression matrix.
+FIXTURES = {
+    "real-mode-mov.asm": (0x801, False, False),
+    "real-mode-arithmetic.asm": (0x801, False, False),
+    "real-mode-control.asm": (0x801, False, False),
+    "real-mode-multiply.asm": (0x801, False, False),
+    "protected-paging.asm": (0xF0801, False, False),
+    "protected-pae.asm": (0xF0801, False, False),
+    "uart-registers.asm": (0x801, True, False),
+    "real-mode-atomic.asm": (0x801, False, False),
+    "real-mode-bits.asm": (0x801, False, False),
+    "real-mode-x87.asm": (0x801, False, False),
+    "protected-privilege.asm": (0xF0801, False, False),
+    "protected-page-fault.asm": (0xF0801, False, True),
+    "real-mode-debug.asm": (0x801, False, False),
+    "real-mode-x87-context.asm": (0x801, False, False),
+    "real-mode-segments.asm": (0x801, False, False),
+    "real-mode-x87-integer.asm": (0x801, False, False),
+    "real-mode-x87-formats.asm": (0x801, False, False),
+    "protected-x87-faults.asm": (0xF0801, False, False),
+}
 
-    root = pathlib.Path(__file__).resolve().parents[1]
-    subprocess.run([options.qemu, "--version"], check=True)
-    subprocess.run([options.nasm, "-v"], check=True)
+
+def compare(options, checks, source, halted_eip, serial, fault_resume_image):
     with tempfile.TemporaryDirectory() as directory:
         rom = pathlib.Path(directory) / "test.bin"
-        source = root / "tests" / "fixtures" / options.fixture
         subprocess.run([options.nasm, "-f", "bin", str(source), "-o", str(rom)], check=True)
-        checks = options.checks or root / "tests" / "SDX86.Checks" / "bin" / "Release" / "net10.0" / "SDX86.Checks.dll"
         observed = subprocess.check_output([options.dotnet, str(checks), "--rom", str(rom)], text=True)
         actual = json.loads(observed)
-        reference = qemu_snapshot(options.qemu, rom, options.qemu_data, options.halted_eip, options.serial)
-        if options.fault_resume_image:
+        reference = qemu_snapshot(options.qemu, rom, options.qemu_data, halted_eip, serial)
+        if fault_resume_image:
             resume = 1 << 16
             if not actual["ESI"] & resume:
                 raise SystemExit(f"Turtel did not save RF on #PF: {actual['ESI']:#x}")
@@ -100,8 +105,42 @@ def main():
                 reference["ESI"] |= resume
 
         if len(reference) != 10 or len(reference["memory"]) != 8 or actual != reference:
-            raise SystemExit(f"Snapshot mismatch\nTurtel: {actual}\nQEMU:   {reference}")
+            raise SystemExit(f"Snapshot mismatch in {source.name}\nTurtel: {actual}\nQEMU:   {reference}")
         print(f"PASS {source.name} snapshot: {actual}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--nasm", default="nasm")
+    parser.add_argument("--qemu", default="qemu-system-i386")
+    parser.add_argument("--qemu-data")
+    parser.add_argument("--dotnet", default="dotnet")
+    parser.add_argument("--checks", type=pathlib.Path)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--all", action="store_true", help="Run the full independent ROM matrix")
+    group.add_argument("--fixture", help="Run a single ROM, defaulting to real-mode-mov.asm")
+    parser.add_argument("--halted-eip", type=lambda text: int(text, 0))
+    parser.add_argument("--serial", action="store_true")
+    parser.add_argument("--fault-resume-image", action="store_true",
+                        help="Check the required saved RF in ESI even when QEMU omits it")
+    options = parser.parse_args()
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    checks = options.checks or root / "tests" / "SDX86.Checks" / "bin" / "Release" / "net10.0" / "SDX86.Checks.dll"
+    if options.all:
+        if options.halted_eip is not None or options.serial or options.fault_resume_image:
+            parser.error("Single-ROM options cannot be used with --all")
+        cases = FIXTURES
+    else:
+        fixture = options.fixture or "real-mode-mov.asm"
+        default_eip, default_serial, default_resume = FIXTURES.get(fixture, (0x801, False, False))
+        halted_eip = default_eip if options.halted_eip is None else options.halted_eip
+        cases = {fixture: (halted_eip, options.serial or default_serial, options.fault_resume_image or default_resume)}
+
+    subprocess.run([options.qemu, "--version"], check=True)
+    subprocess.run([options.nasm, "-v"], check=True)
+    for fixture, (halted_eip, serial, fault_resume_image) in cases.items():
+        compare(options, checks, root / "tests" / "fixtures" / fixture, halted_eip, serial, fault_resume_image)
 
 
 if __name__ == "__main__":
