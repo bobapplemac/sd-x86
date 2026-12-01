@@ -73,10 +73,14 @@ def write_disk(boot, core, output, partition):
     blocklist.pack_into(core, SECTOR_BYTES - blocklist.size, CORE_START + 1, sectors - 1, CORE_REST_SEGMENT)
     blocklist.pack_into(core, SECTOR_BYTES - 2 * blocklist.size, 0, 0, 0)
     if partition is not None:
+        partition_bytes = partition.stat().st_size
+        partition_sectors, partial_sector = divmod(partition_bytes, SECTOR_BYTES)
+        if partial_sector or not 0 < partition_sectors <= (1 << 28) - PARTITION_START:
+            raise ValueError("The partition must contain whole sectors within the LBA28 disk limit")
         # The packaged boot image contains placeholder bytes in the partition table.
         boot[446:510] = bytes(64)
         struct.pack_into("<B3sB3sII", boot, 446, 0x80, bytes(3), 0x83, bytes(3), PARTITION_START,
-                         PARTITION_BYTES // SECTOR_BYTES)
+                         partition_sectors)
 
     with output.open("xb") as disk:
         disk.write(boot)
@@ -87,10 +91,14 @@ def write_disk(boot, core, output, partition):
             disk.seek(PARTITION_START * SECTOR_BYTES)
             with partition.open("rb") as image:
                 shutil.copyfileobj(image, disk)
-    print("Disk SHA-256", hashlib.sha256(output.read_bytes()).hexdigest())
+    digest = hashlib.sha256()
+    with output.open("rb") as disk:
+        for block in iter(lambda: disk.read(1024 * 1024), b""):
+            digest.update(block)
+    print("Disk SHA-256", digest.hexdigest())
 
 
-def build_disk(mkimage, modules, output, kernel, initrd):
+def build_disk(mkimage, modules, output, configuration, kernel, initrd, partition):
     boot = bytearray((modules / "boot.img").read_bytes())
     if len(boot) != SECTOR_BYTES or boot[-2:] != b"\x55\xaa":
         raise ValueError("GRUB boot.img must be one signed BIOS boot sector")
@@ -98,7 +106,7 @@ def build_disk(mkimage, modules, output, kernel, initrd):
     with tempfile.TemporaryDirectory() as directory:
         work = pathlib.Path(directory)
         config = work / "embedded.cfg"
-        config.write_bytes(CONFIGURATION if kernel is None else CONFIGURATION + LINUX_CONFIGURATION)
+        config.write_bytes(configuration)
         core_image = work / "core.img"
         subprocess.run(
             [mkimage, "-O", "i386-pc", "-d", str(modules), "-o", str(core_image),
@@ -106,7 +114,8 @@ def build_disk(mkimage, modules, output, kernel, initrd):
              "biosdisk", "part_msdos", "ext2", "normal", "serial", "echo", "linux"],
             check=True,
         )
-        partition = None if kernel is None else build_partition(work, kernel, initrd)
+        if kernel is not None:
+            partition = build_partition(work, kernel, initrd)
         write_disk(boot, bytearray(core_image.read_bytes()), output, partition)
 
 
@@ -117,10 +126,22 @@ def main():
     parser.add_argument("--grub-mkimage", default="grub-mkimage")
     parser.add_argument("--kernel", type=pathlib.Path, help="Kernel image to load from an ext2 partition")
     parser.add_argument("--initrd", type=pathlib.Path, help="Initramfs paired with --kernel")
+    parser.add_argument("--partition", type=pathlib.Path, help="Prepared filesystem image for the first partition")
+    parser.add_argument("--boot-config", type=pathlib.Path, help="GRUB commands for the prepared partition")
     options = parser.parse_args()
     if (options.kernel is None) != (options.initrd is None):
         parser.error("--kernel and --initrd must be supplied together")
-    build_disk(options.grub_mkimage, options.modules, options.output, options.kernel, options.initrd)
+    if (options.partition is None) != (options.boot_config is None):
+        parser.error("--partition and --boot-config must be supplied together")
+    if options.partition is not None and options.kernel is not None:
+        parser.error("--partition and --kernel cannot be combined")
+    configuration = CONFIGURATION
+    if options.kernel is not None:
+        configuration += LINUX_CONFIGURATION
+    elif options.boot_config is not None:
+        configuration += options.boot_config.read_bytes()
+    build_disk(options.grub_mkimage, options.modules, options.output, configuration, options.kernel, options.initrd,
+               options.partition)
 
 
 if __name__ == "__main__":

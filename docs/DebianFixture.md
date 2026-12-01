@@ -1,0 +1,44 @@
+# Debian 12 i386 cold-boot fixture
+
+The fixture uses the original Debian 6.1.0-47-686-pae kernel and modules, packaged GRUB 2.06-13+deb12u2, and a preinstalled Debian Bookworm userspace. Build on Linux x64 with IA32 userspace support, debootstrap, the Debian archive keyring, Python 3, e2fsprogs, OpenSSL and iproute2. Keep the raw disks, package archives, package cache and credentials in an ignored local directory.
+
+## Archive inputs
+
+| Input | Reference SHA-256 |
+|---|---|
+| `debootstrap_1.0.128+nmu2+deb12u2_all.deb` | `63f354316e9bbe747b143b7b0d83e5f237c90314a17734fba9ff202c2ef02760` |
+| `debian-archive-keyring_2023.3+deb12u2_all.deb` | `f699e2f88dca05212f2a452b58475f2993cb6993dfbafb1d0205a3291eb8b4b8` |
+| `linux-image-6.1.0-47-686-pae-unsigned_6.1.170-3_i386.deb` | `2645dcbbab250ec2694044e5cb1c3979270f9f20c90494f298311a50986f9750` |
+| Unpacked stock `vmlinuz-6.1.0-47-686-pae` | `be44f030bfae26e411dce9a1cfe0dbabaee543d9bb9f55809b5c8451818d5c13` |
+| Verified Bookworm package tarball used in the reference | `dff417be890423abb0221c4df620a1b74b999774c780b1e4c560cb8ec9cc99be` |
+| `hello_2.10-3_i386.deb` | `1c85790d934517fc7ca4ca3207db85c3cd4aab4b795809d77c38a6fbf2e529b1` |
+
+Extract the debootstrap and keyring archives into the same local sysroot using `dpkg-deb -x`. Extract Debian's i386 GRUB BIOS modules and Linux x64 `grub-mkimage` separately as described in the [reference engineering log](EngineeringLog.md). The original package tarball was authenticated by Debian's Bookworm release key `4D64FEC119C2029067D6E791F8D2585B8783D481`. The archive index inside that tarball authenticated the separate `hello` package. To collect the package set, run the following with absolute paths for the extracted `BOOTSTRAP`, fresh temporary `DOWNLOAD_ROOT` and new `PACKAGE_TARBALL`.
+
+```sh
+export DEBOOTSTRAP_DIR="$BOOTSTRAP/usr/share/debootstrap"
+bash "$BOOTSTRAP/usr/sbin/debootstrap" --arch=i386 --variant=minbase --force-check-gpg \
+  --keyring="$BOOTSTRAP/usr/share/keyrings/debian-archive-keyring.gpg" \
+  --include=systemd-sysv,udev,kmod,initramfs-tools,cpio,openssh-server,iproute2,iputils-ping,ca-certificates,gcc,libc6-dev,binutils \
+  --make-tarball="$PACKAGE_TARBALL" bookworm "$DOWNLOAD_ROOT" https://deb.debian.org/debian
+```
+
+Current archive updates can change this tarball. Preserve the validated tarball to replay the same package versions. Filesystem metadata, separate fixture credentials, initramfs and system keys can make separately built disks differ in bytes. The builder emits the package manifest and input digests.
+
+## Build and boot
+
+Use an isolated Linux root session for the offline build. The output directory must be fresh. The command uses the extracted `BOOTSTRAP`, verified `PACKAGE_TARBALL` and `KERNEL_DEB`, and packaged `GRUB_MODULES` and `GRUB_MKIMAGE`.
+
+```sh
+sudo unshare --mount --propagation private --net --uts --pid --fork --mount-proc -- \
+  bash tools/build-debian-disk.sh "$BOOTSTRAP" "$PACKAGE_TARBALL" "$KERNEL_DEB" \
+  "$GRUB_MODULES" "$GRUB_MKIMAGE" "$OUTPUT"
+nasm -f bin -Wall -Werror -I firmware/SD-BIOS/ firmware/SD-BIOS/sd-bios.asm -o "$ROM"
+dotnet build SDX86.slnx -c Release
+cp "$OUTPUT/bookworm-i386.img" "$DISPOSABLE_DISK"
+dotnet src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll --bios "$ROM" --disk "$DISPOSABLE_DISK"
+```
+
+The fixture composes a gzip initramfs with `pata_legacy`, `ata_piix`, `sd_mod` and `ext4`. The first driver binds the SD-X86 legacy ATA channel. The second driver lets the same disk boot on the QEMU PC reference. GRUB uses the ext4 UUID, COM1 and the normal initramfs entry. The ext4 build disables the `metadata_csum_seed` and `orphan_file` features for GRUB compatibility. The system enables a stock serial getty and disables password and root SSH authentication. Use the fixture's generated local console credential and keep it outside transcripts. There is no stock kernel configuration or source delta.
+
+The managed interpreter may take many wall-clock minutes in stock kernel arithmetic before launching the first userspace process. The QEMU reference and measured managed progress are recorded in the [engineering log](EngineeringLog.md).
