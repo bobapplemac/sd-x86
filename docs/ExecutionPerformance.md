@@ -409,3 +409,27 @@ Six alternating unpaged ROM pairs with an 8-million-boundary warmup and a 24-mil
 ## Instruction-path counts
 
 An archived Windows Release diagnostic of `318b9384622c889bf4f642f7393b09401cf0dd0b` ran the pinned Stage 1 Linux/BusyBox kernel and validation archive to 900 million deterministic boundaries. Use `--read-cache --write-cache --instruction-paths` with the profile archive tool. From the samples at 469,762,048 and 872,415,232 boundaries, 398,575,470 guest instructions retired and 402,649,808 processor steps were paged. The operand decoder produced 98,430,521 register and 80,395,087 memory operands. All 94,577,423 segment resolutions in this interval used flat, writable, ordinary data segments. Every four-byte immediate except 72 fit within one code page and the instruction and segment limits. The eligible count was 62,571,314, with 24,598,630 aligned to four bytes. These counts support focused segment and fetch experiments. They measure opportunities to remove work and do not assign CPU time. Counter stream SHA-256 `c0dc59884ac28302e6d1e70ab9c7cf8435f8c41ef89d0950af3a159b7f90ab8b`.
+
+Three native Windows Release experiments used the existing cache revision as the baseline, normal scheduling, four warmed pairs per PAE ROM and two alternating mixed Stage 1 checkpoint pairs. All variants passed 71 directed groups and matched the paired ROM and Stage 1 snapshots.
+
+| Experiment | Mixed Stage 1 baseline → candidate | Other observations |
+|---|---:|---|
+| Collapse presence, type and writable checks into one accepting mask for ordinary data segments | 15.844 → 15.977 s | Paged store was flat. A slow baseline trial accounted for the lower read-modify-write mean. |
+| Fetch aligned four-byte immediates through the existing wide read API after checking instruction length, segment limit and page fit | 16.016 → 16.000 s | Paged ROM results were within trial spread. |
+| Fetch aligned or unaligned same-page immediates through an optional ordinary-RAM bus method | 16.024 → 15.852 s | One mixed pair was flat and one favored the candidate. Paged store took about 1% longer. |
+
+The three changes were discarded. The segment experiment added a common-path condition without measurable mixed benefit. The aligned fetch experiment added guards before width-specific work with a flat mixed result. The broader fetch experiment required a new bus method and duplicated the page-boundary check at the bus, for a mixed change that varied between pairs.
+
+## Equal real-time samples
+
+A Windows diagnostic build compared the newly supplied nominal elapsed TSC ticks with the previous sample at the board entry. Between 16,777,216 and 33,554,432 execution boundaries, 6,672,257 samples in the PAE ROM and 8,312,366 in the integer ROM repeated the previous value. The proportions were 39.8% and 49.5%. The diagnostics run at 10 MHz Stopwatch frequency on this host. The instrumentation changes execution cost, and the proportion depends on the workload and host.
+
+The first candidate returned early from the board only when the sample repeated. A backwards sample still failed, and positive elapsed time used the existing path. The directed guest TSC write and PIT wake check explicitly replayed the equal timestamp and passed. Four native Release pairs measured 2.215 → 2.183 s for the real-time memory ROM, 2.923 → 3.033 s for integer and 3.018 → 3.038 s for active IRQ work. The integer slowdown outweighed the memory result.
+
+The second candidate samples Stopwatch on each real-time CLI iteration before external input and the CPU boundary. If the raw host value repeats, conversion would produce the same nominal elapsed time and board synchronization would apply a zero delta. The CLI reuses that result by keeping the last raw value local to the loop. The exact converter and deadline-wait sampling are shared with the previous implementation.
+
+The initial Windows integer mean was 3.094 → 2.891 s, influenced by a 3.509 s baseline trial. Four new alternating pairs produced 2.937 → 2.869 s for integer and 2.991 → 2.989 s for active IRQ work. The corresponding first-series real-time memory result was 2.192 → 2.181 s. WSL2 measured 3.249 → 3.243 s for integer and 3.235 → 3.271 s for active IRQ work. The latter difference is comparable to the trial spread. The paired ROM harnesses confirmed the fixed guest work, and the deterministic Windows memory observations agreed.
+
+Both hosts passed 71 directed groups, independent exact conversion checks at their 10 MHz and 1 GHz frequencies, and the 1 kHz and 20 Hz halted PIT workloads. The 1 kHz case delivered all 1,000 requested interrupts, and the 20 Hz case delivered all 20 with no missed periods before suspension. Each host then recorded four elapsed periods without delivery during the 250 ms suspension case, while the ROM still received its 20 IRQs. Host and guest elapsed time and RTC checks passed.
+
+The mixed Windows comparison ran Linux/BusyBox through the production CLI in real time to 450 million boundaries. The first pair measured 26.203 → 26.922 s and the reversed pair 30.422 → 27.422 s. All four serial streams matched. The pairs point in opposite directions because of the wider baseline spread. The repeated integer gain alone did not justify adding cached host state to the serial loop, so both clock experiments were discarded. The production sampling and synchronization path is unchanged.
