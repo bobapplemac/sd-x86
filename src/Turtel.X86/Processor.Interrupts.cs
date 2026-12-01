@@ -129,12 +129,13 @@ public sealed partial class Processor
             offset |= high & 0xffff_0000;
         ushort codeSelector = (ushort)(low >> 16);
         int oldPrivilege = CurrentPrivilegeLevel;
-        SegmentState target = ReadInterruptCode(codeSelector, offset, out uint descriptorAddress, external);
+        SegmentState target = ReadTransferCode(codeSelector, out uint descriptorAddress, external);
         int descriptorPrivilege = (target.Attributes >> 5) & 3;
         uint codeError = ((uint)codeSelector & 0xfffc) | (external ? 1u : 0u);
         if (descriptorPrivilege > oldPrivilege ||
             (fromVirtual8086 && (descriptorPrivilege != 0 || (target.Attributes & 4) != 0)))
             throw new CpuFault(13, codeError, "The interrupt handler's code privilege is invalid.");
+        RequireSegmentRange(target.Limit, offset, 1);
 
         int privilege = (target.Attributes & 4) != 0 ? oldPrivilege : descriptorPrivilege;
         target = MarkDescriptorAccessed(target, descriptorAddress) with { Selector = (ushort)((codeSelector & ~3) | privilege) };
@@ -207,11 +208,7 @@ public sealed partial class Processor
         else
         {
             newPrivilege = selector & 3;
-            target = ReadInterruptCode(selector, offset, out uint descriptorAddress);
-            int descriptorPrivilege = (target.Attributes >> 5) & 3;
-            bool conforming = (target.Attributes & 4) != 0;
-            if (newPrivilege < oldPrivilege || (conforming ? descriptorPrivilege > newPrivilege : descriptorPrivilege != newPrivilege))
-                throw new CpuFault(13, SelectorErrorCode(selector, external: false), "The IRET code segment's privilege is invalid.");
+            target = PrepareReturnCode(selector, offset, oldPrivilege, out uint descriptorAddress);
             if (newPrivilege > oldPrivilege)
             {
                 returnPointer = ReadStack(width, (uint)(width * 3));
@@ -229,12 +226,7 @@ public sealed partial class Processor
 
         if (newPrivilege > oldPrivilege)
         {
-            Ss = returnStack;
-            SetStackOffset(returnPointer);
-            Es = InvalidateOuterSegment(Es, newPrivilege);
-            Ds = InvalidateOuterSegment(Ds, newPrivilege);
-            Fs = InvalidateOuterSegment(Fs, newPrivilege);
-            Gs = InvalidateOuterSegment(Gs, newPrivilege);
+            RestoreOuterStack(returnStack, returnPointer, newPrivilege);
         }
         else
         {
@@ -245,17 +237,16 @@ public sealed partial class Processor
         return offset;
     }
 
-    private SegmentState ReadInterruptCode(ushort selector, uint offset, out uint descriptorAddress, bool external = false)
+    private SegmentState ReadTransferCode(ushort selector, out uint descriptorAddress, bool external = false)
     {
         uint error = SelectorErrorCode(selector, external);
         if (!TryFindSegmentDescriptor(selector, globalOnly: false, out descriptorAddress))
-            throw new CpuFault(13, error, "The interrupt code selector is invalid.");
+            throw new CpuFault(13, error, "The control transfer's code selector is invalid.");
         SegmentState code = DecodeDescriptor(selector, ReadDescriptorValue(descriptorAddress));
         if ((code.Attributes & 0x18) != 0x18)
-            throw new CpuFault(13, error, "The interrupt selector does not name a code segment.");
+            throw new CpuFault(13, error, "The control transfer's selector does not name a code segment.");
         if ((code.Attributes & 0x80) == 0)
-            throw new CpuFault(11, error, "The interrupt code segment is not present.");
-        RequireSegmentRange(code.Limit, offset, 1);
+            throw new CpuFault(11, error, "The control transfer's code segment is not present.");
         return code;
     }
 

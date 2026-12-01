@@ -203,6 +203,10 @@ public sealed partial class Processor
             case 0xc2 or 0xc3: // RET near
                 ReturnNear(opcode, operandBytes, ref next);
                 break;
+            case 0xca or 0xcb: // RET far
+                uint parameterBytes = opcode == 0xca ? FetchImmediate(ref next, 2) : 0;
+                next = ReturnFar(operandBytes, parameterBytes);
+                break;
             case >= 0xd8 and <= 0xdf:
                 if (!ExecuteX87(opcode, operandBytes, address32, segmentOverride, ref next))
                     return;

@@ -84,6 +84,7 @@ FIXTURES = {
     "protected-task-switch.asm": (0xF0801, False, False),
     "protected-task-switch16.asm": (0xF0801, False, False),
     "protected-virtual-8086.asm": (0xF0801, False, False),
+    "protected-call-gate.asm": (0xF0801, False, False),
     "protected-privilege.asm": (0xF0801, False, False),
     "protected-page-fault.asm": (0xF0801, False, True),
     "protected-debug-access.asm": (0xF0801, False, False),

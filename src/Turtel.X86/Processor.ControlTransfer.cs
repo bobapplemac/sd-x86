@@ -174,7 +174,7 @@ public sealed partial class Processor
                 return SwitchTask(selector, call ? TaskTransfer.Call : TaskTransfer.Jump, next, EFlags);
             }
             if (type is 4 or 12)
-                throw new NotSupportedException("Far transfers through call gates are not implemented.");
+                return TransferThroughCallGate(call, target, descriptor, next);
             target = LoadProtectedCodeSegment(target, descriptorAddress, offset);
         }
         else
