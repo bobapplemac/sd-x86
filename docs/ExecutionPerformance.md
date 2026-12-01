@@ -642,3 +642,15 @@ Use production source `5b008d5ac9a3f919dd52e033cf216a205d3fbff7` for the final c
 | Total | 8,800 | 9,028 | 9,198 | 9,299 |
 
 These counts include tracked `src/**/*.cs` files in each Git archive. The four retained follow-on production commits add 101 lines net, mainly for successful write translations and their invalidation. The processor uses fixed read and write arrays and the existing translated instruction frame. The string changes use the established segment and data access methods and retain one element per boundary. [Write translation evidence](#write-translation-caching), [string operands](#direct-memory-access-for-string-operands), [REP continuation](#preserve-the-existing-rep-context-between-elements) and [instruction-page reuse](#reuse-across-instruction-starts).
+
+### Final native Windows focused measurements
+
+Both Release builds used normal host scheduling. Each workload used four alternating pairs with 32 million warmup boundaries and 64 million measured boundaries per run. All eight runs of each workload had the same deterministic state digest. Times are medians.
+
+| PAE workload | Previous seconds | Cumulative seconds | Elapsed change | Cumulative million boundaries/s |
+|---|---:|---:|---:|---:|
+| Read-modify-write | 2.008 | 1.707 | −15.0% | 37.5 |
+| REP STOSB | 1.852 | 1.322 | −28.6% | 48.4 |
+| REP STOSD | 1.860 | 1.354 | −27.2% | 47.3 |
+
+The REP measurements count element boundaries. The timing transcript SHA-256 values, in table order, are `d03479c3f9b5a7286306f2ddbaba1c766fef5647bebef64965525f4ddad15911`, `d374a2027a5119e10ed83ad56db183e7543173b515c947ea132cbd7cab6707bf` and `a9dc885a8dbec313e51b76e9d628b61721d229d4eaa4f36db7e831255a257ea9`.
