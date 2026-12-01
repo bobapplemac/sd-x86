@@ -255,3 +255,20 @@ Removing aligned stores did not recover the idle-loopback result or improve the 
 Each host passed 70 directed groups and matched the deterministic observations in all three measurements. The Windows idle-loopback median returned to the level of the starting implementation in the same series. WSL2's idle-loopback trials included one slower candidate run. Marginal PAE differences remain within the spread of individual samples.
 
 Native deterministic Linux checkpoints matched the first cumulative build at 40, 100 and 450 million boundaries. QEMU and the pinned timing executable matched all 45 ROMs and applicable variants after the fetch refinement.
+
+## Final production source and qualification
+
+The final production source is `3aaa05891afe01a08a01e55a1908444ce7a68faa`. The fetch refinement leaves the tracked production count at 9,198 C# lines. Both Release builds used the archived final source and passed the 70 directed groups, scalar and x87 reference suites, both Stage 1 clock modes, executable firmware, serial, ATA, native TAP, UDP loopback and independent clock probes. WSL2 regenerated the pinned oracle vectors, replayed all 45 QEMU and timing-reference ROMs, and matched the starting executable at 40, 100, 450 and 900 million Linux boundaries. NASM reproduced the qualified SD-BIOS ROM byte for byte.
+
+| Host | CLI assembly SHA-256 | Checks assembly SHA-256 |
+|---|---|---|
+| Windows x64 | `75f8cd59b05d182dbcd824ac4bfe27e64cf31cf2c563097657d8e8c43b1af257` | `ce38cebc80139630aa496a27ef625580bc8254743e1fb10164f1939eb5b4c376` |
+| Ubuntu WSL2 | `dfac1234a3de9435c25e248f647b56deb09993462b0e47cc0dfde0091e6b56e5` | `ccabdb4cc3671d92902485b7993cb22f4aadf3305fc73956323802532160ad56` |
+
+The Stage 1 two-second sleep measured 2.001348 guest seconds and 2.000 host seconds on Windows, and 2.001234 guest seconds and 2.005 host seconds on WSL2. The independent host- and guest-time checks passed in both environments. Windows reported TSC after the watchdog observation and WSL2 reported PIT.
+
+The final Windows stock real-time replay ran with the normal unrestricted scheduler and approximately 1% host CPU utilization before launch. Linux selected PIT. Systemd queued `dev-ttyS0.device` at guest monotonic 529.060434 s and began coldplug at 550.189984 s. The serial device and getty dependency timed out. No login appeared in the additional 120 host seconds after detection. Serial SHA-256 `89d453e26ec46aa89e941335c88004dbcd830124231ba4d76007ecd4b032dbcb`.
+
+The equivalent final WSL2 replay ran with unrestricted scheduling and 0.1% WSL2 CPU utilization before launch. Linux selected PIT. Systemd queued the serial device at guest monotonic 532.532819 s and began coldplug at 555.438121 s. The serial device and getty dependency timed out. The guest remained without a login for the additional 120 host seconds. Serial SHA-256 `ceac4dc4f8e7c1406eac83171f4f9ed8737c6a5f04e071dc9a4366f83c52191f`. The normal-scheduler results reproduce the dependency failure observed when controlling affinity.
+
+Final platform regression transcript SHA-256 `86cb745f9274968681b9df90ffa0709a5959839b6ded54fe4879d3d49ad3fd5e` for Windows and `a29e5b0bc544f8a5cbff4eff3c9c8fda9d66f3902011129a82a80288620d5ab0` for WSL2.
