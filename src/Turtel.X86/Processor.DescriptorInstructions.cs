@@ -47,7 +47,7 @@ public sealed partial class Processor
                     throw new CpuFault(6, null, "INVLPG requires a memory operand.");
                 RequireRingZero();
                 ResolveOperandAddress(operand, 1, write: false);
-                ClearReadTranslations();
+                ClearTranslations();
                 break;
             default:
                 throw new CpuFault(6, null, "Reserved descriptor instruction encoding.");

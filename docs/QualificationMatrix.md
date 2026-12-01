@@ -99,3 +99,5 @@ Final production revision `3aaa05891afe01a08a01e55a1908444ce7a68faa` was built i
 Deterministic timing is provisionally qualified for stock Debian on both hosts. Real-time stock Debian authentication, networking and cold persistence remain open. Final source acceptance is reserved to the owner.
 
 An unrestricted Windows replay of the qualified baseline and a separate diagnostic build reproduced the serial-device timeout. Board time and PIC IRQ0 activity continued through the observed startup window. The replay adds diagnostic evidence for the outstanding real-time case. [Real-time userspace profiling](ExecutionPerformance.md#real-time-userspace-profiling).
+
+The subsequent write-cache work passed 71 directed groups per host, focused pinned and QEMU paging comparisons under WSL2, and Windows Stage 1 in both modes. These are incremental results. The cumulative Stage 2 and dual-host acceptance replays remain open. [Write translation caching](ExecutionPerformance.md#write-translation-caching).

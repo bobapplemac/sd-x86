@@ -4,6 +4,57 @@ using Turtel.X86;
 
 internal static class PagingChecks
 {
+    public static void WriteTranslationInvalidationRestoresDirtyTracking()
+    {
+        (BoardMemory board, Processor cpu) = StartPaged(
+        [
+            0xc7, 0x05, 0, 0, 0x40, 0, 1, 0, 0, 0, // MOV dword [400000h],1
+            0x83, 0x05, 0, 0, 0x40, 0, 1,          // ADD dword [400000h],1
+            0x0f, 0x01, 0x3d, 0, 0, 0x40, 0,      // INVLPG [400000h]
+            0x83, 0x05, 0, 0, 0x40, 0, 1,          // ADD dword [400000h],1
+            0xb8, 0, 0x10, 0, 0,                    // MOV EAX,1000h
+            0x0f, 0x22, 0xd8,                       // MOV CR3,EAX
+            0x83, 0x05, 0, 0, 0x40, 0, 1,          // ADD dword [400000h],1
+            0xb8, 0x11, 0, 0, 0x80,                // MOV EAX,80000011h
+            0x0f, 0x22, 0xc0,                       // MOV CR0,EAX (clear WP)
+            0x83, 0x05, 0, 0, 0x40, 0, 1,          // ADD dword [400000h],1
+            0xb8, 0x11, 0, 1, 0x80,                // MOV EAX,80010011h
+            0x0f, 0x22, 0xc0,                       // MOV CR0,EAX (set WP)
+            0x83, 0x05, 0, 0, 0x40, 0, 1           // ADD dword [400000h],1
+        ]);
+        Write32(board, 0x1004, 0x3003);
+        Write32(board, 0x3000, 0x30_0003);
+        cpu.ExecuteInstruction();
+        cpu.ExecuteInstruction();
+        Require(Read32(board, 0x30_0000) == 2 && Read32(board, 0x3000) == 0x30_0063,
+            "Repeated writes and read-modify-write must use the mapped frame and mark it dirty.");
+
+        Write32(board, 0x3000, 0x30_0003);
+        cpu.ExecuteInstruction();
+        cpu.ExecuteInstruction();
+        Require(Read32(board, 0x30_0000) == 3 && Read32(board, 0x3000) == 0x30_0063,
+            "A write after INVLPG must establish accessed and dirty again.");
+
+        Write32(board, 0x3000, 0x50_0003);
+        Write32(board, 0x50_0000, 9);
+        cpu.ExecuteInstruction();
+        cpu.ExecuteInstruction();
+        cpu.ExecuteInstruction();
+        Require(Read32(board, 0x30_0000) == 3 && Read32(board, 0x50_0000) == 10 &&
+            Read32(board, 0x3000) == 0x50_0063,
+            "A same-value CR3 load must invalidate the old write translation.");
+
+        Write32(board, 0x3000, 0x50_0001);
+        cpu.ExecuteInstruction();
+        cpu.ExecuteInstruction();
+        cpu.ExecuteInstruction();
+        Require(Read32(board, 0x50_0000) == 11, "Supervisor writes may use a read-only page while WP is clear.");
+        cpu.ExecuteInstruction();
+        cpu.ExecuteInstruction();
+        ExpectFault(cpu, 0x40_0000, 3);
+        Require(Read32(board, 0x50_0000) == 11, "Setting WP must invalidate the supervisor write translation.");
+    }
+
     public static void ClassicPagesTranslateAndSetAccessBits()
     {
         (BoardMemory board, Processor cpu) = StartPaged(

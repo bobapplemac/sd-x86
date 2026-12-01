@@ -28,7 +28,7 @@ public sealed partial class Processor
         ResetDebugRegisters();
         ResetFloatingPoint();
         Array.Clear(directoryPointers);
-        ClearReadTranslations();
+        ClearTranslations();
         Cr0 = 0x6000_0010 | ProtectionEnable;
         Cr2 = Cr3 = Cr4 = 0;
         Gdtr = gdt;

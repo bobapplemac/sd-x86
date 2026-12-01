@@ -18,19 +18,23 @@ public sealed partial class Processor
     {
         if ((Cr0 & PagingEnable) == 0)
             return address;
-        return writeIntent ? WalkPages(address, write: true, supervisor).Address :
+        return writeIntent ? TranslateWriteIntent(address, supervisor) :
             TranslatePagedRead(address, supervisor);
     }
 
-    private const int ReadTranslationCount = 256;
-    private readonly record struct ReadTranslation(uint Tag, ulong Frame);
-    private readonly ReadTranslation[]? readTranslations;
+    private const int TranslationCount = 256;
+    private readonly record struct PageTranslation(uint Tag, ulong Frame);
+    private readonly PageTranslation[]? readTranslations;
+    // A write entry records permission and a completed dirty-bit update.
+    private readonly PageTranslation[]? writeTranslations;
     private ulong addressMappingVersion;
 
-    private void ClearReadTranslations()
+    private void ClearTranslations()
     {
         if (readTranslations is not null)
             Array.Clear(readTranslations);
+        if (writeTranslations is not null)
+            Array.Clear(writeTranslations);
     }
 
     private ulong TranslatePagedRead(uint address, bool supervisor = false)
@@ -38,25 +42,65 @@ public sealed partial class Processor
         if (readTranslations is not { } entries)
             return WalkPages(address, write: false, supervisor).Address;
 
-        ulong currentVersion = memory.AddressMappingVersion;
-        if (currentVersion != addressMappingVersion)
-        {
-            ClearReadTranslations();
-            addressMappingVersion = currentVersion;
-        }
+        RefreshTranslationCache();
 
         // Zero is an empty tag. Successful supervisor and user reads have distinct tags.
         // Entries cover 4 KiB slices. Any invalidation clears them all, including every slice of a large page.
-        uint tag = (address & ~PageMask) | 1;
-        if (!supervisor && CurrentPrivilegeLevel == 3)
-            tag |= 2;
-        ref ReadTranslation entry = ref entries[(address >> 12) & (ReadTranslationCount - 1)];
+        uint tag = TranslationTag(address, supervisor);
+        ref PageTranslation entry = ref entries[TranslationIndex(address)];
         if (entry.Tag != tag)
         {
             ulong physical = WalkPages(address, write: false, supervisor).Address;
-            entry = new ReadTranslation(tag, physical & ~(ulong)PageMask);
+            entry = new PageTranslation(tag, physical & ~(ulong)PageMask);
         }
         return entry.Frame | (address & PageMask);
+    }
+
+    private void RefreshTranslationCache()
+    {
+        ulong currentVersion = memory.AddressMappingVersion;
+        if (currentVersion != addressMappingVersion)
+        {
+            ClearTranslations();
+            addressMappingVersion = currentVersion;
+        }
+    }
+
+    private uint TranslationTag(uint address, bool supervisor) =>
+        (address & ~PageMask) | (!supervisor && CurrentPrivilegeLevel == 3 ? 3u : 1u);
+
+    private static uint TranslationIndex(uint address) => (address >> 12) & (TranslationCount - 1);
+
+    private bool TryTranslateWrite(uint address, bool supervisor, out ulong physical)
+    {
+        if (writeTranslations is { } entries)
+        {
+            RefreshTranslationCache();
+            ref PageTranslation entry = ref entries[TranslationIndex(address)];
+            if (entry.Tag == TranslationTag(address, supervisor))
+            {
+                physical = entry.Frame | (address & PageMask);
+                return true;
+            }
+        }
+
+        physical = 0;
+        return false;
+    }
+
+    private ulong TranslateWriteIntent(uint address, bool supervisor) =>
+        TryTranslateWrite(address, supervisor, out ulong physical) ? physical :
+            WalkPages(address, write: true, supervisor).Address;
+
+    private void CommitWriteTranslation(uint address, bool supervisor, PageMapping mapping)
+    {
+        // Probes only check permission. Fill the cache after the whole store has been validated.
+        SetEntryBits(mapping.LeafEntryAddress, mapping.LeafEntry, Accessed | Dirty);
+        if (writeTranslations is { } entries)
+        {
+            uint tag = TranslationTag(address, supervisor);
+            entries[TranslationIndex(address)] = new PageTranslation(tag, mapping.Address & ~(ulong)PageMask);
+        }
     }
 
     private PageMapping WalkPages(uint address, bool write, bool supervisor = false)
@@ -104,7 +148,7 @@ public sealed partial class Processor
 
     private CpuPageFault PageFault(uint address, bool write, bool user, bool present, bool reserved = false)
     {
-        ClearReadTranslations();
+        ClearTranslations();
         Cr2 = address;
         uint error = present ? 1u : 0;
         if (write)
@@ -150,10 +194,16 @@ public sealed partial class Processor
         if ((Cr0 & PagingEnable) == 0)
             return;
 
-        WalkPages(linear, write, supervisor);
         uint firstBytes = PageMask + 1 - (linear & PageMask);
+        ProbePage(linear, write, supervisor);
         if ((uint)bytes > firstBytes)
-            WalkPages(unchecked(linear + firstBytes), write, supervisor);
+            ProbePage(unchecked(linear + firstBytes), write, supervisor);
+    }
+
+    private void ProbePage(uint address, bool write, bool supervisor)
+    {
+        if (!write || !TryTranslateWrite(address, supervisor, out _))
+            WalkPages(address, write, supervisor);
     }
 
     private ulong ReadLinearValue(uint linear, int bytes, bool supervisor = false, bool writeIntent = false)
@@ -170,27 +220,48 @@ public sealed partial class Processor
 
     private void WriteLinear(uint linear, int bytes, ulong value, bool supervisor = false)
     {
-        int firstBytes = Math.Min(bytes, (int)(PageMask + 1 - (linear & PageMask)));
-        int secondBytes = bytes - firstBytes;
+        int pageBytes = (int)(PageMask + 1 - (linear & PageMask));
+        if (bytes > pageBytes)
+        {
+            WriteSplitLinear(linear, pageBytes, bytes - pageBytes, value, supervisor);
+            return;
+        }
+
+        ulong physical = linear;
+        if ((Cr0 & PagingEnable) != 0 && !TryTranslateWrite(linear, supervisor, out physical))
+            physical = TranslateAndMarkDirty(linear, supervisor);
+        WritePhysical(physical, bytes, value);
+    }
+
+    private ulong TranslateAndMarkDirty(uint linear, bool supervisor)
+    {
+        PageMapping mapping = WalkPages(linear, write: true, supervisor);
+        CommitWriteTranslation(linear, supervisor, mapping);
+        return mapping.Address;
+    }
+
+    private void WriteSplitLinear(uint linear, int firstBytes, int secondBytes, ulong value, bool supervisor)
+    {
         uint secondLinear = unchecked(linear + (uint)firstBytes);
         if ((Cr0 & PagingEnable) == 0)
         {
             WritePhysical(linear, firstBytes, value);
-            if (secondBytes != 0)
-                WritePhysical(secondLinear, secondBytes, value >> (8 * firstBytes));
+            WritePhysical(secondLinear, secondBytes, value >> (8 * firstBytes));
             return;
         }
 
-        PageMapping first = WalkPages(linear, write: true, supervisor);
-        PageMapping second = secondBytes != 0 ? WalkPages(secondLinear, write: true, supervisor) : default;
+        bool firstCached = TryTranslateWrite(linear, supervisor, out ulong firstPhysical);
+        PageMapping first = firstCached ? default : WalkPages(linear, write: true, supervisor);
+        bool secondCached = TryTranslateWrite(secondLinear, supervisor, out ulong secondPhysical);
+        PageMapping second = secondCached ? default : WalkPages(secondLinear, write: true, supervisor);
         // Validate both pages before committing any part of a split store.
-        SetEntryBits(first.LeafEntryAddress, first.LeafEntry, Accessed | Dirty);
-        if (secondBytes != 0)
-            SetEntryBits(second.LeafEntryAddress, second.LeafEntry, Accessed | Dirty);
+        if (!firstCached)
+            CommitWriteTranslation(linear, supervisor, first);
+        if (!secondCached)
+            CommitWriteTranslation(secondLinear, supervisor, second);
 
-        WritePhysical(first.Address, firstBytes, value);
-        if (secondBytes != 0)
-            WritePhysical(second.Address, secondBytes, value >> (8 * firstBytes));
+        WritePhysical(firstCached ? firstPhysical : first.Address, firstBytes, value);
+        WritePhysical(secondCached ? secondPhysical : second.Address, secondBytes, value >> (8 * firstBytes));
     }
 }
 

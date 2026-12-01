@@ -15,7 +15,11 @@ public sealed partial class Processor
         this.memory = memory;
         hasStableInstructionReads = memory.HasStableInstructionReads;
         if (memory.SupportsReadTranslationCache)
-            readTranslations = new ReadTranslation[ReadTranslationCount];
+        {
+            readTranslations = new PageTranslation[TranslationCount];
+            if (memory.SupportsWriteTranslationCache)
+                writeTranslations = new PageTranslation[TranslationCount];
+        }
         this.ports = ports;
         Reset();
     }
@@ -52,7 +56,7 @@ public sealed partial class Processor
         ResetDebugRegisters();
         ResetFloatingPoint();
         Array.Clear(directoryPointers);
-        ClearReadTranslations();
+        ClearTranslations();
         Cr0 = 0x6000_0010;
         Cr2 = Cr3 = Cr4 = 0;
 

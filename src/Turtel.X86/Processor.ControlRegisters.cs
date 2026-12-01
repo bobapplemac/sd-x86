@@ -41,7 +41,7 @@ public sealed partial class Processor
                     (changed & pointerReloadBits) != 0)
                     LoadDirectoryPointers(Cr3);
                 if ((changed & (pointerReloadBits | WriteProtect)) != 0)
-                    ClearReadTranslations();
+                    ClearTranslations();
                 Cr0 = value | Cr0ExtensionType;
                 break;
             case 2:
@@ -50,7 +50,7 @@ public sealed partial class Processor
             case 3:
                 if ((Cr0 & PagingEnable) != 0 && (Cr4 & PhysicalAddressExtension) != 0)
                     LoadDirectoryPointers(value);
-                ClearReadTranslations();
+                ClearTranslations();
                 Cr3 = value;
                 break;
             case 4:
@@ -60,7 +60,7 @@ public sealed partial class Processor
                     ((Cr4 ^ value) & (PhysicalAddressExtension | PageSizeExtensions)) != 0)
                     LoadDirectoryPointers(Cr3);
                 if (((Cr4 ^ value) & (PhysicalAddressExtension | PageSizeExtensions)) != 0)
-                    ClearReadTranslations();
+                    ClearTranslations();
                 Cr4 = value;
                 break;
         }

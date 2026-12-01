@@ -104,6 +104,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(PicChecks.LevelInputAndAutoEoiRotation), PicChecks.LevelInputAndAutoEoiRotation),
     (nameof(PicChecks.PollAndSpecialMask), PicChecks.PollAndSpecialMask),
     (nameof(PagingChecks.ClassicPagesTranslateAndSetAccessBits), PagingChecks.ClassicPagesTranslateAndSetAccessBits),
+    (nameof(PagingChecks.WriteTranslationInvalidationRestoresDirtyTracking), PagingChecks.WriteTranslationInvalidationRestoresDirtyTracking),
     (nameof(PagingChecks.PageProtectionAndSplitStoreRestart), PagingChecks.PageProtectionAndSplitStoreRestart),
     (nameof(PagingChecks.InstructionFetchChecksEachPageAndInvalidation), PagingChecks.InstructionFetchChecksEachPageAndInvalidation),
     (nameof(PagingChecks.AddressDecodingChangeInvalidatesReadTranslations), PagingChecks.AddressDecodingChangeInvalidatesReadTranslations),

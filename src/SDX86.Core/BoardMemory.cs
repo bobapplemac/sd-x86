@@ -43,6 +43,7 @@ public sealed class BoardMemory : IPhysicalMemory
     }
     public bool HasStableInstructionReads => true;
     public bool SupportsReadTranslationCache => true;
+    public bool SupportsWriteTranslationCache => true;
     public ulong AddressMappingVersion { get; private set; }
 
     public byte ReadByte(ulong address)

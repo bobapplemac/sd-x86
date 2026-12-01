@@ -17,6 +17,10 @@ public interface IPhysicalMemory
     /// </remarks>
     bool SupportsReadTranslationCache => false;
 
+    /// <summary>Whether a successful write translation and its dirty state can be reused until CPU invalidation.</summary>
+    /// <remarks>Requires read translation caching. Repeating a paging-entry dirty-bit update must have no bus side effects.</remarks>
+    bool SupportsWriteTranslationCache => false;
+
     /// <summary>Changes when physical address decoding changes, such as an A20 transition.</summary>
     /// <remarks>Ordinary writes to RAM, including paging structures, do not change this version.</remarks>
     ulong AddressMappingVersion => 0;

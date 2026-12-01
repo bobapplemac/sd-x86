@@ -10,6 +10,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path, help="New directory for the instrumented source tree")
 parser.add_argument("--revision", default="8c430fe3202f6a9bd6157a031bf3fb353ce79e05")
 parser.add_argument("--read-cache", action="store_true", help="Count hits and misses in a revision with the read cache")
+parser.add_argument("--write-cache", action="store_true", help="Count write translation lookups in a revision with the write cache")
 parser.add_argument("--realtime-counters", action="store_true",
                     help="Count host clock updates, idle boundaries and the board's IRQ0 path")
 args = parser.parse_args()
@@ -34,6 +35,8 @@ cpu_fields = ("Steps", "Retired", "PagedSteps", "Faults", "Fetches", "SamePageFe
               "OperandDecodes", "Pushes", "Pops", "RepContinuation")
 if args.read_cache:
     cpu_fields += ("TlbHits", "TlbMisses")
+if args.write_cache:
+    cpu_fields += ("WriteTlbHits", "WriteTlbMisses")
 machine_fields = ("DeviceAdvances", "Irqs")
 pic_fields = ("Irq0RisingEdges", "Irq0AlreadyPending", "Irq0Acknowledged") if args.realtime_counters else ()
 if args.realtime_counters:
@@ -49,6 +52,11 @@ if args.read_cache:
     edit("Turtel.X86/Processor.Paging.cs", "        return entry.Frame | (address & PageMask);",
          "        else\n        {\n            ProfileTlbHits++;\n        }\n"
          "        return entry.Frame | (address & PageMask);")
+if args.write_cache:
+    edit("Turtel.X86/Processor.Paging.cs", "                physical = entry.Frame | (address & PageMask);",
+         "                ProfileWriteTlbHits++;\n                physical = entry.Frame | (address & PageMask);")
+    edit("Turtel.X86/Processor.Paging.cs", "        physical = 0;\n        return false;",
+         "        ProfileWriteTlbMisses++;\n        physical = 0;\n        return false;")
 for file, signature, update in (
     ("Faults", "        if (Shutdown)", "        ProfileSteps++;\n        if ((Cr0 & PagingEnable) != 0) ProfilePagedSteps++;"),
     ("Faults", "            DeliverFault(fault);", "            ProfileFaults++;"),
@@ -58,7 +66,6 @@ for file, signature, update in (
     ("Execution", "        if (lockPrefix && (repeat", "        ProfileOpcodes[opcode]++;"),
     ("Execution", "        if (offset - Eip >= 15)", "        ProfileFetches++;\n        if (offset != Eip && (unchecked(Cs.Base + offset) >> 12) == (unchecked(Cs.Base + offset - 1) >> 12)) ProfileSamePageFetches++;"),
     ("Paging", "        ulong value = ReadPhysical(TranslateLinear(linear,", "        ProfileReads++;\n        ProfileReadBytes += (uint)bytes;"),
-    ("Paging", "        int secondBytes = bytes - firstBytes;", "        ProfileWrites++;\n        ProfileWriteBytes += (uint)bytes;"),
 ):
     edit(f"Turtel.X86/Processor.{file}.cs", signature, update + "\n" + signature)
 edit("Turtel.X86/Processor.Faults.cs", "            DispatchTaskDebugTrap();\n        }\n        catch",
@@ -70,6 +77,9 @@ for file, signature, field in (
 ):
     mark = signature + "\n    {"
     edit(f"Turtel.X86/Processor.{file}.cs", mark, mark + f"\n        Profile{field}++;")
+write_linear = "    private void WriteLinear(uint linear, int bytes, ulong value, bool supervisor = false)\n    {"
+edit("Turtel.X86/Processor.Paging.cs", write_linear,
+     write_linear + "\n        ProfileWrites++;\n        ProfileWriteBytes += (uint)bytes;")
 edit("SDX86.Core/AtMachine.cs", "    private readonly bool realtime;",
      "    public ulong ProfileDeviceAdvances, ProfileIrqs;\n    private readonly bool realtime;")
 edit("SDX86.Core/AtMachine.cs", "            Processor.DeliverMaskableInterrupt(",

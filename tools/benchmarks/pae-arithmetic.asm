@@ -2,6 +2,7 @@ bits 16
 org 0
 
 ; The long form exercises paged MOV, arithmetic instructions and dword stores.
+; Define WRITE_RMW to replace the loop's store with a read-modify-write.
 ; Assemble with -DITERATIONS=16 for a final-state comparison through --rom.
 %ifndef ITERATIONS
 %define ITERATIONS 12000000
@@ -60,7 +61,11 @@ protected_entry:
     shl edx, 1
     add eax, edx
     adc ebx, 3
+%ifdef WRITE_RMW
+    add [esi], eax
+%else
     mov [esi], eax
+%endif
     dec ecx
     jnz .loop
     jmp finish
