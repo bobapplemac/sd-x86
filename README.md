@@ -17,7 +17,7 @@ CPUID vendor: `TurtelInside`. License: MIT. Initial hosts: Windows x64 and Linux
 
 ## Status
 
-Stage 1 is provisionally qualified on Windows x64 and Ubuntu x64 under WSL2. The direct loader boots Linux 6.1.175 and BusyBox 1.36.1 to an interactive serial shell. Stage 2 remains in qualification. The board supports persistent ATA PIO and optional ISA NE2000, and SD-BIOS cold-boots packaged Debian GRUB from a raw image on both hosts. Linux TAP has passed independent Ethernet frame exchange. Final owner source acceptance remains pending.
+Stages 1 and 2 are provisionally qualified on Windows x64 and Ubuntu x64 under WSL2. The direct loader boots Linux 6.1.175 and BusyBox 1.36.1 to an interactive serial shell. SD-BIOS cold-boots stock Debian 12 i386 through packaged GRUB and persistent ATA PIO on both hosts. Debian passed bidirectional IP and SSH over the private Linux TAP. Windows passed isolated loopback Ethernet with an independent frame peer. The dedicated TAP-Windows6 adapter test and final owner source acceptance remain pending.
 
 Build and run the directed checks with `dotnet run -c Release --project tests/SDX86.Checks`. See the [engineering log](docs/EngineeringLog.md) for fixture and reference checks and the [qualification matrix](docs/QualificationMatrix.md) for gate status.
 

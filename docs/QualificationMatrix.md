@@ -1,6 +1,6 @@
 # Stage 1 and 2 qualification matrix
 
-The [specification](DevelopmentSpecification.md) governs acceptance. The [engineering log](EngineeringLog.md) records exact tool and fixture versions, test results and outstanding evidence. The [processor profile](ProcessorProfile.md) tracks instruction and system coverage. G0 and G1 are provisionally accepted. G2 remains open. The planned disk, BIOS and network interfaces are in the [Stage 2 platform contracts](Stage2Contracts.md).
+The [specification](DevelopmentSpecification.md) governs acceptance. The [engineering log](EngineeringLog.md) records exact tool and fixture versions, test results and outstanding evidence. The [processor profile](ProcessorProfile.md) tracks instruction and system coverage. G0, G1 and G2 are provisionally accepted for the configurations below. Final owner source acceptance remains pending. The disk, BIOS and network interfaces are defined in the [Stage 2 platform contracts](Stage2Contracts.md).
 
 ## Stage 1
 
@@ -24,14 +24,23 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | Criterion | Status | Evidence or remaining demonstration |
 |---|---|---|
 | S2-01 | Demonstrated on Windows and Ubuntu WSL2 | CPU reset enters the high ROM alias and transfers to the SD-BIOS POST in real mode. Directed checks cover the reset state and board fast reset. |
-| S2-02–S2-05 | Demonstrated on Windows and Ubuntu WSL2 | SD-BIOS POST and BIOS service checks pass. The official Debian GRUB binary conventionally cold-boots the pinned Stage 1 kernel and initramfs from ext2 through SD-BIOS and ATA. |
-| S2-06 | Demonstrated on Windows and Ubuntu WSL2 | The unmodified stock Debian 6.1.0-47-686-pae kernel starts through SD-BIOS, ATA and packaged GRUB. Later userspace milestones remain open. |
+| S2-02–S2-05 | Demonstrated on Windows and Ubuntu WSL2 | SD-BIOS POST and BIOS service checks pass. Packaged Debian GRUB cold-boots both the Stage 1 fixture and the installed Debian disk through SD-BIOS and ATA. |
+| S2-06 | Demonstrated on Windows and Ubuntu WSL2 | The unmodified stock Debian 6.1.0-47-686-pae kernel starts through SD-BIOS, ATA and packaged GRUB. |
 | S2-07–S2-08 | Demonstrated on Windows and Ubuntu WSL2 | The production cold boot mounted ext4 through the stock ATA driver, reached the normal multi-user systemd target and authenticated the real serial login on both hosts. |
 | S2-09 | Demonstrated on Windows and Ubuntu WSL2 | Two raw sectors survived PIO write, flush, file reopen and a fresh ROM boot on both hosts. The installed Debian guest also wrote and synced an ext4 marker, shut down and read it back in a fresh VM using the same raw disk on each host. |
 | S2-10 | Demonstrated on Ubuntu WSL2 | The stock Debian `ne` driver bound the emulated NE2000 at 300h and IRQ5. Directed groups and independent ROMs cover registers, remote DMA, receive ring, transmit and IRQ. |
 | S2-11–S2-13 | Demonstrated on Ubuntu WSL2 | The private TAP subnet passed three pings in each direction. Independent Ubuntu OpenSSH authenticated and ran a command under the guest's normal OpenSSH server. |
-| S2-14 | Open | The original receive ring stopped when its boundary register encoded the first page's predecessor. The corrected register state passes the directed and QEMU checks. The full stock Debian SSH replay is pending. |
+| S2-14 | Demonstrated on Ubuntu WSL2 | The corrected NIC delivered the key-exchange segment that previously stalled. Debian OpenSSH authenticated to an independent Paramiko peer and verified the command result. |
 | S2-15–S2-16 | Demonstrated on Windows and Ubuntu WSL2 | Installed and executed verified Debian `hello` 2.10-3 i386. Guest GCC compiled and ran a native C program. |
 | S2-17 | Demonstrated on Windows and Ubuntu WSL2 | Both production guests completed normal systemd shutdown and subsequently cold-booted through SD-BIOS and official GRUB to an authenticated serial shell from the same image. |
 | S2-18 | Demonstrated on Windows and Ubuntu WSL2 | All Stage 1 directed, independent reference and production direct-boot regressions passed after the Stage 2 implementation. |
-| S2-19 | Partial | Both hosts reached Debian through SD-BIOS and official GRUB with authenticated serial login and cold persistence. Linux TAP passed frame exchange, IP, ICMP and inbound SSH. Independent frame exchange passed through isolated loopback on both hosts. The full Linux outbound SSH replay is pending. TAP-Windows6 requires a dedicated test adapter for frame qualification. |
+| S2-19 | Provisionally qualified | Both hosts passed SD-BIOS and official GRUB boot, authenticated serial login, native GCC, offline package installation, shutdown and cold persistence. The full Debian network demonstration ran on Linux TAP. The Windows host uses independently qualified isolated loopback Ethernet. |
+
+## Qualified host configurations
+
+| Host | System | Ethernet |
+|---|---|---|
+| Windows x64 build 26200 | Production Stage 1 direct boot and Stage 2 Debian cold boot and persistence | Independent loopback frame exchange, including the post-wrap boundary. TAP-Windows6 argument and missing-adapter checks passed. Live TAP-Windows6 frame testing was skipped because no dedicated adapter was present and the session lacked administrator privileges to provision one. |
+| Ubuntu 24.04 x64 under WSL2 6.18.54.1 | Production Stage 1 direct boot and Stage 2 Debian cold boot and persistence | Linux TAP with independent frame exchange, the stock `ne` driver, bidirectional IPv4 and ICMP, and authenticated SSH both ways. Independent loopback frame exchange also passed. |
+
+Both hosts used .NET SDK 10.0.401 and runtime 10.0.12. The stock Debian kernel and its configuration were unchanged. The fixture composes the initramfs and configures GRUB and the serial console. [Debian fixture](DebianFixture.md).

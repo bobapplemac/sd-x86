@@ -21,4 +21,4 @@ All D01–D14 approved by owner. Detailed engineering selections within these bo
 
 ## Delegated initial investigations
 
-Exact architectural feature inventory and CPUID unknown-vendor handling; optional system facility implications; virtual timing; memory map and reset alias; kernel package/configuration verification; NIC selection; x87 numerical contracts; firmware ABI and build toolchain; validation corpora and references; Windows host Ethernet backend. No investigation has yet been experimentally qualified. Record findings before relying on them.
+The initial investigations cover the architectural feature inventory and CPUID vendor handling, optional facilities, virtual timing, the memory map and reset alias, kernel package and configuration verification, NIC and host backend selection, x87 contracts, the firmware ABI and toolchain, and independent validation. Subsequent delegated choices and their evidence are recorded in the [engineering log](EngineeringLog.md) and [qualification matrix](QualificationMatrix.md).
