@@ -26,7 +26,7 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | S2-01 | Partial | Architectural register slice and far jump from the high reset alias. Remaining reset, board reset wiring and independent state checks are open. |
 | S2-02–S2-05 | Open | SD-BIOS, POST, E820, ATA services, and conventional GRUB boot remain open on SD-X86. Debian GRUB loaded the kernel and initramfs from a reproducible ext2 disk under QEMU and SeaBIOS. |
 | S2-06–S2-08 | Open | The pinned stock Debian kernel reached the Stage 1 BusyBox prompt via GRUB on the reference platform. Cold boot on SD-X86, stock Debian systemd and serial login remain open. |
-| S2-09 | Open | ATA read/write, flush and persistence on cold boot using disposable disk copies. |
+| S2-09 | Partial | Two raw sectors survive PIO write, flush, file reopen and a fresh ROM boot on Windows and Ubuntu WSL2. QEMU matches the full output image. Debian filesystem persistence remains open. |
 | S2-10 | Planning evidence | The pinned Debian i386 kernel includes the ISA NE2000 driver. Production NIC, standard-driver probe and qualification remain open. |
 | S2-11–S2-14 | Open | Isolated bidirectional IP, ping and independent-peer SSH in both directions. |
 | S2-15–S2-16 | Open | Debian package installation, guest native GCC compile and run. |

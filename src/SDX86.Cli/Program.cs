@@ -8,7 +8,7 @@ using Turtel.X86;
 if (args is ["--help"] || args.Length == 0)
 {
     Console.WriteLine("sd-x86 [--memory 256M] --kernel bzImage [--initrd rootfs.cpio.gz] [--append COMMAND_LINE]");
-    Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin");
+    Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin [--disk raw.img]");
     Console.WriteLine("Use --steps N to bound interpreter execution. Press Ctrl+] to exit an interactive console.");
     return 0;
 }
@@ -17,7 +17,8 @@ try
 {
     LaunchOptions options = ParseArguments(args);
     byte[] rom = options.Bios is null ? [] : File.ReadAllBytes(options.Bios);
-    var machine = new AtMachine(options.MemoryMiB, rom);
+    using RawDiskImage? disk = options.Disk is null ? null : RawDiskImage.Open(options.Disk);
+    var machine = new AtMachine(options.MemoryMiB, rom, disk: disk);
     if (options.Kernel is not null)
     {
         byte[] kernel = File.ReadAllBytes(options.Kernel);
@@ -28,7 +29,7 @@ try
     return await RunSerialConsole(machine, options.Steps);
 }
 catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException
-    or NotSupportedException or CpuPageFault)
+    or NotSupportedException or CpuPageFault or UnauthorizedAccessException)
 {
     Console.Error.WriteLine($"sd-x86: {error.Message}");
     return 1;
@@ -40,6 +41,7 @@ static LaunchOptions ParseArguments(string[] args)
     string? kernel = null;
     string? initrd = null;
     string? bios = null;
+    string? disk = null;
     string commandLine = "console=ttyS0,115200";
     ulong? steps = null;
     for (int i = 0; i < args.Length; i += 2)
@@ -57,6 +59,7 @@ static LaunchOptions ParseArguments(string[] args)
             case "--kernel": kernel = value; break;
             case "--initrd": initrd = value; break;
             case "--bios": bios = value; break;
+            case "--disk": disk = value; break;
             case "--append": commandLine = value; break;
             case "--steps":
                 if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong maximum) || maximum == 0)
@@ -72,7 +75,9 @@ static LaunchOptions ParseArguments(string[] args)
         throw new ArgumentException("Choose exactly one of --kernel and --bios.");
     if (initrd is not null && kernel is null)
         throw new ArgumentException("--initrd requires --kernel.");
-    return new LaunchOptions(memory, kernel, initrd, bios, commandLine, steps);
+    if (disk is not null && bios is null)
+        throw new ArgumentException("--disk requires --bios.");
+    return new LaunchOptions(memory, kernel, initrd, bios, disk, commandLine, steps);
 }
 
 static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps)
@@ -204,4 +209,4 @@ static byte[] EncodeKey(ConsoleKeyInfo key) => key.Key switch
 };
 
 internal sealed record LaunchOptions(int MemoryMiB, string? Kernel, string? Initrd,
-    string? Bios, string CommandLine, ulong? Steps);
+    string? Bios, string? Disk, string CommandLine, ulong? Steps);

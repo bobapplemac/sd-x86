@@ -12,10 +12,10 @@ public sealed class AtMachine
     private bool nmiPending;
 
     public AtMachine(int ramMiB = BoardMemory.DefaultRamMiB, ReadOnlySpan<byte> systemRom = default,
-        DateTime? utcEpoch = null)
+        DateTime? utcEpoch = null, IAtaDisk? disk = null)
     {
         Memory = new BoardMemory(ramMiB, systemRom);
-        Ports = new AtPortBus(Memory, utcEpoch);
+        Ports = new AtPortBus(Memory, utcEpoch, disk);
         Processor = new Processor(Memory, Ports);
     }
 

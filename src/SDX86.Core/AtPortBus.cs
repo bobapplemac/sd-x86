@@ -8,18 +8,21 @@ public sealed class AtPortBus : IPortBus
     private readonly Uart16550A com1 = new();
     private readonly Pit8254 pit;
     private readonly Rtc146818 rtc;
+    private readonly AtaPioChannel? ata;
     private byte rtcAddress;
     private byte speakerControl;
     private bool resetRequested;
     private bool serialIrq;
     private bool floatingPointError;
 
-    public AtPortBus(BoardMemory memory, DateTime? utcEpoch = null)
+    public AtPortBus(BoardMemory memory, DateTime? utcEpoch = null, IAtaDisk? disk = null)
     {
         ArgumentNullException.ThrowIfNull(memory);
         this.memory = memory;
         pit = new Pit8254(asserted => Pic.SetIrq(0, asserted));
         rtc = new Rtc146818(asserted => Pic.SetIrq(8, asserted), utcEpoch);
+        if (disk is not null)
+            ata = new AtaPioChannel(disk, asserted => Pic.SetIrq(14, asserted));
     }
 
     public Pic8259Pair Pic { get; } = new();
@@ -35,6 +38,8 @@ public sealed class AtPortBus : IPortBus
                 next = rtcTick;
             if (com1.NextEvent is ulong serialTick && (next is null || serialTick < next))
                 next = serialTick;
+            if (ata?.NextEvent is ulong diskTick && (next is null || diskTick < next))
+                next = diskTick;
             return next;
         }
     }
@@ -45,6 +50,7 @@ public sealed class AtPortBus : IPortBus
         rtc.AdvanceTo(tick);
         com1.AdvanceTo(tick);
         UpdateSerialIrq();
+        ata?.AdvanceTo(tick);
     }
 
     public void ReceiveSerialByte(byte value)
@@ -55,20 +61,26 @@ public sealed class AtPortBus : IPortBus
 
     public bool TryReadSerialOutput(out byte value) => com1.TryReadOutput(out value);
 
-    public uint Read(ushort port, int bytes) => bytes switch
+    public uint Read(ushort port, int bytes)
     {
-        1 => ReadByte(port),
-        2 => ushort.MaxValue,
-        4 => uint.MaxValue,
-        _ => throw new ArgumentOutOfRangeException(nameof(bytes))
-    };
+        if (bytes is not (1 or 2 or 4))
+            throw new ArgumentOutOfRangeException(nameof(bytes));
+        if (ata is not null && port is (>= 0x1f0 and <= 0x1f7) or 0x3f6)
+            return ata.Read(port, bytes);
+        return bytes switch { 1 => ReadByte(port), 2 => ushort.MaxValue, _ => uint.MaxValue };
+    }
 
     public void Write(ushort port, int bytes, uint value)
     {
+        if (bytes is not (1 or 2 or 4))
+            throw new ArgumentOutOfRangeException(nameof(bytes));
+        if (ata is not null && port is (>= 0x1f0 and <= 0x1f7) or 0x3f6)
+        {
+            ata.Write(port, bytes, value);
+            return;
+        }
         if (bytes is 2 or 4)
             return;
-        if (bytes != 1)
-            throw new ArgumentOutOfRangeException(nameof(bytes));
 
         switch (port)
         {
