@@ -3,6 +3,7 @@ org 0
 
 ; The long form exercises paged MOV, arithmetic instructions and dword stores.
 ; Define WRITE_RMW to replace the loop's store with a read-modify-write.
+; Define STACK_ACCESS to use a paged push/pop in place of the loop's load.
 ; Assemble with -DITERATIONS=16 for a final-state comparison through --rom.
 %ifndef ITERATIONS
 %define ITERATIONS 12000000
@@ -36,6 +37,9 @@ protected_entry:
     mov dword [0x2000], 0x3003
     mov dword [0x3780], 0x000f0003
     mov dword [0x3018], 0x4003
+%ifdef STACK_ACCESS
+    mov dword [0x3040], 0x8003
+%endif
     mov dword [0x2010], 0x4003
     mov dword [0x2020], 0x0083
     mov dword [0x4000], 0x0003
@@ -55,7 +59,12 @@ protected_entry:
     sti                          ; Both PICs start masked.
 %endif
 .loop:
+%ifdef STACK_ACCESS
+    push eax
+    pop ebx
+%else
     mov ebx, [esi]
+%endif
     mov edx, ebx
     imul edx, ebx
     shl edx, 1
