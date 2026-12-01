@@ -175,3 +175,24 @@ The priority scan returns immediately for an empty set of bits. The previous loo
 Assemble the PAE arithmetic ROM with NASM `-DENABLE_IRQS` to exercise interrupt eligibility with both PICs masked. Four alternating warmed native pairs on logical CPU 8 matched CPU and memory state, deterministic TSC and board ticks. Median time fell from 2.315 to 2.122 s, an 8.3% reduction. The active deterministic IRQ workload improved from 3.941 to 3.794 s over three retained pairs with the same 502 IRQ0 deliveries, 60,003,543 TSC ticks and 60 million retired loop instructions in every run. The real-time masked workload delivered zero IRQs in every run. Its 5.984 → 5.817 s medians show a smaller effect amid substantial trial variation. Native Windows passed all 70 directed groups and matched the deterministic Linux checkpoint observations at 40 and 100 million boundaries.
 
 Raw SHA-256 for warmed PAE `7dd43e25d1ba5d3702e2fc65f4304ee8cad45acc0fb531112b3b6c8376197caf`, real-time masked `2d94d402593c9a14e1a6ac8204f5082ae88004a4346ed61f5824c73df667f2dd`, and deterministic IRQ `480bd9c379de5a2a0c425bc4741c6f883ba847780af1008bb7f03fc1800e79d8`.
+
+## Cumulative qualification
+
+The cumulative production source is `2e963937be24b91ddbbc97bcfc53f715a5815819`. The four retained production changes are instruction-local fetch reuse, successful read translation caching, aligned RAM stores and the PIC empty-input check. A separate commit records the MOV experiments and adds the warmed diagnostic harness. Production source counts below use tracked C# files under each project in `src/`.
+
+| Revision | Turtel.X86 | SDX86.Core | SDX86.Boot | SDX86.Cli | Total |
+|---|---:|---:|---:|---:|---:|
+| Initial qualification `0e7f881` | 5,537 | 2,422 | 162 | 679 | 8,800 |
+| Completed timing `fd44861` | 5,537 | 2,464 | 162 | 865 | 9,028 |
+| Starting source `8c430fe` | 5,547 | 2,481 | 162 | 876 | 9,066 |
+| Cumulative production `2e96393` | 5,647 | 2,513 | 162 | 876 | 9,198 |
+
+### Native Windows regression
+
+Native Windows x64 built the archived source in Release with SDK 10.0.401 and runtime 10.0.12. The CLI assembly SHA-256 is `5a085be45aed33d838e813b4be673b457bba72fbbda2a7674d121788b734bd52` and the checks assembly SHA-256 is `113e11f42208849aea2a515dce3898eebee5f6cc99dd62783cab2cf88be4030`.
+
+All 70 directed groups passed. Independent reference vectors covered 7,296 scalar cases in 47,050 executions, 3,840 SoftFloat 3e cases, 2,560 MPFR 4.2.1 cases and 20 x87 constants. Executable SD-BIOS service checks passed. In both clock modes, ATA persisted two sectors after flush and reopen with image SHA-256 `18aabdc22ee62f77845301563a86f3d9f955c23fb9924bdfc065a4fcc2976f03`. Both modes passed production COM1, bidirectional UDP Ethernet and the isolated native TAP frame and handle checks. The shared UART wake test reproduced TSC 10,412 in deterministic mode.
+
+Stage 1 reached the serial shell in both modes and passed the RAM, IRQ, native integer, x87, process and protection exercises. In the real-time replay, a two-second guest sleep took 2.020660 guest seconds and 2.031 host seconds between serial markers. Linux reported TSC after the watchdog observation. The independent 10 MHz host-counter calculation agreed with the runtime clock through the wide-product boundary. The 1 kHz halted probe delivered 1,000 IRQ0s in all three runs, with a median 1.008731 host seconds and 1.008362 nominal guest seconds. The 20 Hz case matched elapsed real time around the 250 ms suspension and resumed delivery without replaying the missed periods.
+
+Native directed and reference transcript SHA-256 `76c35f616e8e2514ada7ccc858443b40093200e7db8357bf2f7f4d5a618bbea9`. Clock transcript SHA-256 `8531b9b195f478fc3dc14d67d2e08192e13a89caad6d7d2ed5e067a805cc2376`. Stage 1 deterministic and real-time serial SHA-256 `c823ca04e94b36c4b4f00cb67d038adf8bd48bd01ec58df67925be7b24fecfe4` and `fe0d069e91224dfb23b2924a62e4cb15564ea716bd6961c5c46c937d2cc39f0a`. Native networking transcript SHA-256 `a43e602dfdd99abfa324366279dbd95a5d8bdb5369050ea7cd879f6e0310e5f2`.
