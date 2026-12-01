@@ -1,7 +1,7 @@
 bits 16
 org 0
 
-; Build with -DWORKLOAD=integer, masked, interrupt, x87, memory, rep, idle, or fast-idle.
+; Build with -DWORKLOAD=integer, masked, interrupt, x87, x87-mixed, memory, rep, idle, or fast-idle.
 ; The serial protocol is 'R', then 'T' followed by TSC delta, IRQ count,
 ; start RTC seconds, end RTC seconds, and a check word, all little endian.
 ; The idle workload emits 'S' after arming the timer.
@@ -76,6 +76,19 @@ start:
     fadd st0, st1
     dec ecx
     jnz .accumulate
+    fistp dword [check_word]
+    mov eax, [check_word]
+%elifidni WORKLOAD, x87-mixed
+    fninit
+    mov word [0x0400], 3
+    fild word [0x0400]
+    fld1
+    mov ecx, 250000
+.divide_and_multiply:
+    fdiv st0, st1
+    fmul st0, st1
+    dec ecx
+    jnz .divide_and_multiply
     fistp dword [check_word]
     mov eax, [check_word]
 %elifidni WORKLOAD, memory

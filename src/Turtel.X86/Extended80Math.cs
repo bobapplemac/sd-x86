@@ -123,11 +123,10 @@ internal static partial class Extended80Math
         int precision = PrecisionBits(control);
         int rounding = RoundingControl(control);
         int exponent = RatioExponent(numerator, denominator) + power;
-        BigInteger leadingBit = BigInteger.One << (precision - 1);
-        BigInteger limit = leadingBit << 1;
         BigInteger rounded = Quantize(numerator, denominator, power - exponent + precision - 1,
             negative, rounding, out bool inexact, out bool roundedUp);
-        if (rounded == limit)
+        // Rounding a normalized significand can carry into one additional bit.
+        if (rounded.GetBitLength() > precision)
         {
             rounded >>= 1;
             exponent++;
@@ -146,7 +145,7 @@ internal static partial class Extended80Math
 
             bool useInfinity = rounding == 0 || (rounding == 1 && negative) || (rounding == 2 && !negative);
             Extended80 result = useInfinity ? Infinity(negative) :
-                Pack(limit - 1, precision, MaximumExponent, negative);
+                Pack((BigInteger.One << precision) - 1, precision, MaximumExponent, negative);
             return new X87Result(result, Overflow | Precision, useInfinity);
         }
 
@@ -163,7 +162,7 @@ internal static partial class Extended80Math
 
         rounded = Quantize(numerator, denominator, power - MinimumExponent + precision - 1,
             negative, rounding, out inexact, out roundedUp);
-        if (rounded >= leadingBit)
+        if (rounded.GetBitLength() >= precision)
             return new X87Result(Pack(rounded, precision, MinimumExponent, negative),
                 inexact ? Precision : (ushort)0, roundedUp);
 

@@ -15,16 +15,18 @@ import time
 
 TSC_RATE = 119_318_200
 IDLE_PERIODS = {"idle": 59_659 * 100, "fast-idle": 1_193 * 100}
-CHECK_WORDS = {"integer": 36_000_000, "masked": 36_000_000, "interrupt": 36_000_000, "x87": 500_000,
+CHECK_WORDS = {"integer": 36_000_000, "masked": 36_000_000, "interrupt": 36_000_000,
+               "x87": 500_000, "x87-mixed": 1,
                "memory": 16_000_001, "rep": 0x444C, "idle": 0, "fast-idle": 0}
-WORK_COUNTS = {"integer": 60_000_000, "masked": 60_000_000, "interrupt": 60_000_000, "x87": 500_000,
+WORK_COUNTS = {"integer": 60_000_000, "masked": 60_000_000, "interrupt": 60_000_000,
+               "x87": 500_000, "x87-mixed": 500_000,
                "memory": 16_000_000, "rep": 8_192_000, "idle": 20, "fast-idle": 1_000}
 WORK_UNITS = {"integer": "loop instructions", "masked": "loop instructions",
-              "interrupt": "loop instructions", "x87": "FADD operations",
+              "interrupt": "loop instructions", "x87": "FADD operations", "x87-mixed": "FDIV and FMUL operations",
               "memory": "32-bit memory accesses", "rep": "REP byte elements",
               "idle": "PIT IRQs", "fast-idle": "PIT IRQs"}
 LOOP_INSTRUCTIONS = {"integer": 60_000_000, "masked": 60_000_000, "interrupt": 60_000_000,
-                     "x87": 1_500_000, "memory": 40_000_000, "rep": 3_000}
+                     "x87": 1_500_000, "x87-mixed": 1_000_000, "memory": 40_000_000, "rep": 3_000}
 
 
 def read_console(guest, chunks):
