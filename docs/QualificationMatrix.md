@@ -75,5 +75,8 @@ The production code under test is `53c5632200051368bf69aaf73f7d18bff627a8fe`, co
 | Real-time clock and board | Exact Stopwatch scaling passed at 10 MHz. The 1 kHz IRQ and 20 Hz coalescence ROMs passed. | Exact Stopwatch scaling passed at 1 GHz. The same IRQ probes passed. |
 | Firmware and persistent ATA | SD-BIOS POST, invalid boot-sector signature and BIOS service tests passed. Both modes passed ATA write, flush and reopen. | Same. NASM rebuilt the byte-identical BIOS ROM, and QEMU independently matched the ATA image and PIC snapshot. |
 | Ethernet, both modes | Independent UDP loopback and native Windows ARP/NE2000 TAP exchange passed. The CLI released and reopened the adapter. | Independent UDP loopback and bidirectional raw frame exchange on private Linux TAP passed. The wrapped-ring QEMU reference also passed. |
+| Stock Debian deterministic | SD-BIOS, packaged GRUB, stock kernel, serial login, native C, package installation, ICMP, SSH both ways, two normal shutdowns and cold ext4 persistence passed over native TAP. | Same production checks passed over private Linux TAP. |
+
+The closed disposable images from both deterministic Debian replays also passed independent `debugfs` readback. This is the provisionally qualified stock Debian configuration on both hosts.
 
 The exact test counts, clock probe data and release evidence are in the [engineering log](EngineeringLog.md). Use the [performance records](Performance.md) to reproduce the paired benchmarks.
