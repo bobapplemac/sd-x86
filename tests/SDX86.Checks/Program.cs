@@ -74,6 +74,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(InterruptChecks.PicInterruptWakesHaltedRealModeProcessor), InterruptChecks.PicInterruptWakesHaltedRealModeProcessor),
     (nameof(InterruptChecks.ProtectedInterruptAndTrapGateFrames), InterruptChecks.ProtectedInterruptAndTrapGateFrames),
     (nameof(InterruptChecks.DoubleFaultFrameAndShutdownReset), InterruptChecks.DoubleFaultFrameAndShutdownReset),
+    (nameof(InterruptChecks.RepeatedStoreDataBreakpointHasOneIterationDelay), InterruptChecks.RepeatedStoreDataBreakpointHasOneIterationDelay),
     (nameof(InterruptChecks.GeneralDetectFaultRestartsDebugRegisterAccess), InterruptChecks.GeneralDetectFaultRestartsDebugRegisterAccess),
     (nameof(InterruptChecks.NmiMaskAndInterruptShadow), InterruptChecks.NmiMaskAndInterruptShadow),
     (nameof(InterruptChecks.ByteAndWidePortIo), InterruptChecks.ByteAndWidePortIo),

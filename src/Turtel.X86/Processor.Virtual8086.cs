@@ -22,8 +22,7 @@ public sealed partial class Processor
         ushort ds = (ushort)ReadStack(4, 24);
         ushort fs = (ushort)ReadStack(4, 28);
         ushort gs = (ushort)ReadStack(4, 32);
-        if ((flags & Trap) != 0)
-            throw new NotSupportedException("Single-step traps are not implemented.");
+
 
         Cs = Virtual8086Segment(selector);
         Ss = Virtual8086Segment(stack);

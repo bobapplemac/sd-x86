@@ -18,8 +18,8 @@ public sealed partial class Processor
             throw new CpuFault(6, null, "A far pointer load requires a memory operand.");
 
         uint address = ResolveOperandAddress(source, operandBytes + 2, write: false);
-        uint offset = ReadLinear(address, operandBytes);
-        ushort selector = (ushort)ReadLinear(unchecked(address + (uint)operandBytes), 2);
+        uint offset = ReadData(address, operandBytes);
+        ushort selector = (ushort)ReadData(unchecked(address + (uint)operandBytes), 2);
         SegmentState state = PrepareDataSegment(segment, selector);
         WriteRegister((modRm >> 3) & 7, operandBytes, offset);
         SetDataSegment(segment, state);

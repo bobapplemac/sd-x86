@@ -73,7 +73,7 @@ public sealed partial class Processor
             return ReadRegister(operand.Register, bytes);
 
         uint linear = ResolveOperandAddress(operand, bytes, write: false);
-        return ReadLinear(linear, bytes);
+        return ReadData(linear, bytes);
     }
 
     private void WriteOperand(Operand operand, int bytes, uint value)
@@ -85,7 +85,24 @@ public sealed partial class Processor
         }
 
         uint linear = ResolveOperandAddress(operand, bytes, write: true);
+        WriteData(linear, bytes, value);
+    }
+
+    private uint ReadData(uint linear, int bytes) => (uint)ReadDataValue(linear, bytes);
+
+    private ulong ReadDataValue(uint linear, int bytes)
+    {
+        ulong value = ReadLinearValue(linear, bytes);
+        if (debugAccessEnabled)
+            CheckAccessBreakpoints(linear, bytes, write: false);
+        return value;
+    }
+
+    private void WriteData(uint linear, int bytes, ulong value)
+    {
         WriteLinear(linear, bytes, value);
+        if (debugAccessEnabled)
+            CheckAccessBreakpoints(linear, bytes, write: true);
     }
 
     private uint ReadRegister(int index, int bytes)

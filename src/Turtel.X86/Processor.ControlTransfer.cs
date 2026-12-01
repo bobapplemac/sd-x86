@@ -184,8 +184,7 @@ public sealed partial class Processor
     {
         CheckVirtual8086Iopl();
         uint value = ReadStack(bytes);
-        if ((value & Trap) != 0)
-            throw new NotSupportedException("Single-step traps are not implemented.");
+
 
         AdvanceStack((uint)bytes);
         uint writable = bytes == 2 ? WritableFlags16 : WritableFlags32;

@@ -53,17 +53,17 @@ public sealed partial class Processor
             throw new NotSupportedException("Delivery of an invalid CMPXCHG8B encoding fault is not implemented.");
 
         uint address = ResolveOperandAddress(destination, 8, write: true);
-        ulong previous = ReadLinearValue(address, 8);
+        ulong previous = ReadDataValue(address, 8);
         ulong accumulator = registers[0] | ((ulong)registers[2] << 32);
         if (previous == accumulator)
         {
             ulong replacement = registers[3] | ((ulong)registers[1] << 32);
-            WriteLinear(address, 8, replacement);
+            WriteData(address, 8, replacement);
             EFlags |= Zero;
         }
         else
         {
-            WriteLinear(address, 8, previous);
+            WriteData(address, 8, previous);
             registers[0] = (uint)previous;
             registers[2] = (uint)(previous >> 32);
             EFlags &= ~Zero;

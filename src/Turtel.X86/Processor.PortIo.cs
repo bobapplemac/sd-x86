@@ -9,10 +9,26 @@ public sealed partial class Processor
         RequireIoPrivilege(port, width);
 
         if ((opcode & 2) == 0)
-            WriteRegister(0, width, ports?.Read(port, width) ?? uint.MaxValue);
+            WriteRegister(0, width, ReadPort(port, width));
         else
-            ports?.Write(port, width, ReadRegister(0, width));
+            WritePort(port, width, ReadRegister(0, width));
     }
+
+    private uint ReadPort(ushort port, int bytes)
+    {
+        uint value = ports?.Read(port, bytes) ?? uint.MaxValue;
+        if (debugAccessEnabled)
+            CheckAccessBreakpoints(port, bytes, write: false, io: true);
+        return value;
+    }
+
+    private void WritePort(ushort port, int bytes, uint value)
+    {
+        ports?.Write(port, bytes, value);
+        if (debugAccessEnabled)
+            CheckAccessBreakpoints(port, bytes, write: true, io: true);
+    }
+
     private void RequireIoPrivilege(ushort port, int bytes)
     {
         if ((EFlags & Virtual8086) == 0 && CurrentPrivilegeLevel <= ((EFlags >> 12) & 3))

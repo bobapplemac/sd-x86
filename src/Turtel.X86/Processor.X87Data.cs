@@ -66,8 +66,8 @@ public sealed partial class Processor
     private void LoadPackedDecimal(Operand operand)
     {
         uint address = ResolveOperandAddress(operand, 10, write: false);
-        ulong low = ReadLinearValue(address, 8);
-        ushort high = (ushort)ReadLinear(unchecked(address + 8), 2);
+        ulong low = ReadDataValue(address, 8);
+        ushort high = (ushort)ReadData(unchecked(address + 8), 2);
         bool negative = (high & 0x8000) != 0;
         long magnitude = 0;
         // For valid inputs, the nine bytes hold eighteen decimal digits, least significant first.
@@ -114,8 +114,8 @@ public sealed partial class Processor
             high = (ushort)((magnitude / 10 << 4) | (magnitude % 10) | (value.Negative ? 0x8000UL : 0));
         }
         x87.SetCondition1(roundedUp);
-        WriteLinear(address, 8, low);
-        WriteLinear(unchecked(address + 8), 2, high);
+        WriteData(address, 8, low);
+        WriteData(unchecked(address + 8), 2, high);
         x87.Pop();
     }
 }

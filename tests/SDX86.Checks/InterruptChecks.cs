@@ -4,6 +4,43 @@ using Turtel.X86;
 
 internal static class InterruptChecks
 {
+    public static void RepeatedStoreDataBreakpointHasOneIterationDelay()
+    {
+        byte[] rom = new byte[65536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+        byte[] program =
+        [
+            0xbc, 0, 0x80,                     // MOV SP,8000h
+            0x66, 0xb8, 0, 3, 0, 0,           // MOV EAX,300h
+            0x0f, 0x23, 0xc0,                  // MOV DR0,EAX
+            0x66, 0xb8, 1, 4, 1, 0,           // MOV EAX,10401h
+            0x0f, 0x23, 0xf8,                  // MOV DR7,EAX (one-byte write)
+            0xbf, 0, 3,                        // MOV DI,300h
+            0xb9, 3, 0,                        // MOV CX,3
+            0xb0, 0xa7,                        // MOV AL,A7h
+            0xf3, 0xaa                         // REP STOSB
+        ];
+        program.CopyTo(rom, 0);
+        new byte[] { 0x0f, 0x21, 0xf0 }.CopyTo(rom, 0x100); // MOV EAX,DR6
+        var board = new BoardMemory(2, rom);
+        board.LoadRam(4, [0, 1, 0, 0xf0]);
+        var cpu = new Processor(board);
+        for (int step = 0; step < 9; step++)
+            cpu.Step();
+
+        uint stringEip = cpu.Eip;
+        cpu.Step();
+        Require(cpu.Eip == stringEip && cpu.GeneralRegisters[1] == 2 && board.ReadByte(0x300) == 0xa7,
+            "The watched first store must complete before the P6 debug trap.");
+        cpu.Step();
+        Require(cpu.Eip == 0x100 && cpu.GeneralRegisters[1] == 1 && cpu.GeneralRegisters[7] == 0x302 &&
+            board.ReadByte(0x301) == 0xa7 && board.ReadByte(0x302) == 0,
+            "The handler must see two completed stores and one unexecuted iteration.");
+        Require(board.ReadByte(0x7ffa) == (byte)stringEip, "The trap must save the repeating instruction's address.");
+        cpu.Step();
+        Require((cpu.GeneralRegisters[0] & 0xf) == 1, "The handler must see only DR6.B0 set.");
+    }
+
     public static void PicInterruptWakesHaltedRealModeProcessor()
     {
         byte[] rom = new byte[65536];

@@ -8,14 +8,19 @@ public sealed partial class Processor
         if (Halted || WaitingForFloatingPoint)
             throw new InvalidOperationException("The processor is waiting for an interrupt or reset.");
 
+        bool singleStep = (EFlags & Trap) != 0;
+        bool pendingDebugAccess = debugAccessMatches != 0;
         if (pendingString is PendingString started)
         {
             ContinueString(started);
             if (pendingString is null)
                 EFlags &= ~Resume;
-            RetireBoundary();
+            RetireBoundary(singleStep, pendingDebugAccess);
             return;
         }
+
+        if ((debugControl & 0xff) != 0)
+            CheckInstructionBreakpoints();
 
         lockPrefix = false;
         uint next = Eip;
@@ -182,10 +187,14 @@ public sealed partial class Processor
                 if (opcode == 0xcd)
                     CheckVirtual8086Iopl();
                 next = EnterInterrupt(vector, next, InterruptSource.Software);
+                singleStep = false;
                 break;
             case 0xce: // INTO
                 if ((EFlags & Overflow) != 0)
+                {
                     next = EnterInterrupt(4, next, InterruptSource.Software);
+                    singleStep = false;
+                }
                 break;
             case 0xcf: // IRET
                 next = ReturnFromInterrupt(operandBytes);
@@ -253,11 +262,25 @@ public sealed partial class Processor
         Eip = next;
         if (opcode != 0xcf && pendingString is null)
             EFlags &= ~Resume;
-        RetireBoundary();
+        RetireBoundary(singleStep, pendingDebugAccess);
     }
 
-    private void RetireBoundary()
+    private void RetireBoundary(bool singleStep, bool pendingDebugAccess)
     {
+        if ((singleStep || debugAccessMatches != 0) && stackSegmentInhibition != 2 && !WaitingForFloatingPoint)
+        {
+            // P6 reports data breakpoints on REP MOVS and STOS one iteration late.
+            bool waitForStringIteration = !pendingDebugAccess && !singleStep &&
+                pendingString is { Opcode: 0xa4 or 0xa5 or 0xaa or 0xab };
+            if (!waitForStringIteration)
+            {
+                debugStatus = (debugStatus & ~0xfu) | debugAccessMatches | (singleStep ? DebugSingleStep : 0);
+                debugAccessMatches = 0;
+                Eip = EnterInterrupt(1, Eip, InterruptSource.Trap);
+                Halted = false;
+                pendingString = null;
+            }
+        }
         if (interruptInhibition != 0)
             interruptInhibition--;
         if (stackSegmentInhibition != 0)

@@ -84,6 +84,8 @@ FIXTURES = {
     "protected-virtual-8086.asm": (0xF0801, False, False),
     "protected-privilege.asm": (0xF0801, False, False),
     "protected-page-fault.asm": (0xF0801, False, True),
+    "protected-debug-access.asm": (0xF0801, False, False),
+    "protected-debug-boundaries.asm": (0xF0801, False, False),
     "real-mode-debug.asm": (0x801, False, False),
     "real-mode-x87-context.asm": (0x801, False, False),
     "real-mode-segments.asm": (0x801, False, False),
@@ -102,6 +104,15 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
         observed = subprocess.check_output([options.dotnet, str(checks), "--rom", str(rom)], text=True)
         actual = json.loads(observed)
         reference = qemu_snapshot(options.qemu, rom, options.qemu_data, halted_eip, serial)
+        if source.name == "protected-debug-boundaries.asm":
+            # QEMU takes an extra #DB at the instruction in the SS shadow.
+            subprocess.run([options.nasm, "-DCHECK_SS_SHADOW", "-f", "bin", str(source), "-o", str(rom)],
+                           check=True)
+            shadow = json.loads(subprocess.check_output(
+                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            if shadow["EDI"] != 2 or shadow["EBX"] != 2 or shadow["EDX"] != shadow["ESI"]:
+                raise SystemExit(f"Incorrect #DB instruction or trap boundary in the SS shadow: {shadow}")
+            print("PASS directed instruction breakpoint suppression and single-step boundary after MOV SS")
         if fault_resume_image:
             resume = 1 << 16
             if not actual["ESI"] & resume:

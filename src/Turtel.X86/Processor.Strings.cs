@@ -54,13 +54,13 @@ public sealed partial class Processor
         {
             case 0x6c: // INS
                 RequireIoPrivilege((ushort)registers[2], bytes);
-                uint input = ports?.Read((ushort)registers[2], bytes) ?? uint.MaxValue;
+                uint input = ReadPort((ushort)registers[2], bytes);
                 WriteOperand(to, bytes, input);
                 break;
             case 0x6e: // OUTS
                 RequireIoPrivilege((ushort)registers[2], bytes);
                 uint output = ReadOperand(from, bytes);
-                ports?.Write((ushort)registers[2], bytes, output);
+                WritePort((ushort)registers[2], bytes, output);
                 break;
             case 0xa4: // MOVS
                 WriteOperand(to, bytes, ReadOperand(from, bytes));

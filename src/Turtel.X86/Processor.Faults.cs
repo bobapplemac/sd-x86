@@ -2,7 +2,7 @@ namespace Turtel.X86;
 
 public sealed partial class Processor
 {
-    private enum InterruptSource { Software, Hardware, Fault, Abort }
+    private enum InterruptSource { Software, Hardware, Fault, Trap, Abort }
 
     public bool Shutdown { get; private set; }
 
@@ -25,13 +25,14 @@ public sealed partial class Processor
     private void DeliverFault(CpuFault fault, bool external = false)
     {
         pendingString = null;
+        debugAccessMatches = 0;
         Halted = false;
         for (;;)
         {
             try
             {
                 InterruptSource source = fault.Vector == 8 ? InterruptSource.Abort : InterruptSource.Fault;
-                Eip = EnterInterrupt(fault.Vector, Eip, source, fault.PushedErrorCode, external);
+                Eip = EnterInterrupt(fault.Vector, Eip, source, fault.PushedErrorCode, external, fault.SetSavedResume);
                 return;
             }
             catch (CpuFault duringDelivery)
@@ -58,12 +59,14 @@ public sealed partial class Processor
 // The instruction decoder raises a typed fault before committing architectural destination state.
 public class CpuFault : Exception
 {
-    internal CpuFault(byte vector, uint? errorCode, string message) : base(message)
+    internal CpuFault(byte vector, uint? errorCode, string message, bool setSavedResume = true) : base(message)
     {
         Vector = vector;
         PushedErrorCode = errorCode;
+        SetSavedResume = setSavedResume;
     }
 
     public byte Vector { get; }
     internal uint? PushedErrorCode { get; }
+    internal bool SetSavedResume { get; }
 }

@@ -23,8 +23,8 @@ public sealed partial class Processor
                 {
                     RequireRingZero();
                     uint address = ResolveOperandAddress(operand, 6, write: false);
-                    ushort limit = (ushort)ReadLinear(address, 2);
-                    uint tableBase = ReadLinear(unchecked(address + 2), 4);
+                    ushort limit = (ushort)ReadData(address, 2);
+                    uint tableBase = ReadData(unchecked(address + 2), 4);
                     if (operandBytes == 2)
                         tableBase &= 0x00ff_ffff;
                     if (operation == 2)

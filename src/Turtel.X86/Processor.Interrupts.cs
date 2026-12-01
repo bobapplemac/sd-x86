@@ -49,6 +49,7 @@ public sealed partial class Processor
         Halted = false;
         WaitingForFloatingPoint = false;
         pendingString = null;
+        debugAccessMatches = 0;
     }
 
     private void ResetInterruptState()
@@ -75,17 +76,18 @@ public sealed partial class Processor
     }
 
     private uint EnterInterrupt(byte vector, uint returnAddress, InterruptSource source,
-        uint? errorCode = null, bool external = false)
+        uint? errorCode = null, bool external = false, bool setSavedResume = true)
     {
+        if (vector == 1)
+            debugControl &= ~DebugRegisterAccess;
         if ((Cr0 & ProtectionEnable) == 0)
         {
             uint vectorOffset = (uint)vector * 4;
             if (vectorOffset + 3 > Idtr.Limit)
                 throw new CpuFault(13, 0, "Real-address interrupt vector exceeds the IDT limit.");
             uint entry = ReadLinear(unchecked(Idtr.Base + vectorOffset), 4);
-            Push(EFlags, 2);
-            Push(Cs.Selector, 2);
-            Push(returnAddress, 2);
+            registers[4] = PushInterruptFrame(Ss, registers[4], 2, supervisor: false,
+                [EFlags, Cs.Selector, returnAddress]);
             EFlags &= ~(InterruptEnable | Trap | AlignmentCheck | Resume);
             ushort selector = (ushort)(entry >> 16);
             Cs = new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
@@ -129,7 +131,12 @@ public sealed partial class Processor
 
         int privilege = (target.Attributes & 4) != 0 ? oldPrivilege : descriptorPrivilege;
         target = MarkDescriptorAccessed(target, descriptorAddress) with { Selector = (ushort)((codeSelector & ~3) | privilege) };
-        uint savedFlags = source == InterruptSource.Fault ? EFlags | Resume : EFlags;
+        uint savedFlags = EFlags;
+        if (source == InterruptSource.Software)
+            savedFlags &= ~Resume;
+        else if ((source == InterruptSource.Fault && setSavedResume) ||
+            ((source is InterruptSource.Hardware or InterruptSource.Trap) && pendingString is not null))
+            savedFlags |= Resume;
         Span<uint> frame = stackalloc uint[10];
         int entries = 0;
         SegmentState stack = Ss;
@@ -179,8 +186,7 @@ public sealed partial class Processor
         if (width == 4 && (Cr0 & ProtectionEnable) != 0 && oldPrivilege == 0 &&
             (restoredFlags & Virtual8086) != 0)
             return EnterVirtual8086FromIret(offset, selector, restoredFlags);
-        if ((restoredFlags & Trap) != 0)
-            throw new NotSupportedException("Single-step traps are not implemented.");
+
         int newPrivilege = oldPrivilege;
         SegmentState target;
         SegmentState returnStack = default;

@@ -218,7 +218,7 @@ public sealed partial class Processor
         if (opcode is 0xd8 or 0xdc)
         {
             int bytes = opcode == 0xd8 ? 4 : 8;
-            ulong encoding = ReadLinearValue(ResolveOperandAddress(operand, bytes, write: false), bytes);
+            ulong encoding = ReadDataValue(ResolveOperandAddress(operand, bytes, write: false), bytes);
             if (TryDecodeIeeeFloat(encoding, bytes == 4 ? 23 : 52, bytes == 4 ? 8 : 11, out Extended80 value))
             {
                 if (operation is 2 or 3)
@@ -246,7 +246,7 @@ public sealed partial class Processor
                 LoadIeeeFloat(ReadOperand(operand, 4), 23, 8);
                 break;
             case (0xdd, 0): // FLD m64fp
-                LoadIeeeFloat(ReadLinearValue(ResolveOperandAddress(operand, 8, write: false), 8), 52, 11);
+                LoadIeeeFloat(ReadDataValue(ResolveOperandAddress(operand, 8, write: false), 8), 52, 11);
                 break;
             case (0xd9 or 0xdd, 2 or 3): // FST / FSTP m32fp or m64fp
                 StoreX87NarrowFloat(operand, opcode == 0xd9 ? 4 : 8, pop: operation == 3);
@@ -267,8 +267,8 @@ public sealed partial class Processor
                 break;
             case (0xdb, 5): // FLD m80fp
                 uint sourceAddress = ResolveOperandAddress(operand, 10, write: false);
-                ulong significand = ReadLinearValue(sourceAddress, 8);
-                ushort signExponent = (ushort)ReadLinear(unchecked(sourceAddress + 8), 2);
+                ulong significand = ReadDataValue(sourceAddress, 8);
+                ushort signExponent = (ushort)ReadData(unchecked(sourceAddress + 8), 2);
                 x87.Push(new Extended80(significand, signExponent));
                 break;
             case (0xdb, 7): // FSTP m80fp
@@ -276,8 +276,8 @@ public sealed partial class Processor
                 ValidateX87Store(destinationAddress, 10);
                 if (x87.ReadRegister(0, out Extended80 value))
                 {
-                    WriteLinear(destinationAddress, 8, value.Significand);
-                    WriteLinear(unchecked(destinationAddress + 8), 2, value.SignExponent);
+                    WriteData(destinationAddress, 8, value.Significand);
+                    WriteData(unchecked(destinationAddress + 8), 2, value.SignExponent);
                     x87.Pop();
                 }
                 x87.SetCondition1(false);
@@ -304,7 +304,7 @@ public sealed partial class Processor
 
     private long ReadX87Integer(Operand source, int bytes)
     {
-        ulong encoded = ReadLinearValue(ResolveOperandAddress(source, bytes, write: false), bytes);
+        ulong encoded = ReadDataValue(ResolveOperandAddress(source, bytes, write: false), bytes);
         return bytes switch
         {
             2 => unchecked((short)encoded),
@@ -324,7 +324,7 @@ public sealed partial class Processor
         x87.SetCondition1(roundedUp);
         if (!x87.Signal(exceptions) && exceptions != Extended80Math.Precision)
             return;
-        WriteLinear(address, bytes, encoding);
+        WriteData(address, bytes, encoding);
         if (pop)
             x87.Pop();
     }
@@ -341,7 +341,7 @@ public sealed partial class Processor
         x87.SetCondition1(roundedUp);
         if (!x87.Signal(exceptions) && (exceptions & ~Extended80Math.Precision & ~x87.Control) != 0)
             return;
-        WriteLinear(address, bytes, encoding);
+        WriteData(address, bytes, encoding);
         if (pop)
             x87.Pop();
     }
