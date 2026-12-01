@@ -31,6 +31,7 @@ public sealed partial class Processor
 
     private void ClearTranslations()
     {
+        instructionPrivilege = byte.MaxValue;
         if (readTranslations is not null)
             Array.Clear(readTranslations);
         if (writeTranslations is not null)

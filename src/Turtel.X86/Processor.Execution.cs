@@ -3,6 +3,7 @@ namespace Turtel.X86;
 public sealed partial class Processor
 {
     private uint instructionPage;
+    private byte instructionPrivilege;
     private ulong instructionFrame;
 
     // The directed tests can examine the faulting state before vector delivery.
@@ -385,15 +386,22 @@ public sealed partial class Processor
             return WalkPages(linear, write: false).Address;
 
         uint page = linear & ~PageMask;
-        // A fresh decode always starts at EIP. Each later byte still checks the code segment.
-        if (firstByte || page != instructionPage)
+        // Later bytes can use the current frame. A fresh decode also needs the bus's
+        // cross-instruction opt-in, the same privilege, and unchanged physical decoding.
+        if (page != instructionPage || (firstByte && !CanReuseInstructionTranslation()))
         {
             ulong physical = TranslatePagedRead(linear);
             instructionPage = page;
+            instructionPrivilege = (byte)CurrentPrivilegeLevel;
             instructionFrame = physical & ~(ulong)PageMask;
         }
         return instructionFrame | (linear & PageMask);
     }
+
+    private bool CanReuseInstructionTranslation() =>
+        readTranslations is not null &&
+        instructionPrivilege == CurrentPrivilegeLevel &&
+        memory.AddressMappingVersion == addressMappingVersion;
 
     private uint FetchImmediate(ref uint offset, int bytes)
     {

@@ -134,7 +134,22 @@ internal static class PagingChecks
         ReadThroughA20Change(cacheReads: false);
     }
 
-    public static void SupervisorReadTranslationCannotAuthorizeUserRead()
+    public static void InstructionStableBusStillWalksBetweenInstructions()
+    {
+        (BoardMemory board, Processor cpu) = StartPaged([0x90], cacheReads: false);
+        cpu.ExecuteInstruction();
+        Write32(board, 0x2400, 0x0050_0003);
+        board.LoadRam(0x50_0000 + (cpu.Eip & 0xfff), [0xb8, 0x78, 0x56, 0x34, 0x12]);
+        cpu.ExecuteInstruction();
+        Require(cpu.GeneralRegisters[0] == 0x1234_5678,
+            "Instruction-stable reads alone must not authorize reuse across instructions.");
+    }
+
+    public static void SupervisorReadTranslationCannotAuthorizeUserRead() => CheckUserPageProtection(fetch: false);
+
+    public static void SupervisorInstructionTranslationCannotAuthorizeUserFetch() => CheckUserPageProtection(fetch: true);
+
+    private static void CheckUserPageProtection(bool fetch)
     {
         (BoardMemory board, Processor cpu) = StartPaged(
         [
@@ -146,7 +161,7 @@ internal static class PagingChecks
         Write32(board, 0x1004, 0x3007);
         Write32(board, 0x2020, 0x8003); // GDT
         Write32(board, 0x2024, 0x9003); // Supervisor stack
-        Write32(board, 0x2400, 0x10_0007); // Code usable at either privilege
+        Write32(board, 0x2400, fetch ? 0x10_0003u : 0x10_0007u);
         Write32(board, 0x3004, 0x30_0003); // Supervisor-only data
         Write32(board, 0x30_0000, 0x1234_5678);
         Write32(board, 0x9800, 0x10_0100);
@@ -161,7 +176,7 @@ internal static class PagingChecks
         cpu.ExecuteInstruction();
         cpu.ExecuteInstruction();
         Require(cpu.Cs.Selector == 0x23 && cpu.Eip == 0x10_0100, "IRETD must enter the user code.");
-        ExpectFault(cpu, 0x40_1000, 5);
+        ExpectFault(cpu, fetch ? 0x10_0100u : 0x40_1000u, 5);
         Require(cpu.Eip == 0x10_0100, "The user protection fault must retain the original EIP.");
     }
 
@@ -186,10 +201,13 @@ internal static class PagingChecks
             cpu.ExecuteInstruction();
         Require(cpu.GeneralRegisters[3] == 0x1234_5678, "A20 enabled must preserve the high directory.");
 
-        board.LoadRam(cpu.Eip & 0x000f_ffff, readAfterA20);
+        Write32(board, 0x1000, 0x7003);
+        Write32(board, 0x7400, 0x0007_0003);
+        board.LoadRam(0x7_0000 + (cpu.Eip & 0xfff), readAfterA20);
         board.A20Enabled = false;
         cpu.ExecuteInstruction();
-        Require(cpu.GeneralRegisters[1] == 0x89ab_cdef, "The A20 alias must use the new directory.");
+        Require(cpu.GeneralRegisters[1] == 0x89ab_cdef,
+            "The next instruction fetch and data read must both use the newly decoded directory.");
     }
 
     public static void PseLargePageAndReservedBits()
