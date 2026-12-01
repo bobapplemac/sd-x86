@@ -14,6 +14,8 @@ public sealed partial class Processor
                     throw new CpuFault(6, null, "Descriptor table stores require a memory operand.");
                 DescriptorTable table = operation == 0 ? Gdtr : Idtr;
                 uint destination = ResolveOperandAddress(operand, 6, write: true);
+                // The base field is a dword following the two-byte limit.
+                CheckDataAlignment(destination, 6, write: true, boundary: 4, fieldOffset: 2);
                 uint storedBase = operandBytes == 2 ? table.Base & 0x00ff_ffff : table.Base;
                 WriteData(destination, 6, ((ulong)storedBase << 16) | table.Limit);
                 break;

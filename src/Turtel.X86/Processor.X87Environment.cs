@@ -39,7 +39,7 @@ public sealed partial class Processor
         }
 
         uint address = ResolveOperandAddress(operand, image.Length, write: true);
-        ValidateX87Store(address, image.Length);
+        ValidateX87Store(address, image.Length, wordStride);
         for (int i = 0; i < image.Length; i++)
             WriteData(unchecked(address + (uint)i), 1, image[i]);
 
@@ -54,10 +54,11 @@ public sealed partial class Processor
         int length = format32 ? 28 : 14;
         Span<byte> image = stackalloc byte[length + (restoreRegisters ? 80 : 0)];
         uint address = ResolveOperandAddress(operand, image.Length, write: false);
+        int wordStride = format32 ? 4 : 2;
+        CheckDataAlignment(address, image.Length, write: false, boundary: wordStride);
         for (int i = 0; i < image.Length; i++)
             image[i] = (byte)ReadData(unchecked(address + (uint)i), 1);
 
-        int wordStride = format32 ? 4 : 2;
         ushort control = BinaryPrimitives.ReadUInt16LittleEndian(image);
         ushort status = BinaryPrimitives.ReadUInt16LittleEndian(image[wordStride..]);
         ushort tags = BinaryPrimitives.ReadUInt16LittleEndian(image[(wordStride * 2)..]);

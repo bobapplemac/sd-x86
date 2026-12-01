@@ -72,6 +72,7 @@ public sealed partial class Processor
             throw new CpuFault(6, null, "BOUND requires bounds in memory.");
 
         uint address = ResolveOperandAddress(source, width * 2, write: false);
+        CheckDataAlignment(address, width * 2, write: false, boundary: width);
         long minimum = SignExtend(ReadData(address, width), width);
         long maximum = SignExtend(ReadData(unchecked(address + (uint)width), width), width);
         long value = SignExtend(ReadRegister((modRm >> 3) & 7, width), width);

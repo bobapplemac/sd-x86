@@ -95,6 +95,18 @@ public sealed partial class Processor
 
     private uint ReadLinear(uint linear, int bytes, bool supervisor = false) => (uint)ReadLinearValue(linear, bytes, supervisor);
 
+    // The callers probe an operand or frame entry that can span at most two pages.
+    private void ProbeLinearRange(uint linear, int bytes, bool write, bool supervisor = false)
+    {
+        if ((Cr0 & PagingEnable) == 0)
+            return;
+
+        WalkPages(linear, write, supervisor);
+        uint firstBytes = PageMask + 1 - (linear & PageMask);
+        if ((uint)bytes > firstBytes)
+            WalkPages(unchecked(linear + firstBytes), write, supervisor);
+    }
+
     private ulong ReadLinearValue(uint linear, int bytes, bool supervisor = false)
     {
         int firstBytes = Math.Min(bytes, (int)(PageMask + 1 - (linear & PageMask)));

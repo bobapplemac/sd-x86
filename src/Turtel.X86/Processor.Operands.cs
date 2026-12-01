@@ -92,6 +92,7 @@ public sealed partial class Processor
 
     private ulong ReadDataValue(uint linear, int bytes)
     {
+        CheckDataAlignment(linear, bytes, write: false);
         ulong value = ReadLinearValue(linear, bytes);
         if (debugAccessEnabled)
             CheckAccessBreakpoints(linear, bytes, write: false);
@@ -100,9 +101,26 @@ public sealed partial class Processor
 
     private void WriteData(uint linear, int bytes, ulong value)
     {
+        CheckDataAlignment(linear, bytes, write: true);
         WriteLinear(linear, bytes, value);
         if (debugAccessEnabled)
             CheckAccessBreakpoints(linear, bytes, write: true);
+    }
+
+    private void CheckDataAlignment(uint linear, int bytes, bool write, int boundary = 0, uint fieldOffset = 0)
+    {
+        const uint alignmentMask = 1 << 18; // CR0.AM
+        if ((EFlags & AlignmentCheck) == 0 || (Cr0 & alignmentMask) == 0 || CurrentPrivilegeLevel != 3)
+            return;
+        if (boundary == 0)
+            boundary = bytes switch { 2 or 4 or 8 => bytes, 10 => 8, _ => 1 };
+        uint field = unchecked(linear + fieldOffset);
+        if ((field & (uint)(boundary - 1)) == 0)
+            return;
+
+        // Paging violations take precedence over alignment checking.
+        ProbeLinearRange(linear, bytes, write);
+        throw new CpuFault(17, 0, "Unaligned data access with alignment checking enabled.");
     }
 
     private uint ReadRegister(int index, int bytes)

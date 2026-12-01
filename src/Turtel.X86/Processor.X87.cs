@@ -267,6 +267,7 @@ public sealed partial class Processor
                 break;
             case (0xdb, 5): // FLD m80fp
                 uint sourceAddress = ResolveOperandAddress(operand, 10, write: false);
+                CheckDataAlignment(sourceAddress, 10, write: false, boundary: 8);
                 ulong significand = ReadDataValue(sourceAddress, 8);
                 ushort signExponent = (ushort)ReadData(unchecked(sourceAddress + 8), 2);
                 x87.Push(new Extended80(significand, signExponent));
@@ -346,15 +347,10 @@ public sealed partial class Processor
             x87.Pop();
     }
 
-    private void ValidateX87Store(uint address, int bytes)
+    private void ValidateX87Store(uint address, int bytes, int boundary = 0)
     {
-        if ((Cr0 & PagingEnable) == 0)
-            return;
-
-        WalkPages(address, write: true);
-        uint end = unchecked(address + (uint)bytes - 1);
-        if ((address ^ end) > PageMask)
-            WalkPages(end, write: true);
+        CheckDataAlignment(address, bytes, write: true, boundary: boundary);
+        ProbeLinearRange(address, bytes, write: true);
     }
 
     private void LoadIeeeFloat(ulong encoding, int fractionBits, int exponentBits)

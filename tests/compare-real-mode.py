@@ -76,6 +76,7 @@ FIXTURES = {
     "real-mode-loops.asm": (0x801, False, False),
     "real-mode-control.asm": (0x801, False, False),
     "real-mode-multiply.asm": (0x801, False, False),
+    "protected-alignment.asm": (0xF0801, False, False),
     "protected-paging.asm": (0xF0801, False, False),
     "protected-pae.asm": (0xF0801, False, False),
     "uart-registers.asm": (0x801, True, False),
@@ -110,6 +111,16 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
         observed = subprocess.check_output([options.dotnet, str(checks), "--rom", str(rom)], text=True)
         actual = json.loads(observed)
         reference = qemu_snapshot(options.qemu, rom, options.qemu_data, halted_eip, serial)
+        if source.name == "protected-alignment.asm":
+            # QEMU TCG 8.2.2 performs the unaligned store without #AC.
+            subprocess.run([options.nasm, "-DCHECK_ALIGNMENT", "-f", "bin", str(source), "-o", str(rom)],
+                           check=True)
+            alignment = json.loads(subprocess.check_output(
+                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            if (alignment["memory"] != [0, 0, 0, 0, 1, 0, 0, 0] or alignment["EBP"] != 0 or
+                    alignment["EBX"] != 5 or alignment["EDX"] != 0x4000):
+                raise SystemExit(f"Incorrect #AC or split-page fault behavior: {alignment}")
+            print("PASS directed #AC before store and #PF priority at the split page")
         if source.name == "protected-debug-boundaries.asm":
             # QEMU takes an extra #DB at the instruction in the SS shadow.
             subprocess.run([options.nasm, "-DCHECK_SS_SHADOW", "-f", "bin", str(source), "-o", str(rom)],

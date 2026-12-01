@@ -216,6 +216,7 @@ public sealed partial class Processor
                 if (operand.IsRegister)
                     throw new CpuFault(6, null, "An indirect far transfer requires a memory pointer.");
                 uint address = ResolveOperandAddress(operand, operandBytes + 2, write: false);
+                CheckDataAlignment(address, operandBytes + 2, write: false, boundary: operandBytes);
                 uint offset = ReadData(address, operandBytes);
                 ushort selector = (ushort)ReadData(unchecked(address + (uint)operandBytes), 2);
                 next = TransferFar(operation == 3, selector, offset, operandBytes, next);

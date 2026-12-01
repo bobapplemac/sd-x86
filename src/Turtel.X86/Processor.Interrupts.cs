@@ -279,13 +279,9 @@ public sealed partial class Processor
             if (!stack32)
                 offset = (ushort)offset;
             addresses[i] = ResolveSegmentAddress(stack, offset, width, write: true, stack: true);
-            if ((Cr0 & PagingEnable) != 0)
-            {
-                WalkPages(addresses[i], write: true, supervisor);
-                uint end = unchecked(addresses[i] + (uint)width - 1);
-                if ((addresses[i] ^ end) > PageMask)
-                    WalkPages(end, write: true, supervisor);
-            }
+            if (observeData && !supervisor)
+                CheckDataAlignment(addresses[i], width, write: true);
+            ProbeLinearRange(addresses[i], width, write: true, supervisor);
         }
 
         for (int i = 0; i < values.Length; i++)

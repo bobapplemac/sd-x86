@@ -66,6 +66,7 @@ public sealed partial class Processor
     private void LoadPackedDecimal(Operand operand)
     {
         uint address = ResolveOperandAddress(operand, 10, write: false);
+        CheckDataAlignment(address, 10, write: false);
         ulong low = ReadDataValue(address, 8);
         ushort high = (ushort)ReadData(unchecked(address + 8), 2);
         bool negative = (high & 0x8000) != 0;
