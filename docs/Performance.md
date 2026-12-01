@@ -1,9 +1,10 @@
 # Performance investigation
 
-| Baseline | Immutable Git revision |
+| Version | Immutable Git revision |
 |---|---|
 | Initial Stage 1 and 2 qualification | `0e7f881491119327597437fbdb1398a6bccde809` |
 | Completed timing and networking revision | `fd448618847a48855dc4ff9e80a0bd717b4b9383` |
+| Final optimized production source | `53c5632200051368bf69aaf73f7d18bff627a8fe` |
 
 The timing revision is the pre-optimization executable reference. Both revisions build independently in Release with .NET SDK 10.0.401 and runtime 10.0.12. The qualification workstation uses an AMD Ryzen 9 5950X, Windows x64 build 26200 and Ubuntu 24.04 x64 under WSL2 6.18.54.1. The system fixtures and prior boot times are recorded in the [engineering log](EngineeringLog.md).
 

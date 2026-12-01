@@ -76,6 +76,7 @@ The production code under test is `53c5632200051368bf69aaf73f7d18bff627a8fe`, co
 | Firmware and persistent ATA | SD-BIOS POST, invalid boot-sector signature and BIOS service tests passed. Both modes passed ATA write, flush and reopen. | Same. NASM rebuilt the byte-identical BIOS ROM, and QEMU independently matched the ATA image and PIC snapshot. |
 | Ethernet, both modes | Independent UDP loopback and native Windows ARP/NE2000 TAP exchange passed. The CLI released and reopened the adapter. | Independent UDP loopback and bidirectional raw frame exchange on private Linux TAP passed. The wrapped-ring QEMU reference also passed. |
 | Stock Debian deterministic | SD-BIOS, packaged GRUB, stock kernel, serial login, native C, package installation, ICMP, SSH both ways, two normal shutdowns and cold ext4 persistence passed over native TAP. | Same production checks passed over private Linux TAP. |
+| Stock Debian real time | SD-BIOS and GRUB reached systemd. The stock serial device wait timed out at guest monotonic 966.025 s and the getty dependency failed before login. | Same startup limit, with the device timeout at guest monotonic 888.819 s. |
 
 The closed disposable images from both deterministic Debian replays also passed independent `debugfs` readback. This is the provisionally qualified stock Debian configuration on both hosts.
 
