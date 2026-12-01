@@ -53,7 +53,7 @@ class Serial:
             self.chunks.put(chunk)
         self.chunks.put(None)
 
-    def await_text(self, marker, timeout):
+    def await_text(self, marker, timeout, rejection=None):
         deadline = time.monotonic() + timeout
         while marker not in self.pending:
             try:
@@ -63,6 +63,8 @@ class Serial:
             if chunk is None:
                 raise RuntimeError("Guest exited before " + repr(marker))
             self.pending.extend(chunk)
+            if rejection is not None and rejection in self.pending:
+                raise RuntimeError("Debian rejected the disposable console credential")
             if marker not in self.pending and len(self.pending) > 8192:
                 self.record(bytes(self.pending[:-4096]))
                 del self.pending[:-4096]
@@ -149,16 +151,17 @@ def check_ssh(serial):
 
 
 def cold_boot(args, command, password, package, log, persisted):
+    network_error = None
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as guest:
         serial = Serial(guest, log, password)
         try:
             serial.await_text(b"sdx86-bookworm login:", args.timeout)
             print("PASS cold boot reached Debian serial getty", flush=True)
             serial.send(b"root")
-            serial.await_text(b"Password:", 180)
+            serial.await_text(b"Password:", args.timeout)
             serial.authenticating = True
             serial.send(password)
-            serial.await_text(b"root@sdx86-bookworm:~#", 180)
+            serial.await_text(b"root@sdx86-bookworm:~#", args.timeout, rejection=b"Login incorrect")
             serial.authenticating = False
             serial.run("test \"$(id -u)\" = 0 && test \"$(cat /etc/debian_version | cut -d. -f1)\" = 12")
             print("PASS authenticated Debian serial login", flush=True)
@@ -182,12 +185,16 @@ def cold_boot(args, command, password, package, log, persisted):
                                " && test \"$(LC_ALL=C hello)\" = 'Hello, world!'")
                     print("PASS installed and ran Debian hello 2.10-3 i386", flush=True)
                 if args.tap:
-                    serial.run("modprobe ne io=0x300 irq=5 && ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
-                    serial.run("ping -I eth0 -c 3 -W 10 192.0.2.1")
-                    subprocess.run(["ping", "-I", args.tap, "-c", "3", "-W", "10", "192.0.2.2"], check=True)
-                    print("PASS ICMP reached the independent host and guest stacks", flush=True)
-                    if args.ssh:
-                        check_ssh(serial)
+                    try:
+                        serial.run("modprobe ne io=0x300 irq=5 && ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
+                        serial.run("ping -I eth0 -c 3 -W 10 192.0.2.1")
+                        subprocess.run(["ping", "-I", args.tap, "-c", "3", "-W", "10", "192.0.2.2"], check=True)
+                        print("PASS ICMP reached the independent host and guest stacks", flush=True)
+                        if args.ssh:
+                            check_ssh(serial)
+                    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                        network_error = error
+                        print(f"FAIL Debian network exercise: {error}", file=sys.stderr, flush=True)
             serial.send(b"systemctl halt")
             serial.await_text(b"System halted", 1800)
             print("PASS Debian completed shutdown", flush=True)
@@ -200,6 +207,7 @@ def cold_boot(args, command, password, package, log, persisted):
                 if chunk:
                     serial.pending.extend(chunk)
             serial.record(bytes(serial.pending))
+    return network_error
 
 
 def main():
@@ -216,7 +224,8 @@ def main():
     parser.add_argument("--tap")
     parser.add_argument("--ssh", action="store_true", help="Use a local Paramiko SSH peer")
     parser.add_argument("--package", type=Path)
-    parser.add_argument("--timeout", default=5400, type=int)
+    parser.add_argument("--timeout", default=5400, type=int,
+                        help="Wall-clock seconds allowed for boot and serial authentication")
     parser.add_argument("--reboot", action="store_true")
     args = parser.parse_args()
     if args.ssh and not args.tap:
@@ -233,9 +242,11 @@ def main():
         shutil.copyfileobj(source, output)
     command = guest_command(args)
     with args.log.open("xb", buffering=0) as log:
-        cold_boot(args, command, password, package, log, persisted=False)
+        network_error = cold_boot(args, command, password, package, log, persisted=False)
         if args.reboot:
             cold_boot(args, command, password, None, log, persisted=True)
+        if network_error is not None:
+            raise network_error
 
 
 if __name__ == "__main__":

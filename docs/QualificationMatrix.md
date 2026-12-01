@@ -26,12 +26,12 @@ The [specification](DevelopmentSpecification.md) governs acceptance. The [engine
 | S2-01 | Demonstrated on Windows and Ubuntu WSL2 | CPU reset enters the high ROM alias and transfers to the SD-BIOS POST in real mode. Directed checks cover the reset state and board fast reset. |
 | S2-02–S2-05 | Demonstrated on Windows and Ubuntu WSL2 | SD-BIOS POST and BIOS service checks pass. The official Debian GRUB binary conventionally cold-boots the pinned Stage 1 kernel and initramfs from ext2 through SD-BIOS and ATA. |
 | S2-06 | Demonstrated on Windows and Ubuntu WSL2 | The unmodified stock Debian 6.1.0-47-686-pae kernel starts through SD-BIOS, ATA and packaged GRUB. Later userspace milestones remain open. |
-| S2-07 | Partial | The Ubuntu WSL2 diagnostic boots the installed ext4 filesystem and runs stock systemd. Production completion on both hosts is pending. |
-| S2-08 | Open | Authenticated serial login on SD-X86. The QEMU reference passes. |
-| S2-09 | Partial | Two raw sectors survive PIO write, flush, file reopen and a fresh ROM boot on Windows and Ubuntu WSL2. QEMU matches the full output image. Debian filesystem persistence remains open. |
-| S2-10 | Partial | NE2000 register, remote DMA, receive ring, transmit and IRQ evidence. Binding the standard Debian `ne` driver during the installation test remains open. |
-| S2-11–S2-14 | Open | Isolated bidirectional IP, ping and independent-peer SSH in both directions. |
-| S2-15–S2-16 | Open | Debian package installation, guest native GCC compile and run. |
-| S2-17 | Open | Normal shutdown and subsequent cold boot on SD-X86. The QEMU reference passes. |
+| S2-07–S2-08 | Demonstrated on Windows and Ubuntu WSL2 | The production cold boot mounted ext4 through the stock ATA driver, reached the normal multi-user systemd target and authenticated the real serial login on both hosts. |
+| S2-09 | Partial | Two raw sectors survive PIO write, flush, file reopen and a fresh ROM boot on both hosts. QEMU matches the full output image. SD-X86 also wrote and synced an ext4 marker on both hosts. Readback after the second Debian boot remains open. |
+| S2-10 | Demonstrated on Ubuntu WSL2 | The stock Debian `ne` driver bound the emulated NE2000 at 300h and IRQ5. Directed groups and independent ROMs cover registers, remote DMA, receive ring, transmit and IRQ. |
+| S2-11–S2-13 | Demonstrated on Ubuntu WSL2 | The private TAP subnet passed three pings in each direction. Independent Ubuntu OpenSSH authenticated and ran a command under the guest's normal OpenSSH server. |
+| S2-14 | Open | The SD-X86 guest's outgoing TCP connection to the private SSH peer timed out. The same procedure passes independently under QEMU. |
+| S2-15–S2-16 | Demonstrated on Windows and Ubuntu WSL2 | Installed and executed verified Debian `hello` 2.10-3 i386. Guest GCC compiled and ran a native C program. |
+| S2-17 | Partial | Windows Debian completed normal systemd shutdown. Subsequent cold boot and Linux shutdown are still being checked. The QEMU reference passes both. |
 | S2-18 | Demonstrated on Windows and Ubuntu WSL2 | All Stage 1 directed, independent reference and production direct-boot regressions passed after the Stage 2 implementation. |
-| S2-19 | Partial | Managed firmware and GRUB boot on both hosts. Independent frame exchange passed through Linux TAP and through the isolated loopback backend on Windows and Ubuntu WSL2. Full IP and SSH tests remain open. TAP-Windows6 requires a dedicated test adapter for frame qualification. |
+| S2-19 | Partial | Both hosts reached Debian through SD-BIOS and official GRUB with authenticated serial login. Linux TAP passed frame exchange, IP, ICMP and inbound SSH. Independent frame exchange passed through isolated loopback on both hosts. Outbound SSH and cold persistence remain open. TAP-Windows6 requires a dedicated test adapter for frame qualification. |
