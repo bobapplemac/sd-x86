@@ -21,8 +21,21 @@ public sealed class AtPortBus : IPortBus
         this.memory = memory;
         pit = new Pit8254(asserted => Pic.SetIrq(0, asserted));
         rtc = new Rtc146818(asserted => Pic.SetIrq(8, asserted), utcEpoch);
+        WriteCmosWord(0x15, (ushort)(BoardMemory.ConventionalRamEnd / 1024));
+        ushort extendedKiB = (ushort)Math.Min((memory.RamEnd - BoardMemory.ExtendedRamBase) / 1024, ushort.MaxValue);
+        WriteCmosWord(0x17, extendedKiB);
+        WriteCmosWord(0x30, extendedKiB);
+        const ulong sixteenMiB = 16 * 1024 * 1024;
+        if (memory.RamEnd > sixteenMiB)
+            WriteCmosWord(0x34, (ushort)((memory.RamEnd - sixteenMiB) / (64 * 1024)));
         if (disk is not null)
             ata = new AtaPioChannel(disk, asserted => Pic.SetIrq(14, asserted));
+    }
+
+    private void WriteCmosWord(int index, ushort value)
+    {
+        rtc.Write(index, (byte)value);
+        rtc.Write(index + 1, (byte)(value >> 8));
     }
 
     public Pic8259Pair Pic { get; } = new();
