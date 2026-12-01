@@ -69,6 +69,8 @@ Systemd 252 applies the 90-second manager default to device job runtime and load
 
 For the measured derivative, the stock raw disk had one Linux partition beginning at LBA 2,048 and extending for 3,145,728 sectors of 512 bytes. Extract the partition to a new file, create the drop-in with `debugfs -w`, and reassemble it with the first 1,048,576 original bytes. Verify ext4 before and after with `e2fsck -fn`, check the drop-in bytes and compare the unmodified boot prefix. The source image SHA-256 was `706406e76cc9ac5dac2b5c027a78a2320258ed75e005c470368c450ac6a608de` before and after preparation. The adjusted image SHA-256 was `cf78ab58bbc5db65a8b9e0f2d17c2198c92e13baf4057a7e8673e9c0c447c7e3`. That digest identifies the prepared copy. Separate ext4 edits can produce different metadata and image digests.
 
+The adjusted replay can use `--retry-serial-login-once` to send the same fixture credential once more if Debian presents a fresh login prompt. Credential rejection ends the test immediately. Each password submission allows up to 300 host seconds to observe a shell prompt or the next getty. The harness suppresses authentication output from the transcript.
+
 ### Linux TAP
 
 Enter a private namespace with `unshare --user --map-root-user --net -- bash`. In that namespace create the TAP with the commands below, then add `--tap sdx86-tap --ssh` to the acceptance command. Closing the namespace removes the transient TAP.

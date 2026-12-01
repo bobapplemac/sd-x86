@@ -97,6 +97,12 @@ class StartupTimeline:
         self.pending = window[-256:]
 
 
+class SerialLoginFailure(RuntimeError):
+    def __init__(self, marker):
+        super().__init__("Debian authentication response " + repr(marker))
+        self.marker = marker
+
+
 class Serial:
     def __init__(self, guest, log, password, timeline=None):
         self.guest = guest
@@ -131,7 +137,7 @@ class Serial:
                 self.pending.extend(chunk)
                 for rejection in rejections:
                     if rejection in self.pending:
-                        raise RuntimeError("Debian reported an authentication failure: " + repr(rejection))
+                        raise SerialLoginFailure(rejection)
                 if marker not in self.pending and len(self.pending) > 8192:
                     self.record(bytes(self.pending[:-4096]))
                     del self.pending[:-4096]
@@ -221,6 +227,28 @@ def check_ssh(serial):
                     peer.kill()
 
 
+def authenticate_serial(serial, password, timeout, retry_once):
+    login_prompt = b"sdx86-bookworm login:"
+    rejections = (b"Login incorrect", login_prompt)
+    for attempt in range(2 if retry_once else 1):
+        retry_available = retry_once and attempt == 0
+        serial.send(b"root")
+        serial.await_text(b"Password:", timeout)
+        serial.authenticating = True
+        serial.send(password)
+        try:
+            serial.await_text(b"root@sdx86-bookworm:~#", min(timeout, 300) if retry_once else timeout,
+                              rejections=rejections if retry_available else (*rejections, b"Login timed out"))
+        except SerialLoginFailure as error:
+            if not retry_available or error.marker != login_prompt:
+                raise
+            print("Debian restarted the serial login. Retrying once at the fresh prompt.", flush=True)
+            serial.authenticating = False
+        else:
+            serial.authenticating = False
+            return
+
+
 def cold_boot(args, command, password, package, log, persisted, timeline=None):
     network_error = None
     boot_start = time.monotonic()
@@ -231,13 +259,7 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
             serial.await_text(b"sdx86-bookworm login:", args.timeout)
             print("PASS cold boot reached Debian serial getty", flush=True)
             print(f"Host monotonic boot to getty {time.monotonic() - boot_start:.3f} s", flush=True)
-            serial.send(b"root")
-            serial.await_text(b"Password:", args.timeout)
-            serial.authenticating = True
-            serial.send(password)
-            serial.await_text(b"root@sdx86-bookworm:~#", args.timeout, rejections=(
-                b"Login incorrect", b"Login timed out", b"sdx86-bookworm login:"))
-            serial.authenticating = False
+            authenticate_serial(serial, password, args.timeout, args.retry_serial_login_once)
             serial.run("test \"$(id -u)\" = 0 && test \"$(cat /etc/debian_version | cut -d. -f1)\" = 12")
             print("PASS authenticated Debian serial login", flush=True)
             if args.expect_serial_device_timeout is not None:
@@ -327,6 +349,8 @@ def main():
                         help="Wall-clock seconds allowed for boot and serial authentication")
     parser.add_argument("--expect-serial-device-timeout", type=int, metavar="SECONDS",
                         help="Verify the running timeout of the guest ttyS0 device job after each login")
+    parser.add_argument("--retry-serial-login-once", action="store_true",
+                        help="Retry the fixture login once if Debian presents a new login prompt")
     parser.add_argument("--reboot", action="store_true")
     args = parser.parse_args()
     if args.expect_serial_device_timeout is not None and args.expect_serial_device_timeout <= 0:
