@@ -47,7 +47,7 @@ class StartupTimeline:
         "init": re.compile(rb"Run /init as init process"),
         "serial-job": re.compile(rb"Expecting device dev-ttyS0[.]device"),
         "coldplug": re.compile(rb"Starting systemd-udev-trigger[.]service"),
-        "udevd": re.compile(rb"Starting systemd-udevd[.]service"),
+        "udevd": re.compile(rb"Starting [^\r\n]{0,32}systemd-udevd[.]ser(?:vice|[^\r\n]{0,100}for Device Events and Files)"),
         "coldplug-finished": re.compile(rb"Finished [^\r\n]{0,140}Coldplug All udev Devices"),
         "udevd-started": re.compile(rb"Started [^\r\n]{0,32}systemd-udevd[.]serv[^\r\n]{0,100}for Device Events and Files"),
         "serial-found": re.compile(rb"Found device [^\r\n]{0,140}dev-ttyS0[.]device"),
