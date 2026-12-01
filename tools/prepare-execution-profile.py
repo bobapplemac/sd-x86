@@ -15,6 +15,8 @@ parser.add_argument("--realtime-counters", action="store_true",
                     help="Count host clock updates, idle boundaries and the board's IRQ0 path")
 parser.add_argument("--instruction-paths", action="store_true",
                     help="Classify operand, segment and immediate paths at instruction boundaries")
+parser.add_argument("--code-page-reuse", action="store_true",
+                    help="Estimate reusable paged instruction starts in the instruction-local fetch revision")
 args = parser.parse_args()
 tree = args.output
 if tree.exists():
@@ -35,6 +37,8 @@ def edit(file, before, after):
 cpu_fields = ("Steps", "Retired", "PagedSteps", "Faults", "Fetches", "SamePageFetches",
               "Walks", "PaeWalks", "Reads", "Writes", "ReadBytes", "WriteBytes",
               "OperandDecodes", "Pushes", "Pops", "RepContinuation")
+if args.code_page_reuse:
+    cpu_fields += ("PagedCodeStarts", "ReusableCodeStarts")
 if args.instruction_paths:
     cpu_fields += ("RegisterOperands", "MemoryOperands", "SegmentResolutions", "FlatWritableData",
                    "Immediate1", "Immediate2", "Immediate4", "SamePageImmediate2", "SamePageImmediate4",
@@ -52,6 +56,30 @@ fields = cpu_fields + machine_fields + bus_fields + pic_fields
 insert = "    public ulong " + ", ".join("Profile" + f for f in cpu_fields) + ";"
 edit("Turtel.X86/Processor.Paging.cs", "    private const uint WriteProtect",
      insert + "\n    public readonly ulong[] ProfileOpcodes = new ulong[256];\n\n    private const uint WriteProtect")
+if args.code_page_reuse:
+    edit("Turtel.X86/Processor.Paging.cs", "private void ClearTranslations()\n    {",
+         "private void ClearTranslations()\n    {\n        profileCodeTag = 0;")
+    edit("Turtel.X86/Processor.Execution.cs", "    private ulong instructionFrame;",
+         "    private ulong instructionFrame;\n    private uint profileCodeTag;\n    private ulong profileCodeMappingVersion;")
+    translate_code_page = "        if (firstByte || page != instructionPage)\n        {"
+    edit("Turtel.X86/Processor.Execution.cs",
+         translate_code_page + "\n            ulong physical = TranslatePagedRead(linear);",
+         translate_code_page + """
+            uint tag = TranslationTag(linear, supervisor: false);
+            ulong version = memory.AddressMappingVersion;
+            bool canReuse = readTranslations is not null;
+            if (firstByte && canReuse)
+            {
+                ProfilePagedCodeStarts++;
+                if (profileCodeTag == tag && profileCodeMappingVersion == version)
+                    ProfileReusableCodeStarts++;
+            }
+            ulong physical = TranslatePagedRead(linear);
+            if (canReuse)
+            {
+                profileCodeTag = tag;
+                profileCodeMappingVersion = version;
+            }""")
 if args.read_cache:
     edit("Turtel.X86/Processor.Paging.cs", "        if (entry.Tag != tag)\n        {",
          "        if (entry.Tag != tag)\n        {\n            ProfileTlbMisses++;")
