@@ -201,6 +201,12 @@ Each host ran three alternating deterministic direct-boot pairs with the same Li
 
 The stock Debian rows are single fresh runs per executable and host. They use the same verified disk, ordinary SD-BIOS and GRUB boot, RAM configuration, versioned console harness and isolated native TAP. The C measurement includes serial submission, compilation and execution. The cold system runs shared the physical workstation with other qualification, and the Debian timings describe these replays. The optimized guests also installed the original `hello` package, exchanged ICMP and authenticated SSH in both directions, and halted normally. [Debian reproduction](DebianFixture.md).
 
+## Single-byte data read experiment
+
+An isolated build returned one physical byte immediately after translating a one-byte linear data access. That operand cannot span a page, so the experiment skipped the split-access setup. Other widths continued through the existing path. Six retained alternating pairs agreed on the exact deterministic result and boundary counts. Windows REP throughput changed from 18.693 to 19.347 M elements/s and WSL2 from 17.764 to 18.582 M/s. Integer and dword memory differences were under 1% on each host with overlapping ranges. Windows and WSL2 JSONL SHA-256 `5d12efda4ba79b423e961a388a5c0f30984da323782c4c7bc574c10507a72aff` and `5a0d72c0d9d4cd7804309e856eb82d33aec70a5fd0670517100d7fb4f2d735e1`.
+
+Two alternating deterministic Stage 1 pairs gave production/candidate medians of 118.000/117.977 s on Windows and 78.069/78.394 s on WSL2. All eight boots passed the full guest checks. The shortcut improved the byte-heavy REP kernel and had no clear effect on complete-machine execution. Production retains the common read path.
+
 ## Remaining investigations
 
 Paging traffic is still substantial after the aligned RAM improvement. A translation cache would require a contract and independent tests for CR0, CR3, CR4, INVLPG, privilege, page aliases, page-table modifications and accessed and dirty bits before it could be evaluated. Repeated instruction fetches also cross segment and page limits and may hit a byte-only physical bus. A useful next measurement is the distribution of same-page multi-byte fetches and the time attributable to those translations in a native CPU profile. The current implementation retains the existing ordered fetch path.
