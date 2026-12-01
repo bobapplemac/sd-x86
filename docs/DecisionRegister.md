@@ -22,3 +22,14 @@ All D01–D14 approved by owner. Detailed engineering selections within these bo
 ## Delegated initial investigations
 
 The initial investigations cover the architectural feature inventory and CPUID vendor handling, optional facilities, virtual timing, the memory map and reset alias, kernel package and configuration verification, NIC and host backend selection, x87 contracts, the firmware ABI and toolchain, and independent validation. Subsequent delegated choices and their evidence are recorded in the [engineering log](EngineeringLog.md) and [qualification matrix](QualificationMatrix.md).
+
+## First post-qualification revision
+
+The owner authorized selectable real-time operation and use of the dedicated TAP-Windows6 adapter. The initial decisions above describe the historical baseline. The following implementation choices are provisional pending owner source review.
+
+| ID | Choice and rationale | Evidence and impact |
+|---|---|---|
+| R01 | Retain deterministic time as the default and add an opt-in real-time clock using .NET Stopwatch. Keep elapsed motherboard time separate from guest-writable IA32_TSC. Sample at the normal processor boundary and use deadline or input waits during halt. | Existing deterministic execution and fixture bytes retain their contract. A shared board and CPU keep the hardware rules in one place. [Clock usage](ClockModes.md) |
+| R02 | Preserve full elapsed time after a host stall. Skip complete, unchanged PIT periods with a due edge retained for the PIC and preserve the scheduled phase and any pending reload. | A stalled host can miss timer deliveries, as the PIC retains one pending request per IRQ. The directed comparisons and the suspended-host workload exercise phase and delivery. [Engineering log](EngineeringLog.md) |
+| R03 | Use the owner-provided TAP-Windows6 adapter only, with an isolated /30 and no gateway. Scope temporary ICMP and reverse SSH firewall access to the named interface and test addresses. | Exercises the existing raw TAP backend through the normal CLI. The default remains without host networking. [Debian fixture](DebianFixture.md) |
+| R04 | Use original, counted fixed-workloads for baseline measurements, with separate host monotonic timing. Use a matched masked and unmasked PIT workload to characterize IRQ delivery. | Counts, source and measurement method are reproducible. Historical processor comparisons need equivalent workloads and toolchains. [Engineering log](EngineeringLog.md) |

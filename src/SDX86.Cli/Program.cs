@@ -11,6 +11,7 @@ if (args is ["--help"] || args.Length == 0)
     Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin [--disk raw.img] [--network BACKEND]");
     Console.WriteLine("Network backends are tap:INTERFACE on Linux and tap-windows:GUID on Windows.");
     Console.WriteLine("Use loopback:LOCAL_PORT:PEER_PORT for an isolated Ethernet peer on this host.");
+    Console.WriteLine("Use --clock deterministic (default) or --clock realtime.");
     Console.WriteLine("Use --steps N to bound interpreter execution. Press Ctrl+] to exit an interactive console.");
     return 0;
 }
@@ -21,7 +22,8 @@ try
     byte[] rom = options.Bios is null ? [] : File.ReadAllBytes(options.Bios);
     using RawDiskImage? disk = options.Disk is null ? null : RawDiskImage.Open(options.Disk);
     await using HostEthernet? ethernet = options.Network is null ? null : HostEthernet.Open(options.Network);
-    var machine = new AtMachine(options.MemoryMiB, rom, disk: disk, enableEthernet: ethernet is not null);
+    var machine = new AtMachine(options.MemoryMiB, rom, utcEpoch: options.Realtime ? DateTime.UtcNow : null,
+        disk: disk, enableEthernet: ethernet is not null, realtime: options.Realtime);
     if (options.Kernel is not null)
     {
         byte[] kernel = File.ReadAllBytes(options.Kernel);
@@ -29,7 +31,8 @@ try
         LinuxBoot.Load(machine.Memory, kernel, initrd, options.CommandLine).Enter(machine.Processor);
     }
 
-    return await RunSerialConsole(machine, options.Steps, ethernet);
+    return await RunSerialConsole(machine, options.Steps, ethernet,
+        options.Realtime ? new RealtimeClock() : null);
 }
 catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException
     or NotSupportedException or CpuPageFault or UnauthorizedAccessException)
@@ -48,6 +51,7 @@ static LaunchOptions ParseArguments(string[] args)
     string? network = null;
     string commandLine = "console=ttyS0,115200";
     ulong? steps = null;
+    bool realtime = false;
     for (int i = 0; i < args.Length; i += 2)
     {
         string option = args[i];
@@ -66,6 +70,14 @@ static LaunchOptions ParseArguments(string[] args)
             case "--disk": disk = value; break;
             case "--network": network = value; break;
             case "--append": commandLine = value; break;
+            case "--clock":
+                realtime = value switch
+                {
+                    "deterministic" => false,
+                    "realtime" => true,
+                    _ => throw new ArgumentException("Use --clock deterministic or --clock realtime."),
+                };
+                break;
             case "--steps":
                 if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong maximum) || maximum == 0)
                     throw new ArgumentException("The step limit must be a positive integer.");
@@ -82,10 +94,11 @@ static LaunchOptions ParseArguments(string[] args)
         throw new ArgumentException("--initrd requires --kernel.");
     if (disk is not null && bios is null)
         throw new ArgumentException("--disk requires --bios.");
-    return new LaunchOptions(memory, kernel, initrd, bios, disk, network, commandLine, steps);
+    return new LaunchOptions(memory, kernel, initrd, bios, disk, network, commandLine, steps, realtime);
 }
 
-static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, HostEthernet? ethernet)
+static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, HostEthernet? ethernet,
+    RealtimeClock? clock)
 {
     using var stop = new CancellationTokenSource();
     bool terminal = !Console.IsInputRedirected;
@@ -106,6 +119,8 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
         ulong steps = 0;
         while (!stop.IsCancellationRequested && (maximumSteps is null || steps < maximumSteps.Value))
         {
+            if (clock is not null)
+                machine.SynchronizeClock(clock.ElapsedTimeStampTicks);
             if (machine.Ports.SerialInputReady && incoming.Reader.TryRead(out byte received))
                 machine.Ports.ReceiveSerialByte(received);
             if (ethernet is not null && ethernet.TryReadFrame(out byte[]? frame))
@@ -131,6 +146,12 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
 
             if (!advanced)
             {
+                if (clock is not null && machine.Ports.NextWakeEvent is ulong deadline)
+                {
+                    await WaitForDeadlineOrInput(clock.DelayUntil(deadline), ethernet, incoming.Reader,
+                        machine.Ports.SerialInputReady, stop.Token);
+                    continue;
+                }
                 if (ethernet is not null)
                 {
                     await WaitForNetworkOrSerial(ethernet, incoming.Reader, machine.Ports.SerialInputReady, stop.Token);
@@ -164,6 +185,29 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
         Console.CancelKeyPress -= cancel;
         if (terminal)
             Console.TreatControlCAsInput = originalControlC;
+    }
+}
+
+static async Task WaitForDeadlineOrInput(TimeSpan delay, HostEthernet? ethernet, ChannelReader<byte> serial,
+    bool serialReady, CancellationToken cancellation)
+{
+    if (delay <= TimeSpan.Zero)
+        return;
+
+    using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+    var events = new List<Task>(3) { Task.Delay(delay, waiting.Token) };
+    if (serialReady && !serial.Completion.IsCompleted)
+        events.Add(serial.WaitToReadAsync(waiting.Token).AsTask());
+    if (ethernet is not null)
+        events.Add(ethernet.WaitForFrame(waiting.Token).AsTask());
+    try
+    {
+        Task ready = await Task.WhenAny(events);
+        await ready;
+    }
+    finally
+    {
+        waiting.Cancel();
     }
 }
 
@@ -248,4 +292,4 @@ static byte[] EncodeKey(ConsoleKeyInfo key) => key.Key switch
 };
 
 internal sealed record LaunchOptions(int MemoryMiB, string? Kernel, string? Initrd,
-    string? Bios, string? Disk, string? Network, string CommandLine, ulong? Steps);
+    string? Bios, string? Disk, string? Network, string CommandLine, ulong? Steps, bool Realtime);

@@ -46,24 +46,25 @@ public sealed class AtPortBus : IPortBus
     internal bool IgnoreFloatingPointError { get; private set; }
     public bool SerialInputReady => com1.InputReady;
     public bool NmiMasked => (rtcAddress & 0x80) != 0;
-    public ulong? NextEvent
+    public ulong? NextEvent => NextDeviceEvent(pit.NextEvent);
+    public ulong? NextWakeEvent => NextDeviceEvent(pit.NextIrqChannelEvent);
+
+    private ulong? NextDeviceEvent(ulong? next)
     {
-        get
-        {
-            ulong? next = pit.NextEvent;
-            if (rtc.NextEvent is ulong rtcTick && (next is null || rtcTick < next))
-                next = rtcTick;
-            if (com1.NextEvent is ulong serialTick && (next is null || serialTick < next))
-                next = serialTick;
-            if (ata?.NextEvent is ulong diskTick && (next is null || diskTick < next))
-                next = diskTick;
-            return next;
-        }
+        if (rtc.NextEvent is ulong rtcTick && (next is null || rtcTick < next))
+            next = rtcTick;
+        if (com1.NextEvent is ulong serialTick && (next is null || serialTick < next))
+            next = serialTick;
+        if (ata?.NextEvent is ulong diskTick && (next is null || diskTick < next))
+            next = diskTick;
+        return next;
     }
 
-    public void AdvanceTo(ulong tick)
+    public void AdvanceTo(ulong tick) => AdvanceTo(tick, coalescePitPeriods: false);
+
+    internal void AdvanceTo(ulong tick, bool coalescePitPeriods)
     {
-        pit.AdvanceTo(tick);
+        pit.AdvanceTo(tick, coalescePitPeriods);
         rtc.AdvanceTo(tick);
         com1.AdvanceTo(tick);
         UpdateSerialIrq();

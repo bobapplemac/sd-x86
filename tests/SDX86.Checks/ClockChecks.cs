@@ -97,6 +97,121 @@ internal static class ClockChecks
             "The halted processor must fast-forward to IRQ0 and enter its handler on the next boundary.");
     }
 
+    public static void RealtimeHaltAndGuestTimestampWrite()
+    {
+        byte[] rom = new byte[65_536];
+        new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+        // WRMSR sets IA32_TSC to 0x1234. The handler then samples it with RDTSC.
+        new byte[] { 0x66, 0xb9, 0x10, 0, 0, 0, 0x66, 0xb8, 0x34, 0x12, 0, 0,
+            0x66, 0x31, 0xd2, 0x0f, 0x30, 0xfb, 0xf4 }.CopyTo(rom, 0);
+        new byte[] { 0x0f, 0x31, 0xf4 }.CopyTo(rom, 0x100);
+        var machine = new AtMachine(2, rom, realtime: true);
+        machine.Memory.LoadRam(8 * 4, [0, 1, 0, 0xf0]);
+        machine.Ports.Write(0x21, 1, 0xfe);
+        machine.Ports.Write(0x43, 1, 0x30);
+        machine.Ports.Write(0x40, 1, 20);
+        machine.Ports.Write(0x40, 1, 0);
+        machine.SynchronizeClock(500);
+        for (int step = 0; step < 7; step++)
+            Require(machine.Advance(), "The ROM must reach HLT.");
+
+        Require(machine.Processor.Halted && machine.Tick == 5 && machine.Processor.TimeStampCounter == 0x1234,
+            "WRMSR must change the timestamp without driving the board clock.");
+        Require(!machine.Advance() && machine.Ports.NextEvent == 21,
+            "Real-time HLT must wait for its host-driven deadline.");
+        machine.SynchronizeClock(2099);
+        Require(!machine.Advance(), "IRQ0 must wait for terminal count.");
+        machine.SynchronizeClock(2100);
+        Require(machine.Advance() && machine.Processor.Eip == 0x100 && !machine.Processor.Halted,
+            "The due IRQ must wake HLT and enter the handler on the next CPU boundary.");
+        Require(machine.Advance() && machine.Processor.GeneralRegisters[0] == 0x1234 + 1600,
+            "RDTSC must see the guest-set value plus host-clock elapsed time.");
+    }
+
+    public static void RealtimeOverdueEventsCoalesce()
+    {
+        foreach (byte mode in new byte[] { 0x34, 0x36 })
+        {
+            var realtime = new AtMachine(2, realtime: true);
+            var reference = new AtPortBus(new BoardMemory(2));
+            foreach (AtPortBus ports in new[] { realtime.Ports, reference })
+            {
+                ports.Write(0x21, 1, 0xfe);
+                ports.Write(0x43, 1, mode);
+                ports.Write(0x40, 1, 5);
+                ports.Write(0x40, 1, 0);
+            }
+            realtime.SynchronizeClock(4 * AtMachine.TimeStampTicksPerClock);
+            reference.AdvanceTo(4);
+            foreach (AtPortBus ports in new[] { realtime.Ports, reference })
+            {
+                ports.Write(0x40, 1, 7); // Reload while running.
+                ports.Write(0x40, 1, 0);
+            }
+
+            for (ulong tick = 202; tick < 216; tick++)
+            {
+                realtime.SynchronizeClock(tick * AtMachine.TimeStampTicksPerClock);
+                reference.AdvanceTo(tick);
+                foreach (AtPortBus ports in new[] { realtime.Ports, reference })
+                {
+                    ports.Write(0x43, 1, 0xc2); // Latch count and status.
+                }
+                Require(realtime.Ports.NextEvent == reference.NextEvent, "Catch-up must preserve PIT phase.");
+                for (int part = 0; part < 3; part++)
+                    Require(realtime.Ports.Read(0x40, 1) == reference.Read(0x40, 1),
+                        "Catch-up must preserve latched PIT count and status.");
+            }
+
+            Require(realtime.Ports.Pic.InterruptPending && realtime.Ports.Pic.Acknowledge() == 8,
+                "Overdue PIT rising edges must latch IRQ0.");
+            realtime.Ports.Write(0x20, 1, 0x20);
+            Require(!realtime.Ports.Pic.InterruptPending, "Missed periodic edges must coalesce in the PIC.");
+        }
+    }
+
+    public static void RealtimePeripheralsShareDeadlines()
+    {
+        var epoch = new DateTime(2026, 1, 1, 12, 34, 56, DateTimeKind.Utc);
+        var machine = new AtMachine(2, utcEpoch: epoch, disk: new IdentifyDisk(), realtime: true);
+        AtPortBus ports = machine.Ports;
+        ports.Write(0x3fb, 1, 0x80);
+        ports.Write(0x3f8, 1, 1);
+        ports.Write(0x3f9, 1, 0);
+        ports.Write(0x3fb, 1, 3);
+        ports.Write(0x3f8, 1, 0xa5);
+        ports.Write(0x1f7, 1, 0xec);
+        ports.Write(0x70, 1, 0);
+        Require(ports.Read(0x71, 1) == 0x56, "The RTC must start at the supplied UTC epoch.");
+        Require(ports.NextWakeEvent == 1, "ATA must provide the first wake deadline.");
+
+        machine.SynchronizeClock(99);
+        Require((ports.Read(0x3f6, 1) & 0x80) != 0 && !ports.TryReadSerialOutput(out _),
+            "ATA and UART must stay busy before their deadlines.");
+        machine.SynchronizeClock(100);
+        Require((ports.Read(0x3f6, 1) & 0x88) == 8, "ATA must assert DRQ after one board tick.");
+        Require(ports.NextWakeEvent == 104, "A 115200-baud 8N1 character takes 104 board ticks.");
+        machine.SynchronizeClock(10399);
+        Require(!ports.TryReadSerialOutput(out _), "COM1 must hold the character until the deadline.");
+        machine.SynchronizeClock(10400);
+        Require(ports.TryReadSerialOutput(out byte serial) && serial == 0xa5,
+            "COM1 must complete the character on the shared clock.");
+
+        machine.SynchronizeClock(AtMachine.TimeStampRate - 1);
+        Require(ports.Read(0x71, 1) == 0x56, "RTC seconds must wait for the oscillator boundary.");
+        machine.SynchronizeClock(AtMachine.TimeStampRate);
+        Require(ports.Read(0x71, 1) == 0x57 && machine.Tick == AtMachine.ClockRate,
+            "RTC and motherboard ticks must agree at 119,318,200 TSC ticks.");
+    }
+
+    private sealed class IdentifyDisk : IAtaDisk
+    {
+        public uint SectorCount => 16;
+        public void ReadSector(uint lba, Span<byte> destination) => throw new NotSupportedException();
+        public void WriteSector(uint lba, ReadOnlySpan<byte> source) => throw new NotSupportedException();
+        public void Flush() => throw new NotSupportedException();
+    }
+
     private static List<(ulong Tick, ulong Tsc, uint Eip, bool Halted)> RunClockRom()
     {
         byte[] rom = new byte[65_536];

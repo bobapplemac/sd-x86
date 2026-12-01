@@ -7,13 +7,17 @@ public sealed class AtMachine
 {
     public const uint ClockRate = Uart16550A.BoardClockHz;
     public const uint TimeStampTicksPerClock = 100;
+    public const uint TimeStampRate = ClockRate * TimeStampTicksPerClock;
 
+    private readonly bool realtime;
+    private ulong elapsedTimeStampTicks;
     private uint clocksIntoTick;
     private bool nmiPending;
 
     public AtMachine(int ramMiB = BoardMemory.DefaultRamMiB, ReadOnlySpan<byte> systemRom = default,
-        DateTime? utcEpoch = null, IAtaDisk? disk = null, bool enableEthernet = false)
+        DateTime? utcEpoch = null, IAtaDisk? disk = null, bool enableEthernet = false, bool realtime = false)
     {
+        this.realtime = realtime;
         Memory = new BoardMemory(ramMiB, systemRom);
         Ports = new AtPortBus(Memory, utcEpoch, disk, enableEthernet);
         Processor = new Processor(Memory, Ports);
@@ -23,6 +27,21 @@ public sealed class AtMachine
     public AtPortBus Ports { get; }
     public Processor Processor { get; }
     public ulong Tick { get; private set; }
+
+    /// <summary>Synchronizes a real-time board to elapsed time in nominal TSC ticks.</summary>
+    public void SynchronizeClock(ulong elapsed)
+    {
+        if (!realtime)
+            throw new InvalidOperationException("Only a real-time board accepts external clock updates.");
+        if (elapsed < elapsedTimeStampTicks)
+            throw new ArgumentOutOfRangeException(nameof(elapsed), "Machine time cannot go backwards.");
+
+        Processor.AdvanceTimeStampCounter(elapsed - elapsedTimeStampTicks);
+        elapsedTimeStampTicks = elapsed;
+        ulong tick = elapsed / TimeStampTicksPerClock;
+        if (tick != Tick)
+            AdvanceDevices(tick);
+    }
 
     /// <summary>Latches a board NMI request for delivery at an eligible boundary.</summary>
     public void RequestNmi() => nmiPending = true;
@@ -57,7 +76,7 @@ public sealed class AtMachine
 
         if (Processor.Halted || Processor.WaitingForFloatingPoint)
         {
-            if (Ports.NextEvent is not ulong deadline)
+            if (realtime || Ports.NextEvent is not ulong deadline)
                 return false;
 
             ulong elapsed = unchecked((deadline - Tick) * TimeStampTicksPerClock - clocksIntoTick);
@@ -75,6 +94,8 @@ public sealed class AtMachine
 
     private void AdvanceCpuBoundary()
     {
+        if (realtime)
+            return;
         Processor.AdvanceTimeStampCounter(1);
         clocksIntoTick++;
         if (clocksIntoTick == TimeStampTicksPerClock)
@@ -87,6 +108,6 @@ public sealed class AtMachine
     private void AdvanceDevices(ulong next)
     {
         Tick = next;
-        Ports.AdvanceTo(next);
+        Ports.AdvanceTo(next, coalescePitPeriods: realtime);
     }
 }

@@ -1,0 +1,20 @@
+# Machine clocks
+
+The CLI accepts `--clock deterministic` and `--clock realtime` for both the direct Linux loader and the firmware boot path. The default is `deterministic`.
+
+```sh
+dotnet src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll \
+  --kernel "$KERNEL" --initrd "$INITRD" --append "console=ttyS0,115200" --clock realtime
+```
+
+## Deterministic
+
+The RTC begins at the board's fixed epoch. Each interpreter boundary advances nominal TSC time by one tick, including individual REP elements. Every 100 TSC ticks advance the board by one tick. A halted processor advances directly to the next device event. The clock, interrupt boundary and device behavior replay with the same starting state and external input sequence. This mode preserves the historical initial qualification at `0e7f881491119327597437fbdb1398a6bccde809`.
+
+## Real time
+
+The CLI snapshots host UTC for the RTC and samples .NET `Stopwatch` for elapsed time. The board receives elapsed time in nominal 119,318,200 Hz TSC ticks and derives its 1,193,182 Hz device ticks. The RTC derives its 32,768 Hz phase from board time. UART shift timing, ATA deadlines and PIT edges use the same board time. A guest write to IA32_TSC changes subsequent processor timestamp reads. Board deadlines continue on elapsed time from launch.
+
+The CLI updates time before accepting external input and attempting the next processor boundary. The CPU and device implementations are shared. The interpreter runs at available host speed. When the CPU halts, the host waits for an interrupt-capable device deadline, serial input or an Ethernet frame. The host wait rounds up to milliseconds, and the operating system can resume the process later. The next sample accounts for the full interval. For overdue periodic PIT transitions, the scheduler preserves the counter phase and delivers an edge to the PIC. The PIC retains one pending request per line.
+
+Host scheduling, I/O or interpreter throughput can delay guest interrupt handling. The guest can observe a lower interrupt count than the number of elapsed timer periods. A reliable host elapsed clock therefore still allows Linux to report a clocksource watchdog warning, select a fallback clocksource, or experience late wakeups under load. Use deterministic mode for repeatable boundary-level traces. See the [engineering log](EngineeringLog.md) for the clocksource investigation and measurements.

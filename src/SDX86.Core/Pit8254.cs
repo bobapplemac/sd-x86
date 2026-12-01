@@ -28,8 +28,11 @@ public sealed class Pit8254
 
     public bool RefreshOutput => counters[1].Output;
     public bool SpeakerOutput => counters[2].Output;
+    internal ulong? NextIrqChannelEvent => counters[0].Deadline;
 
-    public void AdvanceTo(ulong tick)
+    public void AdvanceTo(ulong tick) => AdvanceTo(tick, coalescePeriods: false);
+
+    internal void AdvanceTo(ulong tick, bool coalescePeriods)
     {
         if (tick < now)
             throw new ArgumentOutOfRangeException(nameof(tick), "Virtual time cannot go backwards.");
@@ -39,7 +42,11 @@ public sealed class Pit8254
             foreach (Counter counter in counters)
             {
                 if (counter.Deadline == deadline)
+                {
                     counter.Advance(deadline);
+                    if (coalescePeriods)
+                        counter.SkipRepeatedPeriods(tick);
+                }
             }
         }
         now = tick;
@@ -242,6 +249,19 @@ public sealed class Pit8254
                     StartCount(tick);
                     break;
             }
+        }
+
+        public void SkipRepeatedPeriods(ulong target)
+        {
+            if (phase != Phase.PeriodHigh || reload != activeReload || Deadline is not ulong edge)
+                return;
+
+            // Leave one due rising edge for the normal transition path to latch in the PIC.
+            // Each additional complete period returns to the same output and counter phase.
+            ulong periodStart = edge - (mode == 2 ? activeReload - 1 : (activeReload + 1) / 2);
+            ulong periods = (target - periodStart) / activeReload;
+            if (periods > 1)
+                Deadline = edge + (periods - 1) * activeReload;
         }
 
         private void StartCount(ulong tick)
