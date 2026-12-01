@@ -20,15 +20,20 @@ def newc_entry(name, content, mode, inode):
 
 def build(options):
     repository = pathlib.Path(__file__).resolve().parents[1]
-    source = repository / "tests" / "fixtures" / "stage1-userspace.asm"
+    fixtures = repository / "tests" / "fixtures"
+    programs = [("stage1-userspace.asm", "sdx86-user-checks")]
+    if options.with_sleep:
+        programs.append(("stage1-sleep.asm", "sdx86-sleep"))
+    payload = bytearray()
     with tempfile.TemporaryDirectory() as directory:
         object_file = pathlib.Path(directory) / "guest.o"
         guest = pathlib.Path(directory) / "guest"
-        subprocess.run([options.nasm, "-f", "elf32", str(source), "-o", str(object_file)], check=True)
-        subprocess.run([options.ld, "-m", "elf_i386", "-static", "--build-id=none", "--strip-all",
-                        str(object_file), "-o", str(guest)], check=True)
-        payload = newc_entry("bin/sdx86-user-checks", guest.read_bytes(), 0o100755, inode=1)
-    payload += newc_entry("TRAILER!!!", b"", 0, inode=2)
+        for inode, (source, name) in enumerate(programs, start=1):
+            subprocess.run([options.nasm, "-f", "elf32", str(fixtures / source), "-o", str(object_file)], check=True)
+            subprocess.run([options.ld, "-m", "elf_i386", "-static", "--build-id=none", "--strip-all",
+                            str(object_file), "-o", str(guest)], check=True)
+            payload += newc_entry(f"bin/{name}", guest.read_bytes(), 0o100755, inode)
+    payload += newc_entry("TRAILER!!!", b"", 0, inode=len(programs) + 1)
     with options.base.open("rb") as base, options.output.open("xb") as output:
         shutil.copyfileobj(base, output)
         output.write(gzip.compress(payload, mtime=0))
@@ -43,6 +48,7 @@ def main():
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--nasm", default="nasm")
     parser.add_argument("--ld", default="ld")
+    parser.add_argument("--with-sleep", action="store_true", help="Include the optional Linux nanosleep timing probe")
     build(parser.parse_args())
 
 

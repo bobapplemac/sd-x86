@@ -22,7 +22,8 @@ try
     byte[] rom = options.Bios is null ? [] : File.ReadAllBytes(options.Bios);
     using RawDiskImage? disk = options.Disk is null ? null : RawDiskImage.Open(options.Disk);
     await using HostEthernet? ethernet = options.Network is null ? null : HostEthernet.Open(options.Network);
-    var machine = new AtMachine(options.MemoryMiB, rom, utcEpoch: options.Realtime ? DateTime.UtcNow : null,
+    RealtimeClock? clock = options.Realtime ? new RealtimeClock() : null;
+    var machine = new AtMachine(options.MemoryMiB, rom, utcEpoch: clock?.UtcEpoch,
         disk: disk, enableEthernet: ethernet is not null, realtime: options.Realtime);
     if (options.Kernel is not null)
     {
@@ -31,8 +32,7 @@ try
         LinuxBoot.Load(machine.Memory, kernel, initrd, options.CommandLine).Enter(machine.Processor);
     }
 
-    return await RunSerialConsole(machine, options.Steps, ethernet,
-        options.Realtime ? new RealtimeClock() : null);
+    return await RunSerialConsole(machine, options.Steps, ethernet, clock);
 }
 catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException
     or NotSupportedException or CpuPageFault or UnauthorizedAccessException)
@@ -148,7 +148,7 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
             {
                 if (clock is not null && machine.Ports.NextWakeEvent is ulong deadline)
                 {
-                    await WaitForDeadlineOrInput(clock.DelayUntil(deadline), ethernet, incoming.Reader,
+                    await WaitForDeadlineOrInput(clock, deadline, ethernet, incoming.Reader,
                         machine.Ports.SerialInputReady, stop.Token);
                     continue;
                 }
@@ -188,14 +188,12 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
     }
 }
 
-static async Task WaitForDeadlineOrInput(TimeSpan delay, HostEthernet? ethernet, ChannelReader<byte> serial,
-    bool serialReady, CancellationToken cancellation)
+static async Task WaitForDeadlineOrInput(RealtimeClock clock, ulong deadline, HostEthernet? ethernet,
+    ChannelReader<byte> serial, bool serialReady, CancellationToken cancellation)
 {
-    if (delay <= TimeSpan.Zero)
-        return;
-
     using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-    var events = new List<Task>(3) { Task.Delay(delay, waiting.Token) };
+    Task timer = clock.WaitUntil(deadline, waiting.Token);
+    var events = new List<Task>(3) { timer };
     if (serialReady && !serial.Completion.IsCompleted)
         events.Add(serial.WaitToReadAsync(waiting.Token).AsTask());
     if (ethernet is not null)
@@ -208,6 +206,8 @@ static async Task WaitForDeadlineOrInput(TimeSpan delay, HostEthernet? ethernet,
     finally
     {
         waiting.Cancel();
+        // Let the native timer and its cancellation registration close before the next wait.
+        await timer;
     }
 }
 
