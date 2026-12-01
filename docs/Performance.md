@@ -36,6 +36,10 @@ Rates are medians, in the indicated units per host second.
 
 The timing build measured about 25–43 MiB median RSS on Windows and 38–56 MiB under WSL2. The active loop intervals used approximately one core. The Windows JSONL SHA-256 is `98808b5d72a279cdb7d4c6c49f42cd693dcf4bdb3aa7c21d314291441be20fd3`. The WSL2 SHA-256 is `318c43d6bf587203b0bc0dfb5447bcd29f9785ec4ecd919354dc4bdeb6cc5e9b`.
 
+### Stock Debian application baseline
+
+The pinned timing build cold-booted the same stock Debian disk in deterministic mode on both hosts. Windows reached the serial getty in 1,505.610 host seconds and WSL2 in 1,484.489 seconds. The host timed the console command from submission through completion, including the native guest GCC compile and execution of the resulting program. It took 64.610 s on Windows and 51.059 s on WSL2. Both replays then installed the original Debian `hello` package, passed ICMP and authenticated SSH in both directions over isolated TAP, and shut down. Host runs overlapped with work-package validation, so these are representative observations on the shared workstation. Serial SHA-256 `140c708ce922ab21337637fd142a4f541587f9998332be8ebd7fe31ad991642e` and `775ab6740ae1c72606f2ee97f5037c706e057597401c77907e806b023f2f4ff0`. [Replay commands](DebianFixture.md).
+
 ## Source size before production optimization
 
 Counts include blank lines and comments in the tracked C# sources.

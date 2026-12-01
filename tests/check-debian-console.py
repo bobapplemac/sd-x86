@@ -175,8 +175,10 @@ def cold_boot(args, command, password, package, log, persisted):
                 print("PASS filesystem marker survived cold boot", flush=True)
             else:
                 serial.run("printf '%s\\n' SDX86_STAGE2_DISK > /var/tmp/sdx86-persistence && sync")
+                compile_start = time.monotonic()
                 serial.run("printf '%s\\n' '#include <stdio.h>' 'int main(void){puts(\"SDX86_NATIVE_GCC\");return 0;}' > /tmp/sdx86.c && gcc /tmp/sdx86.c -o /tmp/sdx86 && test \"$(/tmp/sdx86)\" = SDX86_NATIVE_GCC")
                 print("PASS compiled and ran a C program inside Debian", flush=True)
+                print(f"Host monotonic guest C compile and run {time.monotonic() - compile_start:.3f} s", flush=True)
                 if package is not None:
                     serial.run("stty -echo && : > /tmp/sdx86-package.b64")
                     encoded = base64.b64encode(package).decode("ascii")
