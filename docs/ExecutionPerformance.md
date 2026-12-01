@@ -491,3 +491,22 @@ Built together with the retained string-memory change, the Windows source passed
 The counted stock coldplug window issued 2.22 billion physical byte reads and 647 million aligned reads. The board applies A20 decoding on each access, so the experiment replaced the enable test on that path with an address mask configured when A20 changes. Real transitions still advanced the mapping version. A directed check verified that writing the same enable value left the version unchanged. The Windows Release candidate passed all 71 directed groups and matched the paired paged, unpaged and Stage 1 observations.
 
 The paged store and read-modify-write means were 1.882 → 1.900 s and 1.903 → 1.890 s. Two mixed Stage 1 pairs averaged 15.414 → 15.422 s. Six warmed unpaged pairs averaged 0.601 → 0.595 s. These small changes varied across workloads and overlapped the trial ranges. The experiment was discarded in favor of the existing explicit A20 enable state.
+
+## Cumulative Windows checks
+
+The archived production source at `5b008d5ac9a3f919dd52e033cf216a205d3fbff7` built on native Windows x64 with .NET SDK 10.0.401 and runtime 10.0.12 without warnings or errors. It passed 73 directed groups, 7,296 native scalar cases, 3,840 SoftFloat cases, 2,560 MPFR cases and 20 host x87 constants. The independent Stopwatch conversion check passed across its single-word and wide arithmetic boundary at 10 MHz.
+
+The BIOS fixtures and service disk passed. The production CLI passed COM1 echo and shutdown, ATA write/flush/reopen, wrapped Ethernet loopback and independent native TAP ARP in both clock modes. The bounded CLI exit released the adapter, and the adapter reopened. The serial wake test matched deterministic TSC 10,412 and exercised real-time wake with an idle Ethernet backend. Both Stage 1 direct boots passed the serial shell, timer IRQ, process, privilege and arithmetic cases. The real-time two-second sleep measured 2.020 guest and 2.016 host seconds. All three 1 kHz runs received their 1,000 requested IRQs. The 20 Hz idle test received all 20 IRQs, with a separate 250 ms host suspension trial reporting four elapsed periods without delivery.
+
+Release CLI SHA-256 `1305c3a5586fd79daca02d8bd297dd4482434b95682bad5f81d133eeecc2ef61`, checks assembly SHA-256 `d5a473d55dc861ed384007716c7d3508127a94f2b3655ef5cc341732313bdb50`, main build and regression transcript SHA-256 `5110330ba741b62f52a4bbc823db88e13d1a309fe6668290922581c57761dba1`.
+
+Four alternating Release pairs per ROM compared this cumulative source with the earlier qualified production source `3aaa05891afe01a08a01e55a1908444ce7a68faa` under ordinary Windows scheduling. The paged cases used a 32-million-boundary warmup and a 64-million-boundary measurement. Unpaged memory used 8 million and 24 million boundaries respectively. All paired deterministic observations matched.
+
+| Workload | Qualified baseline | Cumulative Windows | Elapsed change |
+|---|---:|---:|---:|
+| Paged read-modify-write | 2.004 s | 1.703 s | −15.0% |
+| Paged REP STOSB | 1.834 s | 1.302 s | −29.0% |
+| Paged REP STOSD | 1.851 s | 1.338 s | −27.7% |
+| Warmed unpaged memory | 0.612 s | 0.595 s | −2.6% |
+
+The REP ROMs report execution boundaries and include individual string elements. These comparisons time fixed synthetic work. The stock Debian replay gives a separate measurement of the cumulative implementation in real time.
