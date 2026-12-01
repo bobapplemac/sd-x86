@@ -647,6 +647,8 @@ These counts include tracked `src/**/*.cs` files in each Git archive. The four r
 
 Both Release builds used normal host scheduling on each host. Each workload used four alternating pairs with 32 million warmup boundaries and 64 million measured boundaries per run. All eight runs of each workload had the same deterministic state digest. Times are medians.
 
+Assemble the three ROMs and run both Release check binaries with `--benchmark-rom ROM 32000000 64000000`. In table order the ROM SHA-256 values are `a12ce01efc5be6b945fc56ed264aa8f784136ce50ca860664e2ea1ccd97f11ad`, `b60045a235b89fc31f058b8ff6549163bf8a9bc9701dcbec89c4c4fd391e4229` and `bdff1d17c020415b4a1c94ef8ca5a22ce7e9ad5dac5e87ee7486cdd388821143`. [Paged read-modify-write recipe](#write-translation-caching) and [REP ROM recipe](#direct-memory-access-for-string-operands).
+
 | PAE workload | Windows previous → cumulative seconds | Windows elapsed change | WSL2 previous → cumulative seconds | WSL2 elapsed change |
 |---|---:|---:|---:|---:|
 | Read-modify-write | 2.008 → 1.707 | −15.0% | 2.116 → 1.760 | −16.9% |
@@ -658,5 +660,7 @@ The cumulative Windows rates were 37.5, 48.4 and 47.3 million boundaries per sec
 Windows timing transcript SHA-256 values in table order are `d03479c3f9b5a7286306f2ddbaba1c766fef5647bebef64965525f4ddad15911`, `d374a2027a5119e10ed83ad56db183e7543173b515c947ea132cbd7cab6707bf` and `a9dc885a8dbec313e51b76e9d628b61721d229d4eaa4f36db7e831255a257ea9`. The WSL2 values are `4c584e6a00958dc5cd82c6a547b026884754fca88884fc2e598470c2a85fb6b2`, `7ae1014f1ffdc78a702ae2e582c66a11d6783d5c130780700077117e68b8abac` and `b8676c1c22dde159f62e360290245bf07732e286c39be2e7fa71f4f8db676850`.
 
 ### Final fixed Debian startup measurements
+
+Use `tools/measure-stock-boot.py` with the two Release CLIs, the same SD-BIOS, the default golden image, a new output directory and `--steps 6000000000`. Pass `--candidate-first` to reverse the order. The harness excludes image copying from elapsed time and compares the serial bytes.
 
 The native Windows pair started with the previously qualified source. The fixed six-billion-boundary run from SD-BIOS through stock Debian startup measured 238.843 → 225.297 host seconds (−5.67%) or 25.12 → 26.63 million boundaries per host second. Both runs used a fresh copy of the default fixture and produced 14,860 identical serial bytes with SHA-256 `70c9be56734125c1e8da01440064b83b9a6c36e238146e3748442979a0d2a487`. The pair measures the same amount of startup work. Timing transcript SHA-256 `fa4e38c6c8591dd4e1a894a0490023dd0df28f4d33ac3615eaf6bdd134067489`.
