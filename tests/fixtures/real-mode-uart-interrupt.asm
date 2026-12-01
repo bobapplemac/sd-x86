@@ -33,17 +33,51 @@ org 0
     mov al, 7
     out dx, al                    ; enable and clear FIFO
     mov dx, 0x3fc
+%ifdef HOST_INPUT
+    mov al, 0x08                  ; OUT2 with the host serial path
+%else
     mov al, 0x18
+%endif
     out dx, al                    ; loopback and OUT2
     mov dx, 0x3f9
     mov al, 1
     out dx, al                    ; enable receive interrupt
     mov dx, 0x3f8
+%ifdef HOST_INPUT
+    mov al, 'R'                   ; TX completes after the CPU has reached HLT
+%else
     mov al, 0x59
+%endif
     out dx, al
     sti
     hlt
     cli
+%ifdef HOST_INPUT
+    rdtsc
+    mov [0x210], eax
+    mov [0x214], edx
+    mov al, [0x202]
+    call transmit
+    mov si, 0x210
+    mov cx, 8
+.report_timestamp:
+    lodsb
+    call transmit
+    loop .report_timestamp
+    jmp finish
+
+transmit:
+    mov ah, al
+    mov dx, 0x3fd
+.waiting:
+    in al, dx
+    test al, 0x20
+    jz .waiting
+    mov dx, 0x3f8
+    mov al, ah
+    out dx, al
+    ret
+%else
     mov dx, 0x3fa
     in al, dx
     mov [0x203], al               ; no interrupt pending after drain
@@ -52,6 +86,7 @@ org 0
     and al, 1
     mov [0x204], al               ; receive data ready cleared
     jmp finish
+%endif
 
 receive_irq:
     inc byte [0x200]

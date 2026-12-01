@@ -58,8 +58,31 @@ dotnet-trace collect --process-id PID --profile dotnet-sampled-thread-time \
 
 A 25-second Windows Stage 1 trace began 20 seconds into the unmodified deterministic guest boot. The serial path repeatedly appeared in `BoundedChannelReader<byte>.TryRead` and `Monitor.Enter_Slowpath`. The independent fixed integer trace also repeatedly sampled the monitor under the same CLI loop. EventPipe managed sampling favors safe points, so the share of samples in those frames gives a lead and does not measure the share of CPU time they consume. The bounded channel implementation acquires the monitor even when its queue is empty. Its dequeue is called on every eligible instruction boundary. Windows Speedscope SHA-256 `4f89f9e8e1c81de5589263071e6acb0c94b94245225af8698c75f50f21e298b8` for Stage 1 and `9c3a150a63fcf524333aea3a473ed65b86438dcc7bb3a2304d5f869d76be9f7d` for the integer ROM. [Bounded channel implementation](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Threading.Channels/src/System/Threading/Channels/BoundedChannel.cs), [managed sampling limitations](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/debug-highcpu).
 
+The cross-host `dotnet-counters collect --counters System.Runtime --refresh-interval 1` runs captured nine complete intervals each after the fixed loops were active. The integer workload allocated about 28 KB/s on Windows and 35 KB/s on WSL2 with zero observed collections. The x87 workload allocated roughly 467 MB/s and 450 MB/s, with 28.0 and 26.9 generation-zero collections/s respectively. The longer profiling ROM increases the loop counts to 100 million integer iterations and 20 million FADDs. It uses the same loop bodies as the counted benchmarks. The WSL2 kernel sampling attempt reported permission denied. The current profiles combine EventPipe, runtime counters and controlled workload measurements.
+
 ## Differential checks
 
 `tests/compare-real-mode.py --all --checks CANDIDATE_CHECKS --baseline-checks TIMING_CHECKS` runs the pinned executable on the same ROM image and compares its raw managed snapshot before any independent QEMU reconciliation. The check includes clock, IRQ, serial, Ethernet, restart and fault observations where the individual ROM reports them. The independent reference checks remain in the same run.
 
 The two historical executables agreed on all 44 ROM snapshots and the applicable fixture variants. The same run passed the independent QEMU comparisons.
+
+`tests/compare-linux-boundaries.py` compares the same pinned Linux boot inputs using the existing managed probe at each requested boundary. It checks the reported processor state, board time, TSC and serial bytes. The historical executables agreed at 1,000, 1,000,000, 40,000,000 and 100,000,000 boundaries.
+
+## Reuse the serial input readiness task
+
+The CLI now keeps a single readiness task for its bounded serial queue and checks that task at each boundary. It rearms the task after each input byte and uses the same task when the processor waits for a timer or Ethernet. The producer still uses the 4,096-byte bounded queue and the CLI delivers one byte to an available UART at the normal CPU boundary. Cancellation of a timer race leaves the serial readiness task available to the next boundary.
+
+| Workload | Windows timing → candidate | WSL2 timing → candidate |
+|---|---:|---:|
+| Integer, M retired loop instructions/s | 27.349 → 34.234 | 25.624 → 32.884 |
+| x87, M FADD/s | 1.252 → 1.264 | 1.370 → 1.379 |
+| Memory, M 32-bit accesses/s | 9.308 → 11.855 | 9.039 → 11.274 |
+| REP, M elements/s | 16.977 → 18.933 | 16.142 → 18.590 |
+
+Six alternating retained pairs on each host produced identical deterministic result and boundary counts. The x87 ranges overlapped. The integer, memory and REP ranges were separate on both hosts. The Windows interval used about 101–117% of one core and ended at 25–43 MiB RSS. WSL2 observed 103–118% and 38–56 MiB. Raw numbered trials including the warm-up have SHA-256 `837d4823324064102ef2908a999ea3bffb2e9d3e4d2e733a4734553d842e9548` on Windows and `a6cb34b7c8b9535b0c8edc6d1e1b7a85bf7bc3f6cae8b6d5959f9584b5388f27` on WSL2.
+
+Three alternating cold Stage 1 pairs gave Windows timing/candidate medians of 91.703/85.063 s and WSL2 medians of 95.219/89.025 s. The three Windows timing runs took 84.547, 94.531 and 91.703 s. The candidate took 86.265, 84.000 and 85.063 s. The WSL2 timing runs took 95.219, 95.632 and 94.318 s. Its candidate took 89.025, 87.613 and 89.894 s. Host series overlapped. Every boot passed all guest checks. Differences in the interactive transcripts began at the uptime query and included IRQ counts, which also varied between repeated runs of the same executable because host input arrives asynchronously. Fixed-boundary comparisons agreed.
+
+Both real-time Stage 1 replays passed the guest diagnostics. The two-second request took 2.016 host seconds on Windows and 2.020 on WSL2. Windows selected PIT at observation and WSL2 selected TSC. Both release builds also passed the active serial echo and redirected EOF tests in each mode. Assemble `tests/fixtures/real-mode-uart-interrupt.asm` with `-DHOST_INPUT`, then run `tests/check-serial-wakeup.py --rom ROM --baseline-cli TIMING_CLI --cli CANDIDATE_CLI`. The ready marker leaves COM1 after HLT and the host then sends the same byte. Both deterministic executables reported TSC 10,412 after IRQ4 on both hosts. The real-time case returned the same byte and exited after EOF. The fixture SHA-256 is `0b679622455a3a335159f9fc73883990afeac069d360c6efd125e3a6c4ec45c0`.
+
+The production change is confined to the CLI entry point, which went from 295 to 302 lines. The serial path uses the existing channel and its readiness task, with no additional queue or transport thread.

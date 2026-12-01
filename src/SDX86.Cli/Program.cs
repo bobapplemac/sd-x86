@@ -112,17 +112,24 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
     };
     Console.CancelKeyPress += cancel;
     var incoming = Channel.CreateBounded<byte>(new BoundedChannelOptions(4096) { SingleWriter = true, SingleReader = true });
+    ChannelReader<byte> serial = incoming.Reader;
     _ = Task.Run(() => ReadInput(incoming.Writer, terminal, stop));
     using Stream output = Console.OpenStandardOutput();
     try
     {
+        // Reuse one readiness task to avoid taking the channel lock on every CPU boundary.
+        Task<bool> serialReadable = serial.WaitToReadAsync(stop.Token).AsTask();
         ulong steps = 0;
         while (!stop.IsCancellationRequested && (maximumSteps is null || steps < maximumSteps.Value))
         {
             if (clock is not null)
                 machine.SynchronizeClock(clock.ElapsedTimeStampTicks);
-            if (machine.Ports.SerialInputReady && incoming.Reader.TryRead(out byte received))
-                machine.Ports.ReceiveSerialByte(received);
+            if (machine.Ports.SerialInputReady && serialReadable.IsCompletedSuccessfully && serialReadable.Result)
+            {
+                if (serial.TryRead(out byte received))
+                    machine.Ports.ReceiveSerialByte(received);
+                serialReadable = serial.WaitToReadAsync(stop.Token).AsTask();
+            }
             if (ethernet is not null && ethernet.TryReadFrame(out byte[]? frame))
                 machine.Ports.ReceiveEthernetFrame(frame);
 
@@ -146,15 +153,16 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
 
             if (!advanced)
             {
+                Task<bool>? serialWake = machine.Ports.SerialInputReady && !serial.Completion.IsCompleted
+                    ? serialReadable : null;
                 if (clock is not null && machine.Ports.NextWakeEvent is ulong deadline)
                 {
-                    await WaitForDeadlineOrInput(clock, deadline, ethernet, incoming.Reader,
-                        machine.Ports.SerialInputReady, stop.Token);
+                    await WaitForDeadlineOrInput(clock, deadline, ethernet, serialWake, stop.Token);
                     continue;
                 }
                 if (ethernet is not null)
                 {
-                    await WaitForNetworkOrSerial(ethernet, incoming.Reader, machine.Ports.SerialInputReady, stop.Token);
+                    await WaitForNetworkOrSerial(ethernet, serialWake, stop.Token);
                     continue;
                 }
                 if (!machine.Ports.SerialInputReady)
@@ -163,7 +171,7 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
                         break;
                     await Task.Delay(Timeout.Infinite, stop.Token);
                 }
-                if (!await incoming.Reader.WaitToReadAsync(stop.Token))
+                if (!await serialReadable)
                     break;
             }
         }
@@ -189,13 +197,13 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
 }
 
 static async Task WaitForDeadlineOrInput(RealtimeClock clock, ulong deadline, HostEthernet? ethernet,
-    ChannelReader<byte> serial, bool serialReady, CancellationToken cancellation)
+    Task<bool>? serialWake, CancellationToken cancellation)
 {
     using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
     Task timer = clock.WaitUntil(deadline, waiting.Token);
     var events = new List<Task>(3) { timer };
-    if (serialReady && !serial.Completion.IsCompleted)
-        events.Add(serial.WaitToReadAsync(waiting.Token).AsTask());
+    if (serialWake is not null)
+        events.Add(serialWake);
     if (ethernet is not null)
         events.Add(ethernet.WaitForFrame(waiting.Token).AsTask());
     try
@@ -211,20 +219,19 @@ static async Task WaitForDeadlineOrInput(RealtimeClock clock, ulong deadline, Ho
     }
 }
 
-static async Task WaitForNetworkOrSerial(HostEthernet ethernet, ChannelReader<byte> serial, bool serialReady,
+static async Task WaitForNetworkOrSerial(HostEthernet ethernet, Task<bool>? serialWake,
     CancellationToken cancellation)
 {
-    if (!serialReady || serial.Completion.IsCompleted)
+    if (serialWake is null)
     {
         await ethernet.WaitForFrame(cancellation);
         return;
     }
     using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
     Task<bool> networkReady = ethernet.WaitForFrame(waiting.Token).AsTask();
-    Task<bool> consoleReady = serial.WaitToReadAsync(waiting.Token).AsTask();
     try
     {
-        Task<bool> ready = await Task.WhenAny(networkReady, consoleReady);
+        Task<bool> ready = await Task.WhenAny(networkReady, serialWake);
         await ready;
     }
     finally

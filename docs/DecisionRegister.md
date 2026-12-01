@@ -43,3 +43,4 @@ The owner authorized measured implementation improvements after completion of th
 | ID | Choice and rationale | Evidence and impact |
 |---|---|---|
 | P01 | Preserve the completed timing revision as the executable reference. Compare one candidate at a time using fixed guest work, alternating trials and exact deterministic observations. | Earlier qualification remains available by commit ID. Independent architectural and device references still govern disagreements. [Performance records](Performance.md) |
+| P02 | Reuse the serial queue readiness task at CPU and idle boundaries. The processor can check for an arrival while the existing bounded channel owns buffering and backpressure. | Integer, memory and REP kernels improved on both hosts. Three-pair Stage 1 boot medians improved and the fixed UART IRQ timestamp matched the pinned executable. [Performance records](Performance.md) |
