@@ -70,6 +70,7 @@ class StartupTimeline:
     def record(self, event, received, utc, guest_seconds=None):
         print(json.dumps(dict(event=event, pid=self.pid, restart=self.persisted,
                               host_seconds=received - self.boot_start, unix_seconds=utc,
+                              monotonic_seconds=received,
                               guest_seconds=guest_seconds)),
               file=self.output, flush=True)
 
@@ -119,19 +120,24 @@ class Serial:
 
     def await_text(self, marker, timeout, rejection=None):
         deadline = time.monotonic() + timeout
-        while marker not in self.pending:
-            try:
-                chunk = self.chunks.get(timeout=max(0, deadline - time.monotonic()))
-            except queue.Empty:
-                raise RuntimeError("Timed out awaiting " + repr(marker)) from None
-            if chunk is None:
-                raise RuntimeError("Guest exited before " + repr(marker))
-            self.pending.extend(chunk)
-            if rejection is not None and rejection in self.pending:
-                raise RuntimeError("Debian rejected the disposable console credential")
-            if marker not in self.pending and len(self.pending) > 8192:
-                self.record(bytes(self.pending[:-4096]))
-                del self.pending[:-4096]
+        try:
+            while marker not in self.pending:
+                try:
+                    chunk = self.chunks.get(timeout=max(0, deadline - time.monotonic()))
+                except queue.Empty:
+                    raise RuntimeError("Timed out awaiting " + repr(marker)) from None
+                if chunk is None:
+                    raise RuntimeError("Guest exited before " + repr(marker))
+                self.pending.extend(chunk)
+                if rejection is not None and rejection in self.pending:
+                    raise RuntimeError("Debian rejected the disposable console credential")
+                if marker not in self.pending and len(self.pending) > 8192:
+                    self.record(bytes(self.pending[:-4096]))
+                    del self.pending[:-4096]
+        except RuntimeError:
+            self.record(bytes(self.pending))
+            self.pending.clear()
+            raise
         end = self.pending.index(marker) + len(marker)
         result = bytes(self.pending[:end])
         self.record(result)
