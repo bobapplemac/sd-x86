@@ -260,6 +260,9 @@ internal sealed class Pic8259
 
     private int HighestPriority(byte bits)
     {
+        if (bits == 0)
+            return -1;
+
         for (int position = 0; position < 8; position++)
         {
             int input = (firstPriority + position) & 7;

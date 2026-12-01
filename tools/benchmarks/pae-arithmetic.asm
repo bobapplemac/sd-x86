@@ -50,6 +50,9 @@ protected_entry:
     mov esi, 0x400200
     mov eax, 0x76543210
     mov [esi], eax
+%ifdef ENABLE_IRQS
+    sti                          ; Both PICs start masked.
+%endif
 .loop:
     mov ebx, [esi]
     mov edx, ebx
