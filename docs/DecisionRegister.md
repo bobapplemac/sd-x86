@@ -35,3 +35,11 @@ The owner authorized selectable real-time operation and use of the dedicated TAP
 | R04 | Use original, counted fixed-workloads for baseline measurements, with separate host monotonic timing. Use a matched masked and unmasked PIT workload to characterize IRQ delivery. | Counts, source and measurement method are reproducible. Historical processor comparisons need equivalent workloads and toolchains. [Engineering log](EngineeringLog.md) |
 | R05 | Use cancellable high-resolution timers only in the host idle wait. Compare absolute board deadlines with Stopwatch again before waiting. | A halted guest with a 1 kHz timer exposed heavy IRQ loss with millisecond waits. Native deadline waits leave the board clock and instruction paths unchanged. [Clock usage](ClockModes.md) |
 | R06 | Retain the deterministic qualification configuration for stock Debian on the reference workstation. Keep real-time opt-in and carry forward the measured stock Debian startup limit. | Stage 1 and the independent peripheral tests pass in both clock modes. Stock Debian enters userspace in real time but the serial device dependency times out before login on both hosts. Constrained QEMU runs reproduce the failure. [Qualification matrix](QualificationMatrix.md) |
+
+## Supplemental performance investigation
+
+The owner authorized measured implementation improvements after completion of the timing revision. Architectural correctness, readable source and reproducible behavior govern each retained change.
+
+| ID | Choice and rationale | Evidence and impact |
+|---|---|---|
+| P01 | Preserve the completed timing revision as the executable reference. Compare one candidate at a time using fixed guest work, alternating trials and exact deterministic observations. | Earlier qualification remains available by commit ID. Independent architectural and device references still govern disagreements. [Performance records](Performance.md) |

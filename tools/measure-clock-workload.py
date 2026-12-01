@@ -23,6 +23,8 @@ WORK_UNITS = {"integer": "loop instructions", "masked": "loop instructions",
               "interrupt": "loop instructions", "x87": "FADD operations",
               "memory": "32-bit memory accesses", "rep": "REP byte elements",
               "idle": "PIT IRQs", "fast-idle": "PIT IRQs"}
+LOOP_INSTRUCTIONS = {"integer": 60_000_000, "masked": 60_000_000, "interrupt": 60_000_000,
+                     "x87": 1_500_000, "memory": 40_000_000, "rep": 3_000}
 
 
 def read_console(guest, chunks):
@@ -57,7 +59,9 @@ def bcd_seconds(value):
 
 def run(args, rom):
     idle_period = IDLE_PERIODS.get(args.workload)
-    command = [args.dotnet, args.cli, "--bios", rom, "--memory", "2M", "--clock", args.clock]
+    command = [args.dotnet, args.cli, "--bios", rom, "--memory", "2M"]
+    if not args.implicit_clock:
+        command.extend(["--clock", args.clock])
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as guest:
         process = None
         if args.host_process or args.pause_host_ms:
@@ -125,6 +129,10 @@ def run(args, rom):
     }
     if args.clock == "deterministic" and idle_period is None:
         results["interpreter_boundaries_per_host_second"] = ticks / wall
+    if args.workload in LOOP_INSTRUCTIONS:
+        instructions = LOOP_INSTRUCTIONS[args.workload]
+        results["loop_instructions_retired"] = instructions
+        results["loop_instructions_per_host_second"] = instructions / wall
     if idle_period is not None:
         results["periods_without_delivery"] = max(0, ticks // idle_period - irqs)
     if start_process is not None:
@@ -138,6 +146,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workload", choices=WORK_COUNTS)
     parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
+    parser.add_argument("--implicit-clock", action="store_true",
+                        help="Omit --clock for the historical deterministic CLI")
     parser.add_argument("--cli", required=True, type=Path)
     parser.add_argument("--nasm", default="nasm")
     parser.add_argument("--rom", type=Path, help="Use a ROM assembled for this workload on another host")
@@ -147,6 +157,8 @@ def main():
     parser.add_argument("--pause-host-ms", type=int, default=0,
                         help="Suspend the real-time idle guest process for this many milliseconds")
     args = parser.parse_args()
+    if args.implicit_clock and args.clock != "deterministic":
+        parser.error("--implicit-clock requires deterministic time")
     if args.pause_host_ms < 0 or (args.pause_host_ms and (args.clock, args.workload) != ("realtime", "idle")):
         parser.error("--pause-host-ms requires the real-time idle probe and a nonnegative duration")
     if args.rom is not None:

@@ -124,6 +124,16 @@ FIXTURES = {
 }
 
 
+def managed_snapshot(options, checks, mode, rom, scenario):
+    actual = json.loads(subprocess.check_output([options.dotnet, str(checks), mode, str(rom)], text=True))
+    if options.baseline_checks:
+        baseline = json.loads(subprocess.check_output(
+            [options.dotnet, str(options.baseline_checks), mode, str(rom)], text=True))
+        if actual != baseline:
+            raise SystemExit(f"Baseline mismatch in {scenario}\nBaseline: {baseline}\nCurrent:  {actual}")
+    return actual
+
+
 def compare(options, checks, source, halted_eip, serial, fault_resume_image):
     with tempfile.TemporaryDirectory() as directory:
         rom = pathlib.Path(directory) / "test.bin"
@@ -132,15 +142,13 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
                                        "real-mode-rep-interrupt.asm", "real-mode-uart-interrupt.asm"}
         ethernet = source.name == "real-mode-ne2000.asm"
         mode = "--clock-rom" if clock_driven else "--nic-rom" if ethernet else "--rom"
-        observed = subprocess.check_output([options.dotnet, str(checks), mode, str(rom)], text=True)
-        actual = json.loads(observed)
+        actual = managed_snapshot(options, checks, mode, rom, source.name)
         reference = qemu_snapshot(options.qemu, rom, options.qemu_data, halted_eip, serial, clock_driven, ethernet)
         if source.name == "protected-alignment.asm":
             # QEMU TCG 8.2.2 performs the unaligned store without #AC.
             subprocess.run([options.nasm, "-DCHECK_ALIGNMENT", "-f", "bin", str(source), "-o", str(rom)],
                            check=True)
-            alignment = json.loads(subprocess.check_output(
-                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            alignment = managed_snapshot(options, checks, "--rom", rom, "unaligned and split-page accesses")
             if (alignment["memory"] != [0, 0, 0, 0, 1, 0, 0, 0] or alignment["EBP"] != 0 or
                     alignment["EBX"] != 5 or alignment["EDX"] != 0x4000):
                 raise SystemExit(f"Incorrect #AC or split-page fault behavior: {alignment}")
@@ -149,8 +157,7 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
             # QEMU takes an extra #DB at the instruction in the SS shadow.
             subprocess.run([options.nasm, "-DCHECK_SS_SHADOW", "-f", "bin", str(source), "-o", str(rom)],
                            check=True)
-            shadow = json.loads(subprocess.check_output(
-                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            shadow = managed_snapshot(options, checks, "--rom", rom, "MOV SS shadow")
             if shadow["EDI"] != 2 or shadow["EBX"] != 2 or shadow["EDX"] != shadow["ESI"]:
                 raise SystemExit(f"Incorrect #DB instruction or trap boundary in the SS shadow: {shadow}")
             print("PASS directed instruction breakpoint suppression and single-step boundary after MOV SS")
@@ -158,8 +165,7 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
             # QEMU faults on group 3 /1. The native probe checks both encodings.
             subprocess.run([options.nasm, "-DCHECK_TEST_ALIAS", "-f", "bin", str(source), "-o", str(rom)],
                            check=True)
-            alias = json.loads(subprocess.check_output(
-                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            alias = managed_snapshot(options, checks, "--rom", rom, "group 3 TEST alias")
             if alias != actual:
                 raise SystemExit(f"Group 3 /1 disagrees with TEST: {alias}")
             print("PASS directed group 3 /1 TEST in byte and word forms")
@@ -167,8 +173,7 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
             # QEMU's Pentium II decoder faults on F1. The native probe checks #DB and saved IP.
             subprocess.run([options.nasm, "-DCHECK_INT1", "-f", "bin", str(source), "-o", str(rom)],
                            check=True)
-            debug = json.loads(subprocess.check_output(
-                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            debug = managed_snapshot(options, checks, "--rom", rom, "ring-3 INT1")
             if debug["memory"] != [27, 0, 35, 0, 15, 1, 10, 1]:
                 raise SystemExit(f"Incorrect INT1 or INT imm8 privilege behavior: {debug}")
             print("PASS directed ring-3 INT1 preserves DR6 causes and bypasses the gate DPL check")
@@ -176,8 +181,7 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
             # QEMU TCG 8.2.2 does not deliver the trap requested by the TSS debug bit.
             subprocess.run([options.nasm, "-DCHECK_TASK_TRAP", "-f", "bin", str(source), "-o", str(rom)],
                            check=True)
-            trap = json.loads(subprocess.check_output(
-                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            trap = managed_snapshot(options, checks, "--rom", rom, "paged TSS debug trap")
             if trap["EDX"] != 0x18002 or trap["memory"] != actual["memory"]:
                 raise SystemExit(f"Incorrect first task instruction or debug status: {trap}")
             print("PASS directed paged task-switch trap, DR6.BT and local DR7 clearing")
@@ -229,6 +233,8 @@ def main():
     parser.add_argument("--qemu-data")
     parser.add_argument("--dotnet", default="dotnet")
     parser.add_argument("--checks", type=pathlib.Path)
+    parser.add_argument("--baseline-checks", type=pathlib.Path,
+                        help="Also compare exact managed snapshots with this independently built checks DLL")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--all", action="store_true", help="Run the full independent ROM matrix")
     group.add_argument("--fixture", help="Run a single ROM, defaulting to real-mode-mov.asm")
@@ -254,6 +260,8 @@ def main():
     subprocess.run([options.nasm, "-v"], check=True)
     for fixture, (halted_eip, serial, fault_resume_image) in cases.items():
         compare(options, checks, root / "tests" / "fixtures" / fixture, halted_eip, serial, fault_resume_image)
+    if options.baseline_checks:
+        print(f"PASS exact baseline snapshots for {len(cases)} ROMs and their applicable variants")
 
 
 if __name__ == "__main__":
