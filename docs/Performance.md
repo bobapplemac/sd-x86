@@ -167,6 +167,28 @@ The six retained alternating trials showed disjoint integer and memory ranges on
 
 `dotnet SDX86.Checks.dll --realtime-scale SDX86.Cli.dll` compared the conversion to the unreduced exact ratio using BigInteger. Both hosts passed at zero, around one second, on each side of the single-word product limit and at the largest signed and unsigned tick values. The code uses the same elapsed-time conversion for active execution and idle deadline checks.
 
+One real-time Stage 1 pair per host compared the prior Release executable and the final source. Windows reached the prompt in 317.234 → 223.469 host seconds and measured the two-second guest sleep as 2.016 host seconds in both runs. WSL2 reached the prompt in 167.904 → 174.022 seconds, with host sleep durations 2.006 → 2.014 seconds. All guest checks passed. The Windows guest selected PIT in both runs, while WSL2 reported PIT in the prior run and TSC in the optimized run. These cold boots overlapped with other qualification and used opposite build order across hosts. They demonstrate full guest behavior and give no reliable estimate of the isolated conversion's boot-time effect.
+
+## Paired final fixed-workload results
+
+These are direct comparisons of the pinned timing revision with optimized production revision `53c5632200051368bf69aaf73f7d18bff627a8fe`. Each row uses six retained alternating pairs after one initial trial. The Windows and WSL2 series ran consecutively on the same workstation while qualification boots were active. Rates are millions per host monotonic second.
+
+| Workload and unit | Windows timing → optimized | WSL2 timing → optimized |
+|---|---:|---:|
+| Deterministic integer, retired loop instructions | 25.883 → 32.843 | 23.631 → 30.449 |
+| Deterministic memory, 32-bit accesses | 8.669 → 11.542 | 8.421 → 10.539 |
+| Deterministic REP, byte elements | 16.056 → 18.014 | 15.236 → 17.590 |
+| Deterministic x87, FADD operations | 1.191 → 1.253 | 1.335 → 1.417 |
+| Deterministic mixed x87, FDIV and FMUL operations | 1.179 → 1.251 | 1.340 → 1.397 |
+| Deterministic integer with idle Ethernet, retired loop instructions | 21.559 → 31.550 | 18.178 → 28.523 |
+| Real-time integer, retired loop instructions | 15.150 → 17.507 | 14.287 → 17.149 |
+| Real-time 1 kHz PIT masked, retired loop instructions | 13.879 → 16.968 | 14.040 → 16.518 |
+| Real-time 1 kHz PIT serviced, retired loop instructions | 13.425 → 17.236 | 13.983 → 16.311 |
+
+All deterministic pairs agree on each ROM digest, result and exact boundary count. The optimized memory kernel measured 28.855 and 26.349 million interpreter boundaries/s on Windows and WSL2. The REP kernel measured 18.019 and 17.596 million boundaries/s, with about 6,600 and 6,440 retired loop instructions/s. Realtime RDTSC reports elapsed nominal host time and cannot count interpreter boundaries.
+
+The optimized masked runs delivered no IRQ0s. The unmasked medians delivered 3,460.5 and 3,674 IRQ0s in Windows and WSL2 while completing the same fixed number of loop instructions. The two real-time ranges overlap within each host, so this pair of kernels does not reliably isolate the per-IRQ cost. The separate halted tests measure delivery and host wait CPU use. Median fixed-workload CPU use ranged from 100.6 to 121.6% of one core on Windows and 100.5 to 117.4% on WSL2. End RSS ranged from 25.1 to 42.8 MiB and 37.9 to 55.7 MiB. Raw paired series SHA-256 `c21fa67eaa413296834c2a5a7bf6976f33d6821e17c421676f8d1c88ca563a20` and `feff3b925c2c0f9ce1c2deca7ffe8bbcedf927b01aa12822deb0e74a3fa03434`. [Clock and IRQ qualification](EngineeringLog.md).
+
 ## Remaining investigations
 
 Paging traffic is still substantial after the aligned RAM improvement. A translation cache would require a contract and independent tests for CR0, CR3, CR4, INVLPG, privilege, page aliases, page-table modifications and accessed and dirty bits before it could be evaluated. Repeated instruction fetches also cross segment and page limits and may hit a byte-only physical bus. A useful next measurement is the distribution of same-page multi-byte fetches and the time attributable to those translations in a native CPU profile. The current implementation retains the existing ordered fetch path.
