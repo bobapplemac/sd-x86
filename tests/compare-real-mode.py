@@ -81,6 +81,7 @@ FIXTURES = {
     "real-mode-system-tables.asm": (0x801, False, False),
     "real-mode-stack-frames.asm": (0x801, False, False),
     "real-mode-loops.asm": (0x801, False, False),
+    "real-mode-legacy-encodings.asm": (0x801, False, False),
     "real-mode-control.asm": (0x801, False, False),
     "real-mode-multiply.asm": (0x801, False, False),
     "protected-alignment.asm": (0xF0801, False, False),
@@ -140,6 +141,24 @@ def compare(options, checks, source, halted_eip, serial, fault_resume_image):
             if shadow["EDI"] != 2 or shadow["EBX"] != 2 or shadow["EDX"] != shadow["ESI"]:
                 raise SystemExit(f"Incorrect #DB instruction or trap boundary in the SS shadow: {shadow}")
             print("PASS directed instruction breakpoint suppression and single-step boundary after MOV SS")
+        if source.name == "real-mode-legacy-encodings.asm":
+            # QEMU faults on group 3 /1. The native probe checks both encodings.
+            subprocess.run([options.nasm, "-DCHECK_TEST_ALIAS", "-f", "bin", str(source), "-o", str(rom)],
+                           check=True)
+            alias = json.loads(subprocess.check_output(
+                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            if alias != actual:
+                raise SystemExit(f"Group 3 /1 disagrees with TEST: {alias}")
+            print("PASS directed group 3 /1 TEST in byte and word forms")
+        if source.name == "protected-privilege.asm":
+            # QEMU's Pentium II decoder faults on F1. The native probe checks #DB and saved IP.
+            subprocess.run([options.nasm, "-DCHECK_INT1", "-f", "bin", str(source), "-o", str(rom)],
+                           check=True)
+            debug = json.loads(subprocess.check_output(
+                [options.dotnet, str(checks), "--rom", str(rom)], text=True))
+            if debug["memory"] != [27, 0, 35, 0, 15, 1, 10, 1]:
+                raise SystemExit(f"Incorrect INT1 or INT imm8 privilege behavior: {debug}")
+            print("PASS directed ring-3 INT1 preserves DR6 causes and bypasses the gate DPL check")
         if fault_resume_image:
             resume = 1 << 16
             if not actual["ESI"] & resume:

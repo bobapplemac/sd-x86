@@ -113,7 +113,7 @@ public sealed partial class Processor
             case >= 0x70 and <= 0x7f:
                 ConditionalJump(opcode & 15, 1, operandBytes, ref next);
                 break;
-            case 0x80 or 0x81 or 0x83:
+            case >= 0x80 and <= 0x83:
                 ExecuteImmediateArithmetic(opcode, operandBytes, address32, segmentOverride, ref next);
                 break;
             case 0x86 or 0x87: // XCHG r/m, r
@@ -241,6 +241,9 @@ public sealed partial class Processor
             case 0xd4 or 0xd5: // AAM / AAD
                 AdjustDecimalBase(multiply: opcode == 0xd4, Fetch(ref next));
                 break;
+            case 0xd6: // SALC
+                WriteRegister(0, 1, (EFlags & Carry) != 0 ? 0xffu : 0u);
+                break;
             case 0xd7: // XLAT
                 TranslateByte(address32, segmentOverride);
                 break;
@@ -261,6 +264,10 @@ public sealed partial class Processor
                 break;
             case 0xe9 or 0xeb: // JMP relative
                 next = RelativeTarget(ref next, opcode == 0xeb ? 1 : operandBytes, operandBytes);
+                break;
+            case 0xf1: // INT1 raises a debug trap without the software interrupt DPL check.
+                next = EnterInterrupt(1, next, InterruptSource.Trap, external: true);
+                singleStep = false;
                 break;
             case 0xf4: // HLT
                 RequireRingZero();
@@ -322,7 +329,7 @@ public sealed partial class Processor
 
     private static bool CanDecodeLockedOpcode(byte opcode) =>
         opcode < 0x38 && (opcode & 7) <= 1 ||
-        opcode is 0x0f or 0x80 or 0x81 or 0x83 or 0x86 or 0x87 or 0xf6 or 0xf7 or 0xfe or 0xff;
+        opcode is 0x0f or >= 0x80 and <= 0x83 or 0x86 or 0x87 or 0xf6 or 0xf7 or 0xfe or 0xff;
 
     private void MoveRegisterOrMemory(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {

@@ -40,7 +40,7 @@ public sealed partial class Processor
 
     private void ExecuteImmediateArithmetic(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)
     {
-        int bytes = opcode == 0x80 ? 1 : operandBytes;
+        int bytes = (opcode & 1) == 0 ? 1 : operandBytes;
         byte modRm = Fetch(ref next);
         var operation = (ArithmeticOperation)((modRm >> 3) & 7);
         Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
@@ -75,7 +75,7 @@ public sealed partial class Processor
         RequireLockableMemory(operand, modifiesDestination: operation is 2 or 3);
         switch (operation)
         {
-            case 0: // TEST r/m, imm
+            case 0 or 1: // TEST r/m, imm
                 uint immediate = FetchImmediate(ref next, bytes);
                 ApplyArithmetic(ArithmeticOperation.Test, operand, bytes, immediate);
                 break;
@@ -94,8 +94,6 @@ public sealed partial class Processor
             case 6 or 7: // DIV, IDIV
                 DivideAccumulator(ReadOperand(operand, bytes), bytes, signed: operation == 7);
                 break;
-            default:
-                throw new NotSupportedException($"Opcode {opcode:X2} /{operation} is not implemented.");
         }
     }
 

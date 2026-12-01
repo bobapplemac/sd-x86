@@ -44,6 +44,14 @@ protected_entry:
     ltr ax
     mov dword [0x6004], 0x9000
     mov word [0x6008], 0x10
+    mov word [0x5008], debug_handler-$$
+    mov word [0x500a], 0x08
+    mov dword [0x500c], 0x000f8e00
+    mov word [0x5068], protection_handler-$$
+    mov word [0x506a], 0x08
+    mov dword [0x506c], 0x000f8e00
+    mov eax, 0x0000000f
+    mov dr6, eax
     mov word [0x5180], handler-$$
     mov word [0x5182], 0x08
     mov dword [0x5184], 0x000fee00
@@ -72,6 +80,12 @@ user_entry:
     mov si, ds                      ; kernel data selector has become null
     mov ax, 0x23
     mov ds, ax                      ; supervisor GDT access here sets accessed
+%ifdef CHECK_INT1
+    db 0xf1                         ; #DB through a DPL 0 gate
+%endif
+after_int1:
+    db 0xcd, 1                      ; #GP through the same gate
+after_int_n:
     mov ebx, 1
     int 0x30
     mov edx, esp                    ; user stack pointer was restored
@@ -84,8 +98,25 @@ handler:
     mov ebp, [esp+4]                ; saved user CS
     mov ecx, [esp+16]               ; saved user SS
     mov edi, [esp+12]               ; saved user ESP
-    mov [ss:0x200], ebp
-    mov [ss:0x204], ecx
+    mov [ss:0x200], bp
+    mov [ss:0x202], cx
+    iretd
+
+debug_handler:
+    mov eax, dr6
+    and eax, 0xf
+    mov [ss:0x204], al
+    cmp dword [esp], 0xf0000+after_int1
+    sete byte [ss:0x205]
+    iretd
+
+protection_handler:
+    mov eax, [esp]
+    mov [ss:0x206], al
+    cmp dword [esp+4], 0xf0000+after_int1
+    sete byte [ss:0x207]
+    mov dword [esp+4], 0xf0000+after_int_n
+    add esp, 4
     iretd
 
 times 0x0800-($-$$) db 0

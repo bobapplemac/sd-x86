@@ -19,8 +19,8 @@ public sealed partial class Processor
             Rotate(operand, bytes, operation, count);
             return;
         }
-        if (operation is not (4 or 5 or 7))
-            throw new NotSupportedException($"Shift opcode {opcode:X2} /{operation} is not implemented.");
+        if (operation == 6)
+            operation = 4; // Alternate SHL encoding.
 
         uint original = ReadOperand(operand, bytes, writeIntent: count != 0);
         if (count == 0)
