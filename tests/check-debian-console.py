@@ -467,7 +467,10 @@ def main():
                         help="Measure serial shell responsiveness and guest sleep on the first boot")
     parser.add_argument("--retry-serial-login-once", action="store_true",
                         help="Retry the fixture login once if Debian presents a new login prompt")
-    parser.add_argument("--reboot", action="store_true")
+    restart = parser.add_mutually_exclusive_group()
+    restart.add_argument("--reboot", action="store_true", help="Check persistence after a second cold boot")
+    restart.add_argument("--reboot-offline", action="store_true",
+                         help="Check persistence and offline operation after a network-enabled cold boot")
     args = parser.parse_args()
     args.boot_timeout = args.boot_timeout or args.timeout or 5400
     args.auth_timeout = args.auth_timeout or args.timeout or 900
@@ -475,6 +478,8 @@ def main():
         parser.error("--ssh requires an isolated TAP")
     if args.telnet and (not args.public_login or not (args.tap or args.tap_windows)):
         parser.error("--telnet requires a public guest profile and an isolated TAP")
+    if args.reboot_offline and (not args.public_login or not (args.tap or args.tap_windows)):
+        parser.error("--reboot-offline requires a public guest profile and an isolated TAP on the first boot")
     if args.tap_windows and (args.qemu or os.name != "nt"):
         parser.error("--tap-windows requires the native Windows CLI")
     if args.qemu and args.clock != "deterministic":
@@ -494,8 +499,13 @@ def main():
         timeline_file = args.startup_timeline.open("x", encoding="utf-8") if args.startup_timeline else nullcontext()
         with timeline_file as timeline:
             network_error, host_key = cold_boot(args, command, password, package, log, persisted=False, timeline=timeline)
-            if args.reboot:
-                cold_boot(args, command, password, None, log, persisted=True, timeline=timeline,
+            if args.reboot or args.reboot_offline:
+                restart_args = args
+                if args.reboot_offline:
+                    restart_args = argparse.Namespace(**vars(args))
+                    restart_args.tap = None
+                    restart_args.tap_windows = None
+                cold_boot(restart_args, guest_command(restart_args), password, None, log, persisted=True, timeline=timeline,
                           expected_host_key=host_key)
             if network_error is not None:
                 raise network_error
