@@ -666,3 +666,22 @@ Use `tools/measure-stock-boot.py` with the two Release CLIs, the same SD-BIOS, t
 The native Windows pair started with the previously qualified source. The fixed six-billion-boundary run from SD-BIOS through stock Debian startup measured 238.843 → 225.297 host seconds (−5.67%) or 25.12 → 26.63 million boundaries per host second. Both runs used a fresh copy of the default fixture and produced 14,860 identical serial bytes with SHA-256 `70c9be56734125c1e8da01440064b83b9a6c36e238146e3748442979a0d2a487`. The pair measures the same amount of startup work. Timing transcript SHA-256 `fa4e38c6c8591dd4e1a894a0490023dd0df28f4d33ac3615eaf6bdd134067489`.
 
 The WSL2 pair started with the cumulative source. The same work measured 244.514 → 236.273 host seconds (−3.37%) or 24.54 → 25.39 million boundaries per host second. Both WSL2 runs produced all 14,860 serial bytes with the Windows digest. Timing transcript SHA-256 `9b45f1469b0fccb49607145a95227de8b5bea3335b195ceed558cd17bc1eebcc`. One pair per host establishes the observed direction for this checkpoint. Cold boot to login and guest application run time have separate measurements.
+
+### Final complete-machine performance controls
+
+The controls ran the existing fixed-workload ROMs through both Release CLIs in four alternating pairs per host with normal scheduling. Each run started a fresh process. All deterministic comparisons matched the workload, ROM digest, guest TSC and interrupt count. Times are medians.
+
+| Workload | Windows previous → cumulative seconds | WSL2 previous → cumulative seconds |
+|---|---:|---:|
+| Integer | 1.707 → 1.716 | 1.796 → 1.804 |
+| Unpaged memory | 1.296 → 1.440 | 1.392 → 1.394 |
+| x87 FADD | 0.389 → 0.394 | 0.346 → 0.347 |
+| Mixed x87 | 0.403 → 0.401 | 0.350 → 0.351 |
+| Real-time masked PIT | 3.032 → 3.008 | 3.269 → 3.262 |
+| Real-time serviced PIT | 3.003 → 3.014 | 3.269 → 3.247 |
+
+The serviced PIT case delivered a median 2,986 → 2,997 IRQs on Windows and 3,252 → 3,228 on WSL2. Integer and memory used approximately one host core, with cumulative median final RSS of 25.4 MiB on Windows and 37.9 MiB on WSL2. The x87 controls used approximately 43 MiB and 56 MiB respectively.
+
+Windows fresh-process memory took 11.2% longer and all four individual pairs slowed. The WSL2 difference was 0.2%. The earlier warmed Windows check at the same production source showed a small improvement. Windows elapsed time and child CPU time increased together in the fresh-process case. This is an open performance discrepancy. The follow-up compares two independently built copies of the cumulative source under default settings, separates tiering and PGO, controls process placement with the detected processor count retained, and captures JIT listings. [Earlier unpaged evidence](#unpaged-windows-and-stock-checkpoint).
+
+Timing transcript SHA-256 `c6f646d298b1101dcb85b5ec7ddc1c8e59550edf53dcac7233b8082ec3253b7d` on Windows and `fa1151c8d126925dac805f0994ec6464520323d56af56fcda9c645dcc0beb7cd` on WSL2. [Control workloads and reproduction](#matched-normal-scheduling-release-workloads).
