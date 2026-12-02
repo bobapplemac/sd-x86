@@ -166,13 +166,7 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
                 }
                 if (ethernet is not null)
                 {
-                    var events = new List<Task>(3) { ethernet.FrameAvailable };
-                    if (serialWake is not null)
-                        events.Add(serialWake);
-                    if (inputWake is not null)
-                        events.Add(inputWake);
-                    Task ready = await Task.WhenAny(events).WaitAsync(stop.Token);
-                    await ready.WaitAsync(stop.Token);
+                    await WaitForHostEvent(ethernet.FrameAvailable, serialWake, inputWake, stop.Token);
                     continue;
                 }
                 if (!machine.Ports.SerialInputReady)
@@ -214,17 +208,9 @@ static async Task WaitForDeadlineOrInput(RealtimeClock clock, ulong deadline, Ta
 {
     using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
     Task timer = clock.WaitUntil(deadline, waiting.Token);
-    var events = new List<Task>(4) { timer };
-    if (serialWake is not null)
-        events.Add(serialWake);
-    if (ethernetWake is not null)
-        events.Add(ethernetWake);
-    if (inputWake is not null)
-        events.Add(inputWake);
     try
     {
-        Task ready = await Task.WhenAny(events);
-        await ready;
+        await WaitForHostEvent(ethernetWake, serialWake, inputWake, cancellation, timer);
     }
     finally
     {
@@ -232,6 +218,23 @@ static async Task WaitForDeadlineOrInput(RealtimeClock clock, ulong deadline, Ta
         // Let the native timer and its cancellation registration close before the next wait.
         await timer;
     }
+}
+
+// Readiness is a host event. The interpreter still decides whether the UART can receive a byte.
+static async Task WaitForHostEvent(Task? ethernetWake, Task? serialWake, Task? inputWake,
+    CancellationToken cancellation, Task? timer = null)
+{
+    var events = new List<Task>(4);
+    if (timer is not null)
+        events.Add(timer);
+    if (ethernetWake is not null)
+        events.Add(ethernetWake);
+    if (serialWake is not null)
+        events.Add(serialWake);
+    if (inputWake is not null)
+        events.Add(inputWake);
+    Task ready = await Task.WhenAny(events).WaitAsync(cancellation);
+    await ready.WaitAsync(cancellation);
 }
 
 static async Task ReadInput(ChannelWriter<byte> writer, bool terminal, CancellationTokenSource stop)

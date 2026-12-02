@@ -28,8 +28,9 @@ public sealed partial class Processor
             CheckInstructionBreakpoints();
 
         lockPrefix = false;
+        // Keep EIP at the start of the instruction while this cursor consumes its encoding.
         uint next = Eip;
-        bool default32 = (Cs.Attributes & 0x4000) != 0;
+        bool default32 = (Cs.Attributes & DefaultOperandAndAddressSize32) != 0;
         int operandBytes = default32 ? 4 : 2;
         bool address32 = default32;
         RepeatPrefix repeat = RepeatPrefix.None;
@@ -133,8 +134,8 @@ public sealed partial class Processor
             case >= 0x90 and <= 0x97: // XCHG accumulator, register; 90h is NOP.
                 if (opcode != 0x90)
                 {
-                    uint accumulator = ReadRegister(0, operandBytes);
-                    WriteRegister(0, operandBytes, ReadRegister(opcode & 7, operandBytes));
+                    uint accumulator = ReadRegister(EaxRegister, operandBytes);
+                    WriteRegister(EaxRegister, operandBytes, ReadRegister(opcode & 7, operandBytes));
                     WriteRegister(opcode & 7, operandBytes, accumulator);
                 }
                 break;
@@ -153,7 +154,7 @@ public sealed partial class Processor
                 Operand address = DecodeOperand(modRm, address32, segmentOverride, ref next);
                 if (address.IsRegister)
                     throw new CpuFault(6, null, "LEA requires a memory addressing form.");
-                WriteRegister((modRm >> 3) & 7, operandBytes, address.Offset);
+                WriteRegister((modRm >> 3) & 7, operandBytes, address.EffectiveOffset);
                 break;
             case 0x8e: // MOV Sreg, r/m16
                 MoveToSegment(address32, segmentOverride, ref next);
@@ -162,11 +163,11 @@ public sealed partial class Processor
                 PopOperand(operandBytes, address32, segmentOverride, ref next);
                 break;
             case 0x98: // CBW / CWDE
-                WriteRegister(0, operandBytes, unchecked((uint)SignExtend(ReadRegister(0, operandBytes / 2), operandBytes / 2)));
+                WriteRegister(EaxRegister, operandBytes, unchecked((uint)SignExtend(ReadRegister(EaxRegister, operandBytes / 2), operandBytes / 2)));
                 break;
             case 0x99: // CWD / CDQ
-                uint highDividend = SignExtend(ReadRegister(0, operandBytes), operandBytes) < 0 ? uint.MaxValue : 0;
-                WriteRegister(2, operandBytes, highDividend);
+                uint highDividend = SignExtend(ReadRegister(EaxRegister, operandBytes), operandBytes) < 0 ? uint.MaxValue : 0;
+                WriteRegister(EdxRegister, operandBytes, highDividend);
                 break;
             case 0x9b: // FWAIT
                 if (!WaitForFloatingPoint())
@@ -181,7 +182,7 @@ public sealed partial class Processor
                 break;
             case 0x9e: // SAHF
                 const uint lowFlags = Sign | Zero | AuxiliaryCarry | Parity | Carry;
-                EFlags = (EFlags & ~lowFlags) | ((registers[0] >> 8) & lowFlags);
+                EFlags = (EFlags & ~lowFlags) | ((registers[EaxRegister] >> 8) & lowFlags);
                 break;
             case 0x9f: // LAHF
                 WriteRegister(4, 1, EFlags & (Sign | Zero | AuxiliaryCarry | Parity | Carry | 2));
@@ -241,7 +242,7 @@ public sealed partial class Processor
                 AdjustDecimalBase(multiply: opcode == 0xd4, Fetch(ref next));
                 break;
             case 0xd6: // SALC
-                WriteRegister(0, 1, (EFlags & Carry) != 0 ? 0xffu : 0u);
+                WriteRegister(EaxRegister, 1, (EFlags & Carry) != 0 ? 0xffu : 0u);
                 break;
             case 0xd7: // XLAT
                 TranslateByte(address32, segmentOverride);
@@ -349,9 +350,9 @@ public sealed partial class Processor
         Operand operand = new(-1, segment, offset);
         int bytes = (opcode & 1) == 0 ? 1 : operandBytes;
         if ((opcode & 2) == 0)
-            WriteRegister(0, bytes, ReadOperand(operand, bytes));
+            WriteRegister(EaxRegister, bytes, ReadOperand(operand, bytes));
         else
-            WriteOperand(operand, bytes, ReadRegister(0, bytes));
+            WriteOperand(operand, bytes, ReadRegister(EaxRegister, bytes));
     }
 
     private void MoveImmediateToOperand(byte opcode, int operandBytes, bool address32, Segment segmentOverride, ref uint next)

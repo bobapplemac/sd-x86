@@ -9,6 +9,18 @@ BOOT_ADDRESS  equ 0x7c00
 BOOT_DRIVE    equ 0x80
 COM1          equ 0x3f8
 
+; Real-mode INT pushes FLAGS, CS and IP. The handlers then save BP and use it
+; to address the return FLAGS that IRET restores.
+INTERRUPT_FLAGS equ 6
+
+; INT 13h pushes the 32-bit general registers below saved BP. Return register
+; values are written into these slots before POPAD.
+SAVED_AX equ -4
+SAVED_AH equ SAVED_AX + 1
+SAVED_CX equ -8
+SAVED_DX equ -12
+SAVED_BX equ -16
+
 ; BIOS Data Area in segment zero.
 BDA_COM1       equ 0x400
 BDA_EBDA       equ 0x40e
@@ -167,7 +179,7 @@ unsupported:
     push bp
     mov bp, sp
     mov ah, 0x86
-    or word [ss:bp+6], 1
+    or word [ss:bp+INTERRUPT_FLAGS], 1
     pop bp
     iret
 

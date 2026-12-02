@@ -17,7 +17,7 @@ public sealed partial class Processor
         if (source.IsRegister)
             throw new CpuFault(6, null, "A far pointer load requires a memory operand.");
 
-        uint address = ResolveOperandAddress(source, operandBytes + 2, write: false);
+        uint address = ResolveOperandLinearAddress(source, operandBytes + 2, write: false);
         CheckDataAlignment(address, operandBytes + 2, write: false, boundary: operandBytes);
         uint offset = ReadData(address, operandBytes);
         ushort selector = (ushort)ReadData(unchecked(address + (uint)operandBytes), 2);

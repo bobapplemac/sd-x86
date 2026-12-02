@@ -1,4 +1,8 @@
-# Autonomous development assignment — SD-X86 Stages 1 and 2
+# Current assignment — SD-x86 Phase 2
+
+Refine the qualified source under Phase 2 of the [approved roadmap](docs/Roadmap.md#phase-2--source-refinement). The [consolidated source audit](docs/reviews/Consolidated-Source-Audit.md) records approved dispositions, corrections, validation and remaining work. This assignment preserves the qualified Stage 1 and Stage 2 behavior and historical evidence. The owner retains final source acceptance.
+
+## Historical autonomous development assignment — SD-X86 Stages 1 and 2
 
 Establish, implement and qualify the initial SD-X86 computer powered by Turtel 686, according to the approved charter, decision register, development specification, validation strategy and roadmap. Both stages are authorized. Read AGENTS.md. No implementation exists in this seed.
 

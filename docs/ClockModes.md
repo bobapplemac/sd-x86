@@ -2,6 +2,12 @@
 
 The CLI accepts `--clock deterministic` and `--clock realtime` for both the direct Linux loader and the firmware boot path. The default is `deterministic`.
 
+| Clock | Unit and owner |
+|---|---|
+| Board tick | One tick at the 1,193,182 Hz PIT input rate. `AtMachine` advances the PIT, RTC oscillator conversion, UART and ATA against this time. |
+| Guest TSC | Nominally 100 ticks per board tick. The processor holds the guest-visible value and permits ring 0 to write it. |
+| Host Stopwatch tick | A unit of the host monotonic timer at `Stopwatch.Frequency`. The realtime runner scales elapsed host ticks to nominal TSC units, independently of writes to the guest TSC. |
+
 ```sh
 dotnet src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll \
   --kernel "$KERNEL" --initrd "$INITRD" --append "console=ttyS0,115200" --clock realtime

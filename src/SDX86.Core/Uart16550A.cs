@@ -3,7 +3,7 @@ namespace SDX86.Core;
 /// <summary>A 16550A-compatible UART with register-level FIFOs and virtual character timing.</summary>
 public sealed class Uart16550A
 {
-    public const uint BoardClockHz = 1_193_182;
+    public const uint BoardClockHz = AtMachine.ClockRate;
 
     private const byte DataReady = 0x01;
     private const byte OverrunError = 0x02;

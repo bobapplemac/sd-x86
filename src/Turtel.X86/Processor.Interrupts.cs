@@ -87,7 +87,7 @@ public sealed partial class Processor
             if (vectorOffset + 3 > Idtr.Limit)
                 throw new CpuFault(13, 0, "Real-address interrupt vector exceeds the IDT limit.");
             uint entry = ReadLinear(unchecked(Idtr.Base + vectorOffset), 4);
-            registers[4] = PushInterruptFrame(Ss, registers[4], 2, supervisor: false,
+            registers[EspRegister] = PushInterruptFrame(Ss, registers[EspRegister], 2, supervisor: false,
                 [EFlags, Cs.Selector, returnAddress]);
             EFlags &= ~(InterruptEnable | Trap | AlignmentCheck | Resume);
             ushort selector = (ushort)(entry >> 16);
@@ -144,7 +144,7 @@ public sealed partial class Processor
         Span<uint> frame = stackalloc uint[10];
         int entries = 0;
         SegmentState stack = Ss;
-        uint pointer = registers[4];
+        uint pointer = registers[EspRegister];
         if (privilege < oldPrivilege)
         {
             (stack, pointer) = ReadInterruptStack(privilege, external);
@@ -156,7 +156,7 @@ public sealed partial class Processor
                 frame[entries++] = Es.Selector;
             }
             frame[entries++] = Ss.Selector;
-            frame[entries++] = registers[4];
+            frame[entries++] = registers[EspRegister];
         }
         frame[entries++] = savedFlags;
         frame[entries++] = Cs.Selector;
@@ -165,7 +165,7 @@ public sealed partial class Processor
             frame[entries++] = error;
         // Only a privilege-stack switch names SS in the error code for a failed frame push.
         uint stackLimitError = privilege < oldPrivilege ? SelectorErrorCode(stack.Selector, external) : 0;
-        registers[4] = PushInterruptFrame(stack, pointer, width, supervisor: privilege < 3, frame[..entries],
+        registers[EspRegister] = PushInterruptFrame(stack, pointer, width, supervisor: privilege < 3, frame[..entries],
             stackLimitError: stackLimitError);
         Ss = stack;
         Cs = target;
@@ -288,7 +288,7 @@ public sealed partial class Processor
             offset = unchecked(offset - (uint)width);
             if (!stack32)
                 offset = (ushort)offset;
-            addresses[i] = ResolveSegmentAddress(stack, offset, width, write: true, stack: true, stackLimitError);
+            addresses[i] = ResolveSegmentLinearAddress(stack, offset, width, write: true, stack: true, stackLimitError);
             if (observeData && !supervisor)
                 CheckDataAlignment(addresses[i], width, write: true);
             ProbeLinearRange(addresses[i], width, write: true, supervisor);

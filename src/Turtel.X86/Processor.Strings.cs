@@ -10,6 +10,8 @@ public sealed partial class Processor
     private readonly record struct PendingString(byte Opcode, int OperandBytes, bool Address32,
         Segment SegmentOverride, RepeatPrefix Prefix, uint EndAddress, uint StartingFlags);
 
+    // Reuse the decoded prefix and widths while EIP stays at the REP instruction.
+    // Interrupt and fault delivery discard this continuation so a restart fetches guest code again.
     private PendingString? pendingString;
 
     private void ContinueString(PendingString started)
@@ -44,28 +46,28 @@ public sealed partial class Processor
     {
         bool repeated = repeat != RepeatPrefix.None;
         int addressBytes = address32 ? 4 : 2;
-        uint remaining = repeated ? ReadRegister(1, addressBytes) : 1;
+        uint remaining = repeated ? ReadRegister(EcxRegister, addressBytes) : 1;
         if (remaining == 0)
             return;
 
         int bytes = (opcode & 1) == 0 ? 1 : operandBytes;
         int increment = (EFlags & Direction) == 0 ? bytes : -bytes;
-        uint source = ReadRegister(6, addressBytes);
-        uint destination = ReadRegister(7, addressBytes);
+        uint source = ReadRegister(EsiRegister, addressBytes);
+        uint destination = ReadRegister(EdiRegister, addressBytes);
         Segment sourceSegment = segmentOverride == Segment.Default ? Segment.Ds : segmentOverride;
         int operation = opcode & 0xfe;
 
         switch (operation)
         {
             case 0x6c: // INS
-                RequireIoPrivilege((ushort)registers[2], bytes);
-                uint input = ReadPort((ushort)registers[2], bytes);
+                RequireIoPrivilege((ushort)registers[EdxRegister], bytes);
+                uint input = ReadPort((ushort)registers[EdxRegister], bytes);
                 WriteStringDestination(destination, bytes, input);
                 break;
             case 0x6e: // OUTS
-                RequireIoPrivilege((ushort)registers[2], bytes);
+                RequireIoPrivilege((ushort)registers[EdxRegister], bytes);
                 uint output = ReadStringMemory(sourceSegment, source, bytes);
-                WritePort((ushort)registers[2], bytes, output);
+                WritePort((ushort)registers[EdxRegister], bytes, output);
                 break;
             case 0xa4: // MOVS
                 WriteStringDestination(destination, bytes, ReadStringMemory(sourceSegment, source, bytes));
@@ -75,28 +77,28 @@ public sealed partial class Processor
                     ReadStringMemory(Segment.Es, destination, bytes));
                 break;
             case 0xaa: // STOS
-                WriteStringDestination(destination, bytes, ReadRegister(0, bytes));
+                WriteStringDestination(destination, bytes, ReadRegister(EaxRegister, bytes));
                 break;
             case 0xac: // LODS
-                WriteRegister(0, bytes, ReadStringMemory(sourceSegment, source, bytes));
+                WriteRegister(EaxRegister, bytes, ReadStringMemory(sourceSegment, source, bytes));
                 break;
             case 0xae: // SCAS
-                CompareStringValues(bytes, ReadRegister(0, bytes), ReadStringMemory(Segment.Es, destination, bytes));
+                CompareStringValues(bytes, ReadRegister(EaxRegister, bytes), ReadStringMemory(Segment.Es, destination, bytes));
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(opcode));
         }
 
         if (operation is 0x6e or 0xa4 or 0xa6 or 0xac)
-            WriteRegister(6, addressBytes, unchecked(source + (uint)increment));
+            WriteRegister(EsiRegister, addressBytes, unchecked(source + (uint)increment));
         if (operation is 0x6c or 0xa4 or 0xa6 or 0xaa or 0xae)
-            WriteRegister(7, addressBytes, unchecked(destination + (uint)increment));
+            WriteRegister(EdiRegister, addressBytes, unchecked(destination + (uint)increment));
 
         if (!repeated)
             return;
 
         remaining--;
-        WriteRegister(1, addressBytes, remaining);
+        WriteRegister(EcxRegister, addressBytes, remaining);
         bool compare = operation is 0xa6 or 0xae;
         bool repeatCondition = !compare || ((EFlags & Zero) != 0) == (repeat == RepeatPrefix.Equal);
         // Keep the string restart address until the final element or termination condition.
@@ -105,10 +107,10 @@ public sealed partial class Processor
     }
 
     private uint ReadStringMemory(Segment segment, uint offset, int bytes) =>
-        ReadData(ResolveSegmentAddress(GetSegment(segment), offset, bytes, write: false, stack: segment == Segment.Ss), bytes);
+        ReadData(ResolveSegmentLinearAddress(GetSegment(segment), offset, bytes, write: false, stack: segment == Segment.Ss), bytes);
 
     private void WriteStringDestination(uint offset, int bytes, uint value) =>
-        WriteData(ResolveSegmentAddress(Es, offset, bytes, write: true, stack: false), bytes, value);
+        WriteData(ResolveSegmentLinearAddress(Es, offset, bytes, write: true, stack: false), bytes, value);
 
     private void CompareStringValues(int bytes, uint left, uint right)
     {

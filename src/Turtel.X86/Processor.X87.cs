@@ -122,7 +122,7 @@ public sealed partial class Processor
                 x87.Initialize();
                 break;
             case (0xdf, 0xe0): // FNSTSW AX
-                WriteRegister(0, 2, x87.Status);
+                WriteRegister(EaxRegister, 2, x87.Status);
                 break;
             case (0xd9, 0xd0): // FNOP
                 break;
@@ -226,7 +226,7 @@ public sealed partial class Processor
         if (opcode is 0xd8 or 0xdc)
         {
             int bytes = opcode == 0xd8 ? 4 : 8;
-            ulong encoding = ReadDataValue(ResolveOperandAddress(operand, bytes, write: false), bytes);
+            ulong encoding = ReadDataValue(ResolveOperandLinearAddress(operand, bytes, write: false), bytes);
             int fractionBits = bytes == 4 ? 23 : 52;
             int exponentBits = bytes == 4 ? 8 : 11;
             if (operation is 2 or 3)
@@ -262,7 +262,7 @@ public sealed partial class Processor
                 LoadIeeeFloat(ReadOperand(operand, 4), 23, 8);
                 break;
             case (0xdd, 0): // FLD m64fp
-                LoadIeeeFloat(ReadDataValue(ResolveOperandAddress(operand, 8, write: false), 8), 52, 11);
+                LoadIeeeFloat(ReadDataValue(ResolveOperandLinearAddress(operand, 8, write: false), 8), 52, 11);
                 break;
             case (0xd9 or 0xdd, 2 or 3): // FST / FSTP m32fp or m64fp
                 StoreX87NarrowFloat(operand, opcode == 0xd9 ? 4 : 8, pop: operation == 3);
@@ -282,14 +282,14 @@ public sealed partial class Processor
                 StorePackedDecimal(operand);
                 break;
             case (0xdb, 5): // FLD m80fp
-                uint sourceAddress = ResolveOperandAddress(operand, 10, write: false);
+                uint sourceAddress = ResolveOperandLinearAddress(operand, 10, write: false);
                 CheckDataAlignment(sourceAddress, 10, write: false, boundary: 8);
                 ulong significand = ReadDataValue(sourceAddress, 8);
                 ushort signExponent = (ushort)ReadData(unchecked(sourceAddress + 8), 2);
                 x87.Push(new Extended80(significand, signExponent));
                 break;
             case (0xdb, 7): // FSTP m80fp
-                uint destinationAddress = ResolveOperandAddress(operand, 10, write: true);
+                uint destinationAddress = ResolveOperandLinearAddress(operand, 10, write: true);
                 ValidateX87Store(destinationAddress, 10);
                 if (x87.ReadRegister(0, out Extended80 value))
                 {
@@ -321,7 +321,7 @@ public sealed partial class Processor
 
     private long ReadX87Integer(Operand source, int bytes)
     {
-        ulong encoded = ReadDataValue(ResolveOperandAddress(source, bytes, write: false), bytes);
+        ulong encoded = ReadDataValue(ResolveOperandLinearAddress(source, bytes, write: false), bytes);
         return bytes switch
         {
             2 => unchecked((short)encoded),
@@ -332,7 +332,7 @@ public sealed partial class Processor
 
     private void StoreX87Integer(Operand operand, int bytes, bool pop)
     {
-        uint address = ResolveOperandAddress(operand, bytes, write: true);
+        uint address = ResolveOperandLinearAddress(operand, bytes, write: true);
         ValidateX87Store(address, bytes);
         if (!x87.ReadRegister(0, out Extended80 value))
             return;
@@ -348,7 +348,7 @@ public sealed partial class Processor
 
     private void StoreX87NarrowFloat(Operand operand, int bytes, bool pop)
     {
-        uint address = ResolveOperandAddress(operand, bytes, write: true);
+        uint address = ResolveOperandLinearAddress(operand, bytes, write: true);
         ValidateX87Store(address, bytes);
         if (!x87.ReadRegister(0, out Extended80 value))
             return;

@@ -21,18 +21,18 @@ public sealed partial class Processor
     private void AccessModelSpecificRegister(bool write)
     {
         RequireRingZero();
-        if (registers[1] != TimeStampMsr)
-            throw new CpuFault(13, 0, $"MSR {registers[1]:X8} is unavailable in this profile.");
+        if (registers[EcxRegister] != TimeStampMsr)
+            throw new CpuFault(13, 0, $"MSR {registers[EcxRegister]:X8} is unavailable in this profile.");
 
         if (write)
-            TimeStampCounter = registers[0] | ((ulong)registers[2] << 32);
+            TimeStampCounter = registers[EaxRegister] | ((ulong)registers[EdxRegister] << 32);
         else
             ReadTimeStampValue();
     }
 
     private void ReadTimeStampValue()
     {
-        registers[0] = (uint)TimeStampCounter;
-        registers[2] = (uint)(TimeStampCounter >> 32);
+        registers[EaxRegister] = (uint)TimeStampCounter;
+        registers[EdxRegister] = (uint)(TimeStampCounter >> 32);
     }
 }

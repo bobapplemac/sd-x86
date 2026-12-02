@@ -30,7 +30,7 @@ public sealed partial class Processor
         Ds = Virtual8086Segment(ds);
         Fs = Virtual8086Segment(fs);
         Gs = Virtual8086Segment(gs);
-        registers[4] = pointer;
+        registers[EspRegister] = pointer;
         const uint writable = WritableFlags32 | Resume | Virtual8086;
         EFlags = (EFlags & ~writable) | (flags & writable);
         return offset;

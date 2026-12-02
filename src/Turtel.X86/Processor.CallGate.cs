@@ -33,18 +33,18 @@ public sealed partial class Processor
             int parameters = (int)(descriptor >> 32) & 31;
             Span<uint> frame = stackalloc uint[parameters + 4];
             frame[0] = Ss.Selector;
-            frame[1] = registers[4];
+            frame[1] = registers[EspRegister];
             for (int i = 0; i < parameters; i++)
                 frame[2 + i] = ReadStack(width, (uint)((parameters - 1 - i) * width));
             frame[^2] = Cs.Selector;
             frame[^1] = returnAddress;
-            registers[4] = PushInterruptFrame(stack, pointer, width, supervisor: true, frame, observeData: true,
+            registers[EspRegister] = PushInterruptFrame(stack, pointer, width, supervisor: true, frame, observeData: true,
                 stackLimitError: SelectorErrorCode(stack.Selector, external: false));
             Ss = stack;
         }
         else if (call)
         {
-            registers[4] = PushInterruptFrame(Ss, registers[4], width,
+            registers[EspRegister] = PushInterruptFrame(Ss, registers[EspRegister], width,
                 supervisor: false, [Cs.Selector, returnAddress], observeData: true);
         }
         Cs = code;
@@ -101,7 +101,7 @@ public sealed partial class Processor
     private void RestoreOuterStack(SegmentState stack, uint pointer, int privilege)
     {
         Ss = stack;
-        registers[4] = pointer;
+        registers[EspRegister] = pointer;
         Es = InvalidateOuterSegment(Es, privilege);
         Ds = InvalidateOuterSegment(Ds, privilege);
         Fs = InvalidateOuterSegment(Fs, privilege);

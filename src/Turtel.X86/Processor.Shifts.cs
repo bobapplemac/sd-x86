@@ -12,7 +12,7 @@ public sealed partial class Processor
         {
             0xc0 or 0xc1 => Fetch(ref next) & 31,
             0xd0 or 0xd1 => 1,
-            _ => (int)(registers[1] & 31)
+            _ => (int)(registers[EcxRegister] & 31)
         };
         if (operation <= 3)
         {
@@ -98,7 +98,7 @@ public sealed partial class Processor
     {
         byte modRm = Fetch(ref next);
         Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
-        int count = (opcode & 1) == 0 ? Fetch(ref next) & 31 : (int)(registers[1] & 31);
+        int count = (opcode & 1) == 0 ? Fetch(ref next) & 31 : (int)(registers[EcxRegister] & 31);
         uint original = ReadOperand(destination, bytes, writeIntent: count != 0);
         if (count == 0)
             return;

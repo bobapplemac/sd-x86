@@ -23,13 +23,13 @@ The Phase 2 assignment governs the dispositions below. The two original audits r
 
 | ID | Phase 2 disposition | Status and evidence |
 |---|---|---|
-| E01 | Name fixed register indices, architectural descriptor fields and address stages selectively. Keep opcode fields visible. | Open. |
-| E02 | Trace decode through execute, retirement and restart. Explain EIP, the decode cursor, REP continuation and event boundaries. | Open. |
-| E03 | Explain classic/PAE walks, the two translation caches, invalidation, dirty state, fetch reuse and split faults. Preserve measured implementation invariants. | Open. |
-| E04 | Explain extended representation, exact arithmetic and rounding, special values and the approximation domains. | Open. |
-| E05 | Clarify board, guest TSC and host clock units, deadline dispatch and guest-visible device state. | Open. |
-| E06 | Name saved BIOS frame fields and describe the real-mode boot path and distinct direct kernel entry path. | Open. |
-| E07 | Make host execution and input readiness easier to follow. Keep one machine runner and defer broader launch usability. | Open. |
+| E01 | Name fixed register indices, architectural descriptor fields and address stages selectively. Keep opcode fields visible. | Fixed general-register encodings, CS.D, effective offsets and linear address helpers are named. |
+| E02 | Trace decode through execute, retirement and restart. Explain EIP, the decode cursor, REP continuation and event boundaries. | Added source map and local decode and REP comments. |
+| E03 | Explain classic/PAE walks, the two translation caches, invalidation, dirty state, fetch reuse and split faults. Preserve measured implementation invariants. | Added source map and paging/RMW comments. |
+| E04 | Explain extended representation, exact arithmetic and rounding, special values and the approximation domains. | Described exact ratios, normalization, quantization and x87 exception commitment. Linked the measured approximation bounds. |
+| E05 | Clarify board, guest TSC and host clock units, deadline dispatch and guest-visible device state. | Moved the clock rate constant to the machine and documented all three units. |
+| E06 | Name saved BIOS frame fields and describe the real-mode boot path and distinct direct kernel entry path. | Named FLAGS and saved return registers. NASM reproduced the EDD ROM byte for byte. |
+| E07 | Make host execution and input readiness easier to follow. Keep one machine runner and defer broader launch usability. | Shared host event-wait logic across the real-time and Ethernet idle paths. |
 | D01 | Update current architecture and reproduction references that change in Phase 2. Preserve prior findings, names and results in historical records. Broader documentation consolidation belongs to later phases. | Open. |
 | A09 | After semantic fixes, consolidate into Turtel.x86, SDx86.Machine and SDx86.Host. Move the loader into Host/Boot and retain checks access. Apply the approved solution, firmware, assembly and executable names. | Open. Verify separately with clean Windows and case-sensitive Linux builds, a CPU-library consumer, and both boot paths. |
 | V01 | Preserve independent baselines and add focused scalar counts and flags, x87 state, cached and uncached paging, REP/interrupt interactions, and ATA, NE2000, PIT and RTC boundary checks where existing evidence falls short. | Open. Record commands, fixture identities, first divergences, documented alternatives and skips. Run cumulative Windows and Linux regressions including both clock modes, BusyBox, BIOS/GRUB, persistent ATA and Debian compatibility. |
@@ -90,3 +90,9 @@ Record the production commit and the exact check evidence when closing each find
 
 - `python tests/check-ata-cli.py --rom local/stage2/ata-persistence.bin` and its Ubuntu WSL2 counterpart passed two-sector persistence, incomplete sector and directory rejection, and exclusive open against a second CLI instance. Each safety case left its disposable target unchanged. Linux also rejected a FIFO without blocking and rejected a final-component symlink. The Windows symlink check explicitly skipped because the account lacked link creation privilege.
 - A path check followed by open does not guarantee identity against concurrent replacement within a writable directory. Parent directory links are resolved by the host filesystem. On Unix, the observed exclusive open protects cooperating instances. The Phase 2 contract is an owner-supplied image in a trusted directory. Broader machine/image lifecycle policy remains deferred. No production change was justified by these cases.
+- Safety test and disposition commit `2cd7e03`.
+
+## E01–E07 evidence
+
+- Follow the [instruction path and x87 walkthrough](../ProcessorProfile.md#reading-the-instruction-path), [clock-unit table](../ClockModes.md) and [firmware entry guide](../Stage2Contracts.md#sd-bios-and-boot). These describe the current interpreter, both boot paths and the existing hardware boundaries.
+- Windows Release solution build and 79 directed checks passed. Held-input and deadline wake through the production CLI passed in both clock modes with deterministic TSC 10,412. Assembling the renamed BIOS frame fields with NASM 2.16.01 reproduced the C03 ROM SHA-256 byte for byte.

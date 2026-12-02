@@ -4,14 +4,14 @@ public sealed partial class Processor
 {
     private void ExecutePortIo(byte opcode, int operandBytes, ref uint next)
     {
-        ushort port = opcode < 0xec ? Fetch(ref next) : (ushort)ReadRegister(2, 2);
+        ushort port = opcode < 0xec ? Fetch(ref next) : (ushort)ReadRegister(EdxRegister, 2);
         int width = (opcode & 1) == 0 ? 1 : operandBytes;
         RequireIoPrivilege(port, width);
 
         if ((opcode & 2) == 0)
-            WriteRegister(0, width, ReadPort(port, width));
+            WriteRegister(EaxRegister, width, ReadPort(port, width));
         else
-            WritePort(port, width, ReadRegister(0, width));
+            WritePort(port, width, ReadRegister(EaxRegister, width));
     }
 
     private uint ReadPort(ushort port, int bytes)

@@ -30,7 +30,7 @@ public sealed partial class Processor
 
     private void MultiplyAccumulator(uint source, int bytes, bool signed)
     {
-        uint accumulator = ReadRegister(0, bytes);
+        uint accumulator = ReadRegister(EaxRegister, bytes);
         int width = bytes * 8;
         ulong product;
         bool overflow;
@@ -47,11 +47,11 @@ public sealed partial class Processor
         }
 
         if (bytes == 1)
-            WriteRegister(0, 2, (uint)product);
+            WriteRegister(EaxRegister, 2, (uint)product);
         else
         {
-            WriteRegister(0, bytes, (uint)product);
-            WriteRegister(2, bytes, (uint)(product >> width));
+            WriteRegister(EaxRegister, bytes, (uint)product);
+            WriteRegister(EdxRegister, bytes, (uint)(product >> width));
         }
         SetMultiplyFlags(overflow);
     }
@@ -68,8 +68,8 @@ public sealed partial class Processor
     {
         int width = bytes * 8;
         ulong packed = bytes == 1
-            ? ReadRegister(0, 2)
-            : ReadRegister(0, bytes) | ((ulong)ReadRegister(2, bytes) << width);
+            ? ReadRegister(EaxRegister, 2)
+            : ReadRegister(EaxRegister, bytes) | ((ulong)ReadRegister(EdxRegister, bytes) << width);
         if (source == 0)
             throw new CpuFault(0, null, "Divide by zero.");
 
@@ -102,7 +102,7 @@ public sealed partial class Processor
             remainder = (uint)(packed % source);
         }
 
-        WriteRegister(0, bytes, quotient);
+        WriteRegister(EaxRegister, bytes, quotient);
         WriteRegister(bytes == 1 ? 4 : 2, bytes, remainder);
     }
 }

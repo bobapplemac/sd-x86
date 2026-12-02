@@ -218,10 +218,10 @@ system_service:
 
 .unsupported:
     mov ah, 0x86
-    or word [ss:bp+6], 1
+    or word [ss:bp+INTERRUPT_FLAGS], 1
     jmp .return
 .success:
-    and word [ss:bp+6], 0xfffe
+    and word [ss:bp+INTERRUPT_FLAGS], 0xfffe
 .return:
     pop fs
     pop bp
@@ -244,7 +244,7 @@ clock_service:
     cmp ah, 4
     je .read_date
     mov ah, 0x86
-    or word [ss:bp+6], 1
+    or word [ss:bp+INTERRUPT_FLAGS], 1
     jmp .return
 .read_ticks:
     mov dx, [BDA_TICKS]
@@ -296,7 +296,7 @@ clock_service:
     ret
 .success:
     xor ah, ah
-    and word [ss:bp+6], 0xfffe
+    and word [ss:bp+INTERRUPT_FLAGS], 0xfffe
 .return:
     pop ds
     pop bp

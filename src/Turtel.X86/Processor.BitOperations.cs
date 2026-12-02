@@ -28,8 +28,8 @@ public sealed partial class Processor
         {
             int signedOffset = (int)SignExtend(offset, operandBytes);
             int element = signedOffset >> (operandBytes == 2 ? 4 : 5);
-            uint addressOffset = unchecked(operand.Offset + (uint)(element * operandBytes));
-            operand = operand with { Offset = address32 ? addressOffset : (ushort)addressOffset };
+            uint addressOffset = unchecked(operand.EffectiveOffset + (uint)(element * operandBytes));
+            operand = operand with { EffectiveOffset = address32 ? addressOffset : (ushort)addressOffset };
         }
 
         uint previous = ReadOperand(operand, operandBytes, writeIntent: operation != 4);

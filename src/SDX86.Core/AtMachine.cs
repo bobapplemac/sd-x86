@@ -5,7 +5,7 @@ namespace SDX86.Core;
 /// <summary>Runs one processor and the AT devices on an explicit virtual clock.</summary>
 public sealed class AtMachine
 {
-    public const uint ClockRate = Uart16550A.BoardClockHz;
+    public const uint ClockRate = 1_193_182; // Board ticks per second, at the PIT input rate.
     public const uint TimeStampTicksPerClock = 100;
     public const uint TimeStampRate = ClockRate * TimeStampTicksPerClock;
 

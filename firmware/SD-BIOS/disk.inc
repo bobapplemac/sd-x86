@@ -257,7 +257,7 @@ disk_service:
     jz .invalid
     cmp al, 127
     ja .invalid
-    mov di, [ss:bp-16]             ; caller's BX
+    mov di, [ss:bp+SAVED_BX]             ; caller's BX
     movzx eax, ch
     movzx ebx, cl
     and ebx, 0xc0
@@ -279,9 +279,9 @@ disk_service:
     ja .bad_sector
     imul eax, ebx
     lea eax, [eax + ecx - 1]
-    movzx cx, byte [ss:bp-4]
+    movzx cx, byte [ss:bp+SAVED_AX]
     call ata_read
-    mov [ss:bp-4], cl             ; sectors completed
+    mov [ss:bp+SAVED_AX], cl             ; sectors completed
     jmp .result
 
 .geometry:
@@ -299,16 +299,16 @@ disk_service:
     mov dh, [fs:DISK_HEADS]
     dec dh
     mov dl, 1
-    mov [ss:bp-8], cx
-    mov [ss:bp-12], dx
+    mov [ss:bp+SAVED_CX], cx
+    mov [ss:bp+SAVED_DX], dx
     xor ah, ah
     jmp .success
 
 .extensions:
-    cmp word [ss:bp-16], 0x55aa
+    cmp word [ss:bp+SAVED_BX], 0x55aa
     jne .invalid
-    mov word [ss:bp-16], 0xaa55
-    mov word [ss:bp-8], 1          ; extended disk access
+    mov word [ss:bp+SAVED_BX], 0xaa55
+    mov word [ss:bp+SAVED_CX], 1          ; extended disk access
     mov ah, 0x30
     jmp .success
 
@@ -415,13 +415,13 @@ disk_service:
     jz .success
 .error:
     mov [fs:DISK_LAST_STATUS], ah
-    or word [ss:bp+6], 1
+    or word [ss:bp+INTERRUPT_FLAGS], 1
     jmp .return
 .success:
     mov byte [fs:DISK_LAST_STATUS], 0
-    and word [ss:bp+6], 0xfffe
+    and word [ss:bp+INTERRUPT_FLAGS], 0xfffe
 .return:
-    mov [ss:bp-3], ah
+    mov [ss:bp+SAVED_AH], ah
     pop fs
     pop es
     popad

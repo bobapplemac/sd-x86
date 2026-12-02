@@ -65,7 +65,7 @@ public sealed partial class Processor
 
     private void LoadPackedDecimal(Operand operand)
     {
-        uint address = ResolveOperandAddress(operand, 10, write: false);
+        uint address = ResolveOperandLinearAddress(operand, 10, write: false);
         CheckDataAlignment(address, 10, write: false);
         ulong low = ReadDataValue(address, 8);
         ushort high = (ushort)ReadData(unchecked(address + 8), 2);
@@ -87,7 +87,7 @@ public sealed partial class Processor
     private void StorePackedDecimal(Operand operand)
     {
         const ulong DecimalLimit = 1_000_000_000_000_000_000;
-        uint address = ResolveOperandAddress(operand, 10, write: true);
+        uint address = ResolveOperandLinearAddress(operand, 10, write: true);
         ValidateX87Store(address, 10);
         if (!x87.ReadRegister(0, out Extended80 value))
             return;

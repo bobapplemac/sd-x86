@@ -112,6 +112,7 @@ public sealed partial class Processor
         if ((Cr4 & PhysicalAddressExtension) != 0)
             return WalkPaePages(address, write, user);
 
+        // Classic paging splits the linear address into 10 directory bits, 10 table bits, and 12 offset bits.
         ulong directoryAddress = (Cr3 & ~PageMask) + ((address >> 22) * 4);
         uint directory = (uint)ReadPhysical(directoryAddress, 4);
         if ((directory & Present) == 0)

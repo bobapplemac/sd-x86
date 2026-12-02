@@ -116,7 +116,7 @@ public sealed partial class Processor
         }
         RequireSegmentRange(Cs.Limit, newEip, 1);
         if (errorCode is uint error)
-            registers[4] = PushInterruptFrame(Ss, registers[4], width, supervisor: CurrentPrivilegeLevel < 3, [error]);
+            registers[EspRegister] = PushInterruptFrame(Ss, registers[EspRegister], width, supervisor: CurrentPrivilegeLevel < 3, [error]);
         taskDebugTrap = debug;
         return newEip;
     }

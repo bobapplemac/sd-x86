@@ -7,7 +7,7 @@ public sealed partial class Processor
     private const uint Resume = 1 << 16;
     private const uint Virtual8086 = 1 << 17;
 
-    private uint StackOffset => (Ss.Attributes & 0x4000) != 0 ? registers[4] : (ushort)registers[4];
+    private uint StackOffset => (Ss.Attributes & 0x4000) != 0 ? registers[EspRegister] : (ushort)registers[EspRegister];
 
     private void Push(uint value, int bytes)
     {
@@ -58,7 +58,7 @@ public sealed partial class Processor
 
     private void AdvanceStack(uint amount) => SetStackOffset(unchecked(StackOffset + amount));
 
-    private void SetStackOffset(uint offset) => WriteRegister(4, (Ss.Attributes & 0x4000) != 0 ? 4 : 2, offset);
+    private void SetStackOffset(uint offset) => WriteRegister(EspRegister, (Ss.Attributes & 0x4000) != 0 ? 4 : 2, offset);
 
     private uint NearTarget(uint address, int operandBytes)
     {
@@ -85,7 +85,7 @@ public sealed partial class Processor
     {
         int displacement = FetchRelativeDisplacement(ref next, 1);
         int countBytes = address32 ? 4 : 2;
-        uint count = ReadRegister(1, countBytes);
+        uint count = ReadRegister(EcxRegister, countBytes);
         if (opcode == 0xe3)
         {
             if (count == 0)
@@ -99,7 +99,7 @@ public sealed partial class Processor
         bool zero = (EFlags & Zero) != 0;
         if (count != 0 && (opcode == 0xe2 || zero == (opcode == 0xe1)))
             next = NearTarget(unchecked(next + (uint)displacement), operandBytes);
-        WriteRegister(1, countBytes, count);
+        WriteRegister(EcxRegister, countBytes, count);
     }
 
     private int FetchRelativeDisplacement(ref uint next, int bytes)
@@ -136,10 +136,10 @@ public sealed partial class Processor
 
     private void Leave(int operandBytes)
     {
-        uint frame = (Ss.Attributes & 0x4000) != 0 ? registers[5] : (ushort)registers[5];
+        uint frame = (Ss.Attributes & 0x4000) != 0 ? registers[EbpRegister] : (ushort)registers[EbpRegister];
         uint previousFrame = ReadOperand(new Operand(-1, Segment.Ss, frame), operandBytes);
         SetStackOffset(unchecked(frame + (uint)operandBytes));
-        WriteRegister(5, operandBytes, previousFrame);
+        WriteRegister(EbpRegister, operandBytes, previousFrame);
     }
 
     private void ReturnNear(byte opcode, int operandBytes, ref uint next)
@@ -184,7 +184,7 @@ public sealed partial class Processor
                 : new SegmentState(selector, (uint)selector << 4, 0xffff, 0x9b);
         }
         if (call)
-            registers[4] = PushInterruptFrame(Ss, registers[4], width,
+            registers[EspRegister] = PushInterruptFrame(Ss, registers[EspRegister], width,
                 supervisor: false, [Cs.Selector, next], observeData: true);
         Cs = target;
         return offset;
@@ -215,7 +215,7 @@ public sealed partial class Processor
             case 3 or 5: // CALL / JMP far through memory
                 if (operand.IsRegister)
                     throw new CpuFault(6, null, "An indirect far transfer requires a memory pointer.");
-                uint address = ResolveOperandAddress(operand, operandBytes + 2, write: false);
+                uint address = ResolveOperandLinearAddress(operand, operandBytes + 2, write: false);
                 CheckDataAlignment(address, operandBytes + 2, write: false, boundary: operandBytes);
                 uint offset = ReadData(address, operandBytes);
                 ushort selector = (ushort)ReadData(unchecked(address + (uint)operandBytes), 2);

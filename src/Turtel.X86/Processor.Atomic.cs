@@ -31,7 +31,7 @@ public sealed partial class Processor
         Operand destination = DecodeOperand(modRm, address32, segmentOverride, ref next);
         RequireLockableMemory(destination);
         uint previous = ReadOperand(destination, bytes, writeIntent: true);
-        uint accumulator = ReadRegister(0, bytes);
+        uint accumulator = ReadRegister(EaxRegister, bytes);
         (_, uint flags) = CalculateArithmetic(ArithmeticOperation.Compare, bytes, accumulator, previous);
 
         if (accumulator == previous)
@@ -40,7 +40,7 @@ public sealed partial class Processor
         {
             // A failed comparison still performs the destination write cycle.
             WriteOperand(destination, bytes, previous);
-            WriteRegister(0, bytes, previous);
+            WriteRegister(EaxRegister, bytes, previous);
         }
         EFlags = (EFlags & ~ArithmeticFlags) | flags;
     }
@@ -52,20 +52,20 @@ public sealed partial class Processor
         if (destination.IsRegister || (modRm & 0x38) != 0x08)
             throw new CpuFault(6, null, "CMPXCHG8B needs the /1 memory encoding.");
 
-        uint address = ResolveOperandAddress(destination, 8, write: true);
+        uint address = ResolveOperandLinearAddress(destination, 8, write: true);
         ulong previous = ReadDataValue(address, 8, writeIntent: true);
-        ulong accumulator = registers[0] | ((ulong)registers[2] << 32);
+        ulong accumulator = registers[EaxRegister] | ((ulong)registers[EdxRegister] << 32);
         if (previous == accumulator)
         {
-            ulong replacement = registers[3] | ((ulong)registers[1] << 32);
+            ulong replacement = registers[EbxRegister] | ((ulong)registers[EcxRegister] << 32);
             WriteData(address, 8, replacement);
             EFlags |= Zero;
         }
         else
         {
             WriteData(address, 8, previous);
-            registers[0] = (uint)previous;
-            registers[2] = (uint)(previous >> 32);
+            registers[EaxRegister] = (uint)previous;
+            registers[EdxRegister] = (uint)(previous >> 32);
             EFlags &= ~Zero;
         }
     }

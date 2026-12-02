@@ -4,6 +4,17 @@ public sealed partial class Processor
 {
     private const uint Signature = 0x0610;
 
+    // General-register encodings are shared by opcode and ModR/M register fields.
+    private const int EaxRegister = 0;
+    private const int EcxRegister = 1;
+    private const int EdxRegister = 2;
+    private const int EbxRegister = 3;
+    private const int EspRegister = 4;
+    private const int EbpRegister = 5;
+    private const int EsiRegister = 6;
+    private const int EdiRegister = 7;
+    private const ushort DefaultOperandAndAddressSize32 = 1 << 14; // CS.D
+
     private readonly IPhysicalMemory memory;
     private readonly bool hasStableInstructionReads;
     private readonly IPortBus? ports;
@@ -44,7 +55,7 @@ public sealed partial class Processor
     public void Reset()
     {
         Array.Clear(registers);
-        registers[2] = Signature; // EDX uses encoding index 2.
+        registers[EdxRegister] = Signature;
         Eip = 0xfff0;
         EFlags = 2;
         Halted = false;
@@ -66,6 +77,7 @@ public sealed partial class Processor
     }
 }
 
+/// <summary>A segment selector and the cached base, expanded byte limit, and descriptor attributes.</summary>
 public readonly record struct SegmentState(ushort Selector, uint Base, uint Limit, ushort Attributes);
 
 public readonly record struct DescriptorTable(uint Base, ushort Limit);

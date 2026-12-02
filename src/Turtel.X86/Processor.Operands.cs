@@ -18,7 +18,7 @@ public sealed partial class Processor
         _ => throw new ArgumentOutOfRangeException(nameof(segment))
     };
 
-    private readonly record struct Operand(int Register, Segment Segment = Segment.Default, uint Offset = 0)
+    private readonly record struct Operand(int Register, Segment Segment = Segment.Default, uint EffectiveOffset = 0)
     {
         public bool IsRegister => Register >= 0;
     }
@@ -37,10 +37,10 @@ public sealed partial class Processor
         return new Operand(-1, segment, offset);
     }
 
-    private uint ResolveOperandAddress(Operand operand, int bytes, bool write) =>
-        ResolveSegmentAddress(GetSegment(operand.Segment), operand.Offset, bytes, write, stack: operand.Segment == Segment.Ss);
+    private uint ResolveOperandLinearAddress(Operand operand, int bytes, bool write) =>
+        ResolveSegmentLinearAddress(GetSegment(operand.Segment), operand.EffectiveOffset, bytes, write, stack: operand.Segment == Segment.Ss);
 
-    private uint ResolveSegmentAddress(SegmentState segment, uint offset, int bytes, bool write, bool stack,
+    private uint ResolveSegmentLinearAddress(SegmentState segment, uint offset, int bytes, bool write, bool stack,
         uint limitErrorCode = 0)
     {
         byte faultVector = stack ? (byte)12 : (byte)13;
@@ -73,7 +73,8 @@ public sealed partial class Processor
         if (operand.IsRegister)
             return ReadRegister(operand.Register, bytes);
 
-        uint linear = ResolveOperandAddress(operand, bytes, write: writeIntent);
+        // An RMW's read must already have write permission. Only the store makes the page dirty.
+        uint linear = ResolveOperandLinearAddress(operand, bytes, write: writeIntent);
         return (uint)ReadDataValue(linear, bytes, writeIntent);
     }
 
@@ -85,7 +86,7 @@ public sealed partial class Processor
             return;
         }
 
-        uint linear = ResolveOperandAddress(operand, bytes, write: true);
+        uint linear = ResolveOperandLinearAddress(operand, bytes, write: true);
         WriteData(linear, bytes, value);
     }
 
@@ -156,10 +157,10 @@ public sealed partial class Processor
         if (mode == 0 && rm == 6)
             return (FetchImmediate(ref next, 2), Segment.Ds);
 
-        uint bx = registers[3];
-        uint bp = registers[5];
-        uint si = registers[6];
-        uint di = registers[7];
+        uint bx = registers[EbxRegister];
+        uint bp = registers[EbpRegister];
+        uint si = registers[EsiRegister];
+        uint di = registers[EdiRegister];
         uint offset = rm switch
         {
             0 => bx + si,

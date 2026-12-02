@@ -13,7 +13,7 @@ public sealed partial class Processor
                 if (operand.IsRegister)
                     throw new CpuFault(6, null, "Descriptor table stores require a memory operand.");
                 DescriptorTable table = operation == 0 ? Gdtr : Idtr;
-                uint destination = ResolveOperandAddress(operand, 6, write: true);
+                uint destination = ResolveOperandLinearAddress(operand, 6, write: true);
                 // The base field is a dword following the two-byte limit.
                 CheckDataAlignment(destination, 6, write: true, boundary: 4, fieldOffset: 2);
                 uint storedBase = operandBytes == 2 ? table.Base & 0x00ff_ffff : table.Base;
@@ -23,7 +23,7 @@ public sealed partial class Processor
                 if (operand.IsRegister)
                     throw new CpuFault(6, null, "Descriptor table loads require a memory operand.");
                 RequireRingZero();
-                uint source = ResolveOperandAddress(operand, 6, write: false);
+                uint source = ResolveOperandLinearAddress(operand, 6, write: false);
                 ulong image = ReadDataValue(source, 6);
                 uint tableBase = (uint)(image >> 16);
                 if (operandBytes == 2)
@@ -46,7 +46,7 @@ public sealed partial class Processor
                 if (operand.IsRegister)
                     throw new CpuFault(6, null, "INVLPG requires a memory operand.");
                 RequireRingZero();
-                ResolveOperandAddress(operand, 1, write: false);
+                ResolveOperandLinearAddress(operand, 1, write: false);
                 ClearTranslations();
                 break;
             default:

@@ -13,7 +13,7 @@ public sealed partial class Processor
         if (!operand.IsRegister)
         {
             SegmentState segment = GetSegment(operand.Segment);
-            x87.DataPointer = new X87Pointer(operand.Offset, segment.Selector, unchecked(segment.Base + operand.Offset));
+            x87.DataPointer = new X87Pointer(operand.EffectiveOffset, segment.Selector, unchecked(segment.Base + operand.EffectiveOffset));
         }
     }
 
@@ -38,7 +38,7 @@ public sealed partial class Processor
             }
         }
 
-        uint address = ResolveOperandAddress(operand, image.Length, write: true);
+        uint address = ResolveOperandLinearAddress(operand, image.Length, write: true);
         ValidateX87Store(address, image.Length, wordStride);
         for (int i = 0; i < image.Length; i++)
             WriteData(unchecked(address + (uint)i), 1, image[i]);
@@ -53,7 +53,7 @@ public sealed partial class Processor
     {
         int length = format32 ? 28 : 14;
         Span<byte> image = stackalloc byte[length + (restoreRegisters ? 80 : 0)];
-        uint address = ResolveOperandAddress(operand, image.Length, write: false);
+        uint address = ResolveOperandLinearAddress(operand, image.Length, write: false);
         int wordStride = format32 ? 4 : 2;
         CheckDataAlignment(address, image.Length, write: false, boundary: wordStride);
         for (int i = 0; i < image.Length; i++)

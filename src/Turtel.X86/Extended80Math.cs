@@ -117,6 +117,8 @@ internal static partial class Extended80Math
         return RoundFinite(left.Significand, right.Significand, PowerOf(left) - PowerOf(right), negative, control);
     }
 
+    // The exact finite magnitude is (numerator / denominator) × 2^power.
+    // Choose the precision's binary grid before quantizing, so rounding never depends on host floating point.
     private static X87Result RoundFinite(BigInteger numerator, BigInteger denominator, int power,
         bool negative, ushort control)
     {
@@ -160,6 +162,7 @@ internal static partial class Extended80Math
             return new X87Result(adjusted, (ushort)(Underflow | exceptions), roundedUp);
         }
 
+        // Quantize the exact ratio again on the subnormal grid to avoid double rounding.
         rounded = Quantize(numerator, denominator, power - MinimumExponent + precision - 1,
             negative, rounding, out inexact, out roundedUp);
         if (rounded.GetBitLength() >= precision)

@@ -67,7 +67,7 @@ video_service:
     cmp ah, 0x0f
     je .read_mode
     mov ah, 0x86
-    or word [ss:bp+6], 1
+    or word [ss:bp+INTERRUPT_FLAGS], 1
     jmp .return
 
 .set_mode:
@@ -124,7 +124,7 @@ video_service:
     mov [BDA_CURSOR], dx
     pop dx
 .success:
-    and word [ss:bp+6], 0xfffe
+    and word [ss:bp+INTERRUPT_FLAGS], 0xfffe
 .return:
     pop ds
     pop bp
@@ -158,16 +158,16 @@ keyboard_service:
 .peek_key:
     call .read_if_ready
     jnz .present
-    or word [ss:bp+6], 0x40
+    or word [ss:bp+INTERRUPT_FLAGS], 0x40
     jmp .done
 .present:
     mov al, [fs:KEY_BYTE]
     xor ah, ah
-    and word [ss:bp+6], 0xffbf
+    and word [ss:bp+INTERRUPT_FLAGS], 0xffbf
     jmp .done
 .unsupported:
     mov ah, 0x86
-    or word [ss:bp+6], 1
+    or word [ss:bp+INTERRUPT_FLAGS], 1
 .done:
     pop dx
     pop fs
