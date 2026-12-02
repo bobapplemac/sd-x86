@@ -9,6 +9,7 @@ Read GOAL.md and the documents under docs/ before beginning work. The charter an
 - Maintain separate processor, motherboard, firmware, bootloader and host I/O responsibilities. Turtel must be independently consumable as a managed library. Keep host dependencies outside architectural cores. Prefer established host integration libraries where appropriate; review licenses. Managed C# production CPU/FPU; no native execution of guest instructions, dynamic translation or unsafe performance tricks. BigInteger is permitted.
 - Distinguish documented guarantees, permitted alternatives, undefined behavior and implementation conventions. Do not conflate a test oracle's incidental behavior with a requirement. Advertise only implemented capabilities in qualified configurations. Do not claim full physical Pentium Pro fidelity.
 - Investigate first divergence, preserve regression coverage, never silently skip required tests or alter expected values to hide defects. Record exact evidence, commands, versions, hashes, limitations and unresolved questions. Keep documentation proportional. No arbitrary speed target or optimization campaign; measure descriptively if useful.
+- Run real-time acceptance tests with one emulated guest per physical host. Windows and WSL2 on the same workstation share that host. Deterministic correctness checks may run concurrently where appropriate, outside real-time acceptance runs on that host. Follow the [validation scheduling convention](docs/ValidationStrategy.md#scheduling-qualification-runs).
 
 ## Autonomy and escalation
 

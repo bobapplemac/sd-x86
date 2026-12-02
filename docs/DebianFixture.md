@@ -54,7 +54,9 @@ python3 tests/check-debian-console.py \
   --key "$LOCAL_KEY" --log "$NEW_TRANSCRIPT" --package "$HELLO_DEB" --reboot
 ```
 
-The harness accepts `--clock deterministic` (default) and `--clock realtime`. The network checks bind the stock Debian `ne` module at 300h and IRQ5 and configure 192.0.2.2/30. They exercise IPv4 and ICMP in both directions. The optional SSH checks use ephemeral client keys and verify the two host keys. The independent SSH peer accepts only the test command and client key at 192.0.2.1:2222. The host needs OpenSSH client tools, Python Paramiko and `ping`.
+The harness accepts `--clock deterministic` (default) and `--clock realtime`. Run real-time acceptance with one emulated guest per physical host. [Validation scheduling convention](ValidationStrategy.md#scheduling-qualification-runs)
+
+The network checks bind the stock Debian `ne` module at 300h and IRQ5 and configure 192.0.2.2/30. They exercise IPv4 and ICMP in both directions. The optional SSH checks use ephemeral client keys and verify the two host keys. The independent SSH peer accepts only the test command and client key at 192.0.2.1:2222. The host needs OpenSSH client tools, Python Paramiko and `ping`.
 
 ### Host-side test deadlines
 
