@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sd-x86</AssemblyName>
+    <RootNamespace>SDx86.Host</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SDx86.Machine/SDx86.Machine.csproj" />
+  </ItemGroup>
+</Project>

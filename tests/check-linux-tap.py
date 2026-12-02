@@ -25,7 +25,7 @@ def main():
     if {name for _, name in socket.if_nameindex()} != {"lo", options.tap}:
         parser.error("Run the TAP test inside an unconnected namespace with only loopback and the selected TAP")
     root = pathlib.Path(__file__).resolve().parents[1]
-    cli = options.cli or root / "src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll"
+    cli = options.cli or root / "src/SDx86.Host/bin/Release/net10.0/sd-x86.dll"
     mac = bytes.fromhex("02 53 44 58 38 36")
     payload = bytes(range(60 - 15))
     incoming = mac + bytes.fromhex("02 00 00 00 00 01 88 b5 5a") + payload

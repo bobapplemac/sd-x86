@@ -45,7 +45,7 @@ def guest_command(args):
 
 class StartupTimeline:
     markers = {
-        "firmware-post": re.compile(rb"SD-BIOS POST"),
+        "firmware-post": re.compile(rb"SD(?:x86)?-BIOS POST"),
         "grub-ready": re.compile(rb"SDX86_GRUB_SERIAL_READY"),
         "kernel-log": re.compile(rb"Linux version [0-9]"),
         "init": re.compile(rb"Run /init as init process"),

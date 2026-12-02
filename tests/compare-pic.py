@@ -51,7 +51,7 @@ def main():
 
     root = pathlib.Path(__file__).resolve().parents[1]
     fixture = root / "tests" / "fixtures" / "pic-registers.txt"
-    checks = options.checks or root / "tests/SDX86.Checks/bin/Release/net10.0/SDX86.Checks.dll"
+    checks = options.checks or root / "tests/SDx86.Checks/bin/Release/net10.0/SDx86.Checks.dll"
     observed = subprocess.check_output([options.dotnet, str(checks), "--pic-snapshot", str(fixture)], text=True)
     actual = json.loads(observed)
     reference = qemu_snapshot(options, fixture)

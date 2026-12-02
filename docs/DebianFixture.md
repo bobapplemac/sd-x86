@@ -33,10 +33,10 @@ Use an isolated Linux root session for the offline build. The output directory m
 sudo unshare --mount --propagation private --net --uts --pid --fork --mount-proc -- \
   bash tools/build-debian-disk.sh "$BOOTSTRAP" "$PACKAGE_TARBALL" "$KERNEL_DEB" \
   "$GRUB_MODULES" "$GRUB_MKIMAGE" "$OUTPUT"
-nasm -f bin -Wall -Werror -I firmware/SD-BIOS/ firmware/SD-BIOS/sd-bios.asm -o "$ROM"
+nasm -f bin -Wall -Werror -I firmware/SDx86-BIOS/ firmware/SDx86-BIOS/sd-x86-bios.asm -o "$ROM"
 dotnet build SDX86.slnx -c Release
 cp "$OUTPUT/bookworm-i386.img" "$DISPOSABLE_DISK"
-dotnet src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll --bios "$ROM" --disk "$DISPOSABLE_DISK"
+dotnet src/SDx86.Host/bin/Release/net10.0/sd-x86.dll --bios "$ROM" --disk "$DISPOSABLE_DISK"
 ```
 
 The fixture composes a gzip initramfs with `pata_legacy`, `ata_piix`, `sd_mod` and `ext4`. The first driver binds the SD-X86 legacy ATA channel. The second driver lets the same disk boot on the QEMU PC reference. GRUB uses the ext4 UUID, COM1 and the normal initramfs entry. The ext4 build disables the `metadata_csum_seed` and `orphan_file` features for GRUB compatibility. The system enables a stock serial getty and disables password and root SSH authentication. Use the fixture's generated local console credential and keep it outside transcripts. There is no stock kernel configuration or source delta.
@@ -49,7 +49,7 @@ Use `tests/check-debian-console.py` to boot a new writable copy of the golden di
 
 ```sh
 python3 tests/check-debian-console.py \
-  --cli src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll --bios "$ROM" \
+  --cli src/SDx86.Host/bin/Release/net10.0/sd-x86.dll --bios "$ROM" \
   --disk "$OUTPUT/bookworm-i386.img" --copy "$NEW_DISPOSABLE_DISK" \
   --key "$LOCAL_KEY" --log "$NEW_TRANSCRIPT" --package "$HELLO_DEB" --reboot
 ```

@@ -102,7 +102,7 @@ def main():
     parser.add_argument("--qemu-data")
     options = parser.parse_args()
     root = pathlib.Path(__file__).resolve().parents[1]
-    cli = options.cli or root / "src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll"
+    cli = options.cli or root / "src/SDx86.Host/bin/Release/net10.0/sd-x86.dll"
     with tempfile.TemporaryDirectory() as directory:
         work = pathlib.Path(directory)
         rom = options.rom or work / "persistence.bin"

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Turtel.x86/Turtel.x86.csproj" />
+  </ItemGroup>
+</Project>

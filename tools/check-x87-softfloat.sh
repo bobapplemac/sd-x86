@@ -2,7 +2,7 @@
 # Compile the independent reference outside the production process.
 set -euo pipefail
 if [[ $# != 2 ]]; then
-    echo "Usage: $0 OUTPUT_DIRECTORY PATH_TO_SDX86.Checks.dll" >&2
+    echo "Usage: $0 OUTPUT_DIRECTORY PATH_TO_SDx86.Checks.dll" >&2
     exit 2
 fi
 

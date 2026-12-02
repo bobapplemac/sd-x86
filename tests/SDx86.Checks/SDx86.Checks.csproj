@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SDx86.Machine/SDx86.Machine.csproj" />
+    <ProjectReference Include="../../src/SDx86.Host/SDx86.Host.csproj" />
+  </ItemGroup>
+</Project>

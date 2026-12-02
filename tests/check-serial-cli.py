@@ -40,7 +40,7 @@ def main():
         parser.error("--check-input-failure requires Linux")
 
     root = pathlib.Path(__file__).resolve().parents[1]
-    cli = options.cli or root / "src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll"
+    cli = options.cli or root / "src/SDx86.Host/bin/Release/net10.0/sd-x86.dll"
     source = root / "tests/fixtures/serial-echo.asm"
     with tempfile.TemporaryDirectory() as directory:
         rom = options.rom or pathlib.Path(directory) / "echo.bin"

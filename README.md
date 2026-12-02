@@ -1,4 +1,4 @@
-# SD-X86
+# SD-x86
 
 Software-Defined x86 Computer: a human-readable, architecturally faithful implementation of a minimalist PC-compatible computer in C# and .NET 10, powered initially by the Turtel 686, an independent scalar i686-compatible processor from Turtle Integration Labs.
 
@@ -9,7 +9,7 @@ This is an educational reference implementation, not a physical Pentium Pro simu
 ## Initial milestones
 
 1. Linux 6.1 and BusyBox boot directly from RAM, with an interactive serial console.
-2. Debian 12 i386 boots from a persistent ATA disk using original SD-BIOS firmware and conventional BIOS GRUB, with serial console and Ethernet networking. Stock packages are preferred; enabling unmodified legacy drivers through kernel configuration is permitted.
+2. Debian 12 i386 boots from a persistent ATA disk using original SDx86-BIOS firmware and conventional BIOS GRUB, with serial console and Ethernet networking. Stock packages are preferred; enabling unmodified legacy drivers through kernel configuration is permitted.
 
 Future work may introduce earlier Turtel x86 processor profiles and additional PC peripherals. These are not part of the initial assignment.
 
@@ -17,9 +17,11 @@ CPUID vendor: `TurtelInside`. License: MIT. Initial hosts: Windows x64 and Linux
 
 ## Status
 
-Stages 1 and 2 are provisionally qualified on Windows x64 and Ubuntu x64 under WSL2. The direct loader boots Linux 6.1.175 and BusyBox 1.36.1 to an interactive serial shell. SD-BIOS cold-boots stock Debian 12 i386 through packaged GRUB and persistent ATA PIO on both hosts. Stock Debian passed IPv4, ICMP and authenticated SSH in both directions over private Linux TAP and native Windows TAP-Windows6. Windows also passed independent Ethernet frame exchange and TAP handle reuse. Final owner source acceptance remains pending.
+Stages 1 and 2 are provisionally qualified on Windows x64 and Ubuntu x64 under WSL2. The direct loader boots Linux 6.1.175 and BusyBox 1.36.1 to an interactive serial shell. SDx86-BIOS cold-boots stock Debian 12 i386 through packaged GRUB and persistent ATA PIO on both hosts. Stock Debian passed IPv4, ICMP and authenticated SSH in both directions over private Linux TAP and native Windows TAP-Windows6. Windows also passed independent Ethernet frame exchange and TAP handle reuse. Final owner source acceptance remains pending.
 
-Build and run the directed checks with `dotnet run -c Release --project tests/SDX86.Checks`. See the [engineering log](docs/EngineeringLog.md) for fixture and reference checks and the [qualification matrix](docs/QualificationMatrix.md) for gate status.
+Build and run the directed checks with `dotnet run -c Release --project tests/SDx86.Checks`. See the [engineering log](docs/EngineeringLog.md) for fixture and reference checks and the [qualification matrix](docs/QualificationMatrix.md) for gate status.
+
+`SDx86.slnx` contains three production projects. `Turtel.x86` is the standalone processor library, `SDx86.Machine` models the motherboard, and `SDx86.Host` provides the CLI and direct kernel loader. NASM builds the separate SDx86-BIOS ROM as `sd-x86-bios.bin`. The host app names are `sd-x86.exe` on Windows and `sd-x86` on Linux. [Source audit register](docs/reviews/Consolidated-Source-Audit.md)
 
 The [performance records](docs/Performance.md) include the initial and timing baselines. The [execution performance record](docs/ExecutionPerformance.md) covers the subsequent paging, memory and interrupt work and its cumulative qualification.
 

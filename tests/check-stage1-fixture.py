@@ -135,7 +135,7 @@ def main():
     parser.add_argument("--qemu-cpu", default="pentium2")
     parser.add_argument("--qemu-data")
     parser.add_argument("--bios")
-    parser.add_argument("--cli", type=pathlib.Path, help="Use the built SDX86.Cli.dll instead of QEMU")
+    parser.add_argument("--cli", type=pathlib.Path, help="Use the built sd-x86.dll instead of QEMU")
     parser.add_argument("--dotnet", default="dotnet")
     parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     parser.add_argument("--initrd", type=pathlib.Path, help="Boot with an alternate initrd archive")

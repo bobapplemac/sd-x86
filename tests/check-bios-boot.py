@@ -66,19 +66,19 @@ def main():
     if options.require_shell and not options.grub_disk:
         parser.error("--require-shell requires --grub-disk")
     root = pathlib.Path(__file__).resolve().parents[1]
-    options.cli = options.cli or root / "src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll"
+    options.cli = options.cli or root / "src/SDx86.Host/bin/Release/net10.0/sd-x86.dll"
     if options.log_directory:
         options.log_directory.mkdir(parents=True, exist_ok=True)
 
-    post = b"SD-BIOS POST"
-    boot_drive = b"SD-BIOS boot drive 80h"
+    post = b"SDx86-BIOS POST"
+    boot_drive = b"SDx86-BIOS boot drive 80h"
     with tempfile.TemporaryDirectory() as directory:
         work = pathlib.Path(directory)
-        boot(options, name="bios-no-disk", disk=None, memory="48M", markers=[post, b"SD-BIOS no ATA disk"])
+        boot(options, name="bios-no-disk", disk=None, memory="48M", markers=[post, b"SDx86-BIOS no ATA disk"])
         bad = work / "bad.img"
         bad.write_bytes(bytes(512))
         boot(options, name="bios-bad-signature", disk=bad, memory="48M",
-             markers=[post, b"SD-BIOS invalid boot signature"])
+             markers=[post, b"SDx86-BIOS invalid boot signature"])
         services = work / "services.img"
         if options.service_disk:
             shutil.copyfile(options.service_disk, services)

@@ -246,7 +246,7 @@ def main():
     options = parser.parse_args()
 
     root = pathlib.Path(__file__).resolve().parents[1]
-    checks = options.checks or root / "tests" / "SDX86.Checks" / "bin" / "Release" / "net10.0" / "SDX86.Checks.dll"
+    checks = options.checks or root / "tests" / "SDx86.Checks" / "bin" / "Release" / "net10.0" / "SDx86.Checks.dll"
     if options.all:
         if options.halted_eip is not None or options.serial or options.fault_resume_image:
             parser.error("Single-ROM options cannot be used with --all")

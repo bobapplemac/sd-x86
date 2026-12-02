@@ -3,7 +3,7 @@
 # headers, or supply include paths via C_INCLUDE_PATH and the library via MPFR_LIBS.
 set -euo pipefail
 if [[ $# != 2 ]]; then
-    echo "Usage: $0 OUTPUT_DIRECTORY PATH_TO_SDX86.Checks.dll" >&2
+    echo "Usage: $0 OUTPUT_DIRECTORY PATH_TO_SDx86.Checks.dll" >&2
     exit 2
 fi
 

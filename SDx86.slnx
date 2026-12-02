@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Turtel.x86/Turtel.x86.csproj" />
+  <Project Path="src/SDx86.Machine/SDx86.Machine.csproj" />
+  <Project Path="src/SDx86.Host/SDx86.Host.csproj" />
+  <Project Path="tests/SDx86.Checks/SDx86.Checks.csproj" />
+</Solution>

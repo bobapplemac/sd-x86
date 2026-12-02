@@ -1,5 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="../SDX86.Core/SDX86.Core.csproj" />
-  </ItemGroup>
-</Project>

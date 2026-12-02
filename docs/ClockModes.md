@@ -9,7 +9,7 @@ The CLI accepts `--clock deterministic` and `--clock realtime` for both the dire
 | Host Stopwatch tick | A unit of the host monotonic timer at `Stopwatch.Frequency`. The realtime runner scales elapsed host ticks to nominal TSC units, independently of writes to the guest TSC. |
 
 ```sh
-dotnet src/SDX86.Cli/bin/Release/net10.0/SDX86.Cli.dll \
+dotnet src/SDx86.Host/bin/Release/net10.0/sd-x86.dll \
   --kernel "$KERNEL" --initrd "$INITRD" --append "console=ttyS0,115200" --clock realtime
 ```
 

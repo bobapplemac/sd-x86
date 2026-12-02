@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../src/SDX86.Core/SDX86.Core.csproj" />
-    <ProjectReference Include="..\..\src\SDX86.Boot\SDX86.Boot.csproj" />
-  </ItemGroup>
-</Project>
