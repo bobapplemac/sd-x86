@@ -23,6 +23,15 @@ artifacts/linux-x64/sd-x86 --bios artifacts/bios/sd-x86-bios.bin \
 
 The BusyBox disk loads a RAM filesystem. Use `--kernel` and `--initrd` with its `bzImage` and `initramfs.cpio.gz` for optional direct boot. Files written to BusyBox during a session reside in RAM. The Debian profiles mount a writable ext4 root filesystem. Shut down a guest cleanly before closing the host executable or reusing the disk.
 
+The [Bookworm i386 package reference](guest-profiles/debian-bookworm-packages.tsv) lists the 182 shared Debian packages and versions from the pinned 2026-11-23 snapshot. The `debian-stock` manifest adds `linux-image-6.1.0-47-686-pae-unsigned` version `6.1.170-3`. The packaged `installed-packages.txt` files carry the complete lists for each image. [Builder inputs and provenance](Build.md#container-builds)
+
+| Resolved configuration | SHA-256 |
+|---|---|
+| BusyBox profile Linux | `513fe28784fb4273c251a9a49846c799fbc3d8935e3cb0095dd87f56752d717f` |
+| BusyBox applets | `8caf4a7107eb2e98ed9aa26493929a37781b7235e4e86c957b758035b2ed2f6c` |
+| Debian stock kernel | `61c9c9570175f7d142bfd7a579135ecf169befb8183e9e2860a17a3d81f9959a` |
+| Tailored Debian kernel | `1c1fbf8a96bc9911bc0f69ba8d06bdcbf315cbaef31dda6601c1ae614cf4d301` |
+
 ## Login and networking
 
 The profiles use the public lab account `root` with password `turtel`. The BIOS boot command above leaves the machine offline. Attach a dedicated host-only adapter with `--network tap:INTERFACE` on Linux or `--network tap-windows:GUID` on Windows. Configure the guest interface with `ip link set eth0 up` and `ip addr add 192.0.2.2/30 dev eth0`. Use `telnet 192.0.2.2` for all three profiles or `ssh root@192.0.2.2` for either Debian profile. Telnet sends passwords and session contents in cleartext. Keep these public-credential images on an isolated lab network. [Linux TAP configuration](DebianFixture.md#linux-tap) · [Windows TAP configuration](DebianFixture.md#native-windows-tap)
