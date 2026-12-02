@@ -23,6 +23,67 @@ internal static class UartChecks
             "Only the last frame completing can set TEMT.");
     }
 
+    public static void FifoTransmitInterruptTiming()
+    {
+        var ports = new AtPortBus(new BoardMemory(2));
+        ports.Write(0x21, 1, 0xef);
+        ports.Write(0x3fb, 1, 0x83);
+        ports.Write(0x3f8, 1, 1);
+        ports.Write(0x3fb, 1, 3); // 115200 baud, 8N1.
+        ports.Write(0x3fc, 1, 8); // OUT2 routes the UART output to IRQ4.
+        ports.Write(0x3fa, 1, 1);
+        ports.Write(0x3f9, 1, 2);
+        AcknowledgeTransmitInterrupt(); // Enabling FIFO mode has an immediate initial notification.
+
+        ports.Write(0x3f8, 1, (byte)'A');
+        Require(ports.NextEvent == 94 && ports.Read(0x3fa, 1) == 0xc1 &&
+            ports.Read(0x3fd, 1) == 0x20 && !ports.Pic.InterruptPending,
+            "An empty FIFO can report THRE while the transmit interrupt is still delayed.");
+        ports.AdvanceTo(93);
+        Require(!ports.Pic.InterruptPending, "IRQ4 must wait through the start and data bits.");
+        ports.AdvanceTo(94);
+        AcknowledgeTransmitInterrupt();
+        Require(ports.Read(0x3fd, 1) == 0x20 && !ports.TryReadSerialOutput(out _),
+            "The transmit interrupt precedes completion of the character.");
+
+        ports.Write(0x3f8, 1, (byte)'B');
+        ports.Write(0x3f8, 1, (byte)'C');
+        ports.AdvanceTo(208);
+        AcknowledgeTransmitInterrupt(); // Two bytes queued together suppress the delay.
+        Require(ports.NextEvent == 312 && ports.Read(0x3fd, 1) == 0x20,
+            "The last queued character still has to finish shifting.");
+        ports.AdvanceTo(312);
+        Require(ports.Read(0x3fd, 1) == 0x60, "TEMT only asserts after the last stop bit.");
+
+        ports.Write(0x3f8, 1, (byte)'D');
+        ports.Write(0x3f9, 1, 0);
+        ports.Write(0x3f9, 1, 2);
+        Require(!ports.Pic.InterruptPending, "Toggling IER must not bypass a scheduled delay.");
+        ports.Write(0x3fa, 1, 0);
+        Require(ports.Pic.InterruptPending && ports.Pic.Acknowledge() == 0x0c && ports.Read(0x3fa, 1) == 2,
+            "Changing FIFO mode resets the delay and reports empty immediately.");
+
+        var uart = ConfiguredUart();
+        uart.Write(2, 1);
+        uart.Write(1, 2);
+        Require(uart.Read(2) == 0xc2, "The FIFO enable interrupt must be pending.");
+        uart.Write(0, (byte)'A');
+        uart.Write(0, (byte)'B');
+        uart.AdvanceTo(94);
+        Require(uart.Read(2) == 0xc1 && uart.NextEvent == 104, "Refilling the FIFO cancels its old empty deadline.");
+        uart.AdvanceTo(104);
+        Require(uart.Read(2) == 0xc1 && uart.NextEvent == 198, "A single queued byte starts a fresh delay.");
+        uart.AdvanceTo(198);
+        Require(uart.Read(2) == 0xc2, "The second empty deadline must notify the guest.");
+
+        void AcknowledgeTransmitInterrupt()
+        {
+            Require(ports.Pic.InterruptPending && ports.Pic.Acknowledge() == 0x0c &&
+                ports.Read(0x3fa, 1) == 0xc2, "A transmit-empty notification must reach IRQ4 and IIR.");
+            ports.Write(0x20, 1, 0x20);
+        }
+    }
+
     public static void ReceiveFifoAndTimeout()
     {
         var uart = ConfiguredUart();

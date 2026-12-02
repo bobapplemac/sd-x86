@@ -31,10 +31,12 @@ public sealed class Uart16550A
     private bool overrun;
     private bool receiveHeadErrorsRead;
     private bool transmitterPending = true;
+    private bool queuedTransmitPair;
     private byte shiftingByte;
     private bool shiftingBreak;
     private ulong now;
     private ulong? transmitCompleteAt;
+    private ulong? transmitInterruptAt;
     private ulong? receiveTimeoutAt;
 
     public bool InterruptPending => InterruptId != NoInterrupt;
@@ -46,11 +48,13 @@ public sealed class Uart16550A
         get
         {
             ulong? receiveEvent = receiveTimeoutAt > now && receive.Count < receiveTrigger ? receiveTimeoutAt : null;
-            if (transmitCompleteAt is null)
-                return receiveEvent;
-            if (receiveEvent is null)
-                return transmitCompleteAt;
-            return Math.Min(receiveEvent.Value, transmitCompleteAt.Value);
+            ulong? next = transmitCompleteAt;
+            if (receiveEvent is ulong receiveDeadline && (next is null || receiveDeadline < next))
+                next = receiveDeadline;
+            if ((interruptEnable & 2) != 0 && transmitInterruptAt is ulong interruptDeadline &&
+                (next is null || interruptDeadline < next))
+                next = interruptDeadline;
+            return next;
         }
     }
 
@@ -110,12 +114,15 @@ public sealed class Uart16550A
                 break;
             case 0:
                 transmitterPending = false;
+                transmitInterruptAt = null;
                 if (transmit.Count < BufferCapacity)
                     transmit.Enqueue((byte)(value & ((1 << DataBits) - 1)));
+                if (transmit.Count >= 2)
+                    queuedTransmitPair = true;
                 StartTransmitter();
                 break;
             case 1:
-                if ((interruptEnable & 2) == 0 && (value & 2) != 0 && transmit.Count == 0)
+                if ((interruptEnable & 2) == 0 && (value & 2) != 0 && transmit.Count == 0 && transmitInterruptAt is null)
                     transmitterPending = true;
                 interruptEnable = (byte)(value & 0x0f);
                 break;
@@ -162,6 +169,11 @@ public sealed class Uart16550A
                 hostOutput.Enqueue(shiftingBreak ? (byte)0 : shiftingByte);
             StartTransmitter();
         }
+        if (transmitInterruptAt <= tick)
+        {
+            transmitInterruptAt = null;
+            transmitterPending = true;
+        }
         now = tick;
     }
 
@@ -173,8 +185,16 @@ public sealed class Uart16550A
 
         shiftingBreak = (lineControl & 0x40) != 0;
         transmitCompleteAt = checked(now + duration);
-        if (transmit.Count == 0)
+        if (transmit.Count != 0)
+            return;
+
+        // The FIFO can be empty in LSR before its IRQ. Queueing two bytes together
+        // bypasses the delay on the next empty transition.
+        if (fifo && !queuedTransmitPair)
+            transmitInterruptAt = checked(now + CharacterTicks(includeStop: false));
+        else
             transmitterPending = true;
+        queuedTransmitPair = false;
     }
 
     private void StoreReceivedByte(byte value, byte errors)
@@ -192,9 +212,9 @@ public sealed class Uart16550A
         RestartReceiveTimeout();
     }
 
-    private ulong CharacterTicks()
+    private ulong CharacterTicks(bool includeStop = true)
     {
-        int stopHalfBits = (lineControl & 4) == 0 ? 2 : DataBits == 5 ? 3 : 4;
+        int stopHalfBits = !includeStop ? 0 : (lineControl & 4) == 0 ? 2 : DataBits == 5 ? 3 : 4;
         int parityHalfBits = (lineControl & 8) != 0 ? 2 : 0;
         int halfBits = 2 + DataBits * 2 + parityHalfBits + stopHalfBits;
         const uint halfBitsPerSecond = 230_400;
@@ -264,6 +284,8 @@ public sealed class Uart16550A
         if (discardBothFifos || (fifo && (value & 4) != 0))
         {
             transmit.Clear();
+            queuedTransmitPair = false;
+            transmitInterruptAt = null;
             transmitterPending = true;
         }
         RestartReceiveTimeout();

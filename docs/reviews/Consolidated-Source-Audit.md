@@ -17,7 +17,7 @@ The Phase 2 assignment governs the dispositions below. The two original audits r
 | C01 | Quiet NaN loses precedence to a denormal operand in x87 arithmetic | Corrected. Classify NaNs before signaling arithmetic operand denormals, including IEEE memory sources normalized during decoding. | Windows Release checks and existing independent vectors passed. See C01 evidence below. |
 | C02 | Linux loader uses the payload entry as the initialization address | Corrected. Compute the aligned initialization address independently and use its extent when validating RAM and initrd placement. | Windows Release checks and pinned deterministic BusyBox boot passed. See C02 evidence below. |
 | C03 | INT 13h advertises the EDD fixed-disk subset but omits services | Confirmed by source and EDD specification. Investigate completing the advertised subset with existing PIO. Record any owner decision that remains. | Check capability response, all advertised functions, partial transfers and official GRUB boot. |
-| C04 | UART FIFO transmit-empty interrupt arrives early | Confirmed by the Codex register probe. Correction pending. | Check IIR, LSR and IRQ4 at the delay boundary, refill and mode transitions, serial wake and echo in both clock modes. |
+| C04 | UART FIFO transmit-empty interrupt arrives early | Corrected. Schedule the delayed IRQ separately from the LSR empty status and last stop bit. | Windows and Linux WSL2 managed, serial and halted-wake checks passed. See C04 evidence below. |
 
 ## Readability, organization and qualification
 
@@ -71,3 +71,9 @@ Record the production commit and the exact check evidence when closing each find
 - `tests/check-serial-cli.py --check-input-failure` uses a disposable Linux directory as stdin. With the UART unprogrammed and a running guest, the retained baseline timed out after 10 seconds. The updated CLI reports a serial-input diagnostic and exits with status 1 in both clock modes. The ordinary redirected echo and shutdown case passed on Windows and Ubuntu WSL2 in both modes.
 - `tests/check-serial-wakeup.py` passed on Ubuntu WSL2 in both modes against the retained CLI. The deterministic IRQ4 timestamp remained 10,412. Interactive Ctrl+] and injected failure during an already halted wait have yet to be replayed.
 - The Ubuntu 24.04 WSL2 Release solution build with SDK 10.0.401 passed, as did all 78 directed groups and the `compare-real-mode.py --all` ROM matrix with NASM 2.16.01 and QEMU 8.2.2. This run also covers the A01 and A07 processor changes and the C01, C02 and A02 managed regressions.
+- Production correction commit `74d0bce`.
+
+## C04 evidence
+
+- `FifoTransmitInterruptTiming` reproduced the early IIR/IRQ4 notification before the fix. At 115200 baud and 8N1, the corrected model presents LSR.THRE as the FIFO empties, raises the delayed interrupt at board tick 94, and completes the frame at tick 104. Two simultaneously queued bytes bypass the delay. The check covers IRQ4 routing, IER changes, FIFO mode changes, refill and TEMT. The existing character-mode check also passed. The device uses whole board ticks and treats the configured stop interval as the excluded part of the character time. [TI PC16550D, §§8.4.1 and 8.6.3](https://www.mouser.com/datasheet/2/405/pc16550d-443503.pdf#page=16)
+- Release builds and 79 managed groups passed on Windows x64 and Ubuntu 24.04 WSL2 with SDK 10.0.401. Windows also ran the final additional pending-deadline cancellation assertions and COM1 echo in both clock modes with `tests/check-serial-cli.py --rom local/serial-echo.bin`. The halted `check-serial-wakeup.py` comparison passed in both modes on both hosts with deterministic TSC 10,412.

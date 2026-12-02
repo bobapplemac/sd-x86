@@ -125,6 +125,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(InterruptChecks.ByteAndWidePortIo), InterruptChecks.ByteAndWidePortIo),
     (nameof(ControlTransferChecks.LoadsLocalAndTaskDescriptors), ControlTransferChecks.LoadsLocalAndTaskDescriptors),
     (nameof(UartChecks.DivisorAndTransmitTiming), UartChecks.DivisorAndTransmitTiming),
+    (nameof(UartChecks.FifoTransmitInterruptTiming), UartChecks.FifoTransmitInterruptTiming),
     (nameof(UartChecks.ReceiveFifoAndTimeout), UartChecks.ReceiveFifoAndTimeout),
     (nameof(UartChecks.SerialLoopbackAndIrqRouting), UartChecks.SerialLoopbackAndIrqRouting),
     (nameof(AtaChecks.ResetIdentifyAndIrqAcknowledgment), AtaChecks.ResetIdentifyAndIrqAcknowledgment),
