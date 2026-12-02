@@ -6,7 +6,7 @@ The Phase 2 assignment governs the dispositions below. The two original audits r
 
 | ID | Finding | Disposition and status | Validation and commit |
 |---|---|---|---|
-| A01 | Code descriptor privilege versus presence fault order | Open. Resolve separately for interrupts and call gates against historical P6 rules. Correct confirmed cases. | Assert vector, selector and EXT error code, saved EIP and isolated failure cases. |
+| A01 | Code descriptor privilege versus presence fault order | Corrected for protected interrupt and call gates and for RETF/IRETD. Preserve the later position of VM86-specific target restrictions. | Windows Release checks passed, including external EXT and saved EIP. See A01 evidence below. |
 | A02 | RTC advancement can exceed the host calendar range | Corrected. The board's century extension cycles from the end of year 9999 to the beginning of year 0001. The alarm and calendar share the same rollover. | Windows Release calendar, leap day and alarm tests passed. See A02 evidence below. |
 | A03 | Serial producer faults can disappear in the runner | Open. Propagate failures through active and halted execution while preserving EOF and cancellation behavior. | Inject a read failure and replay redirected EOF, console exit and halted cancellation. |
 | A04 | Fixed NE2000 station address | Deferred to Phase 5 networking. Retain the isolated fixture address in Phase 2. | Networking milestone owns multi-machine identity and reset persistence. |
@@ -52,3 +52,9 @@ Record the production commit and the exact check evidence when closing each find
 
 - `RtcCalendarWrapPreservesAlarm` programs the terminal date through CMOS registers. Before the fix the alarm scan threw `ArgumentOutOfRangeException`. After the fix the directed check passed over a one-second advance with alarm IRQ disabled and a four-second advance with it enabled. Reading status C confirms the midnight alarm and update latches in both cases. The existing leap-day, UIP and SET-mode test also passed.
 - Windows x64, .NET SDK 10.0.401. `dotnet run --project tests/SDX86.Checks -c Release --no-restore` passed 76 groups. The year-0001 rollover is a board convention for the modeled Gregorian range. The Motorola calendar year field itself has two digits, and the PC assigns a separate CMOS century byte. [Motorola MC146818A data sheet](https://www.scs.stanford.edu/23wi-cs212/pintos/specs/mc146818a.pdf#page=12) · [IBM 5170 RTC/CMOS map](https://www.manualslib.com/manual/945823/Ibm-5170.html?page=67)
+- Production correction commit `3166bb6`.
+
+## A01 evidence
+
+- The Pentium Pro operation sequences specify the target privilege check before presence for CALL and JMP through a gate, protected interrupt and trap gates, RETF and IRETD. The additional VM86 handler restrictions follow presence. [Pentium Pro manual, CALL](https://kib.kiev.ua/x86docs/Intel/PentiumPro/242691-001.pdf#page=249) · [INT](https://kib.kiev.ua/x86docs/Intel/PentiumPro/242691-001.pdf#page=421) · [IRET](https://kib.kiev.ua/x86docs/Intel/PentiumPro/242691-001.pdf#page=436) · [JMP](https://kib.kiev.ua/x86docs/Intel/PentiumPro/242691-001.pdf#page=447) · [RET](https://kib.kiev.ua/x86docs/Intel/PentiumPro/242691-001.pdf#page=540)
+- `CodeTransferChecksPrivilegeBeforePresence` reproduced #NP instead of #GP for the combined CALL fault. After the fix it covered both invalid conditions and each in isolation for all five instruction forms. An external NMI case verified #GP with EXT set and the interrupted EIP in the frame. `dotnet run --project tests/SDX86.Checks -c Release --no-restore` passed 77 groups on Windows x64 with SDK 10.0.401. Independent ROM comparisons and Linux qualification remain pending.

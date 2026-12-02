@@ -22,6 +22,7 @@ public sealed partial class Processor
         bool conforming = (code.Attributes & 4) != 0;
         if (codePrivilege > oldPrivilege || (!call && !conforming && codePrivilege != oldPrivilege))
             throw new CpuFault(13, SelectorErrorCode(selector, external: false), "The call gate target's privilege is invalid.");
+        RequireTransferCodePresent(code);
         RequireSegmentRange(code.Limit, offset, 1);
 
         int newPrivilege = conforming ? oldPrivilege : codePrivilege;
@@ -91,6 +92,7 @@ public sealed partial class Processor
         bool conforming = (code.Attributes & 4) != 0;
         if (newPrivilege < oldPrivilege || (conforming ? descriptorPrivilege > newPrivilege : descriptorPrivilege != newPrivilege))
             throw new CpuFault(13, SelectorErrorCode(selector, external: false), "The return code segment's privilege is invalid.");
+        RequireTransferCodePresent(code);
         RequireSegmentRange(code.Limit, offset, 1);
         return code;
     }

@@ -131,10 +131,12 @@ public sealed partial class Processor
         int oldPrivilege = CurrentPrivilegeLevel;
         SegmentState target = ReadTransferCode(codeSelector, out uint descriptorAddress, external);
         int descriptorPrivilege = (target.Attributes >> 5) & 3;
-        uint codeError = ((uint)codeSelector & 0xfffc) | (external ? 1u : 0u);
-        if (descriptorPrivilege > oldPrivilege ||
-            (fromVirtual8086 && (descriptorPrivilege != 0 || (target.Attributes & 4) != 0)))
+        uint codeError = SelectorErrorCode(codeSelector, external);
+        if (descriptorPrivilege > oldPrivilege)
             throw new CpuFault(13, codeError, "The interrupt handler's code privilege is invalid.");
+        RequireTransferCodePresent(target, external);
+        if (fromVirtual8086 && (descriptorPrivilege != 0 || (target.Attributes & 4) != 0))
+            throw new CpuFault(13, codeError, "A virtual-8086 interrupt requires a nonconforming ring-0 handler.");
         RequireSegmentRange(target.Limit, offset, 1);
 
         int privilege = (target.Attributes & 4) != 0 ? oldPrivilege : descriptorPrivilege;
@@ -245,9 +247,14 @@ public sealed partial class Processor
         SegmentState code = DecodeDescriptor(selector, ReadDescriptorValue(descriptorAddress));
         if ((code.Attributes & 0x18) != 0x18)
             throw new CpuFault(13, error, "The control transfer's selector does not name a code segment.");
-        if ((code.Attributes & 0x80) == 0)
-            throw new CpuFault(11, error, "The control transfer's code segment is not present.");
         return code;
+    }
+
+    // Each transfer checks its own privilege rules before checking the target's presence.
+    private static void RequireTransferCodePresent(SegmentState code, bool external = false)
+    {
+        if ((code.Attributes & 0x80) == 0)
+            throw new CpuFault(11, SelectorErrorCode(code.Selector, external), "The control transfer's code segment is not present.");
     }
 
     private (SegmentState Stack, uint Pointer) ReadInterruptStack(int privilege, bool external)

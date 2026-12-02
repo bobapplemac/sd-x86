@@ -77,6 +77,68 @@ internal static class ControlTransferChecks
         Require(processor.GeneralRegisters[3] == 0x7856_3412, "The data read must use the new segment base.");
     }
 
+    public static void CodeTransferChecksPrivilegeBeforePresence()
+    {
+        (string Name, byte[] Instruction)[] transfers =
+        [
+            ("CALL gate", [0x9a, 0, 0, 0, 0, 0x28, 0]),
+            ("JMP gate", [0xea, 0, 0, 0, 0, 0x28, 0]),
+            ("INT 30h", [0xcd, 0x30]),
+            ("RETF", [0xcb]),
+            ("IRETD", [0xcf])
+        ];
+        foreach ((string name, byte[] instruction) in transfers)
+        {
+            CheckFault(name, instruction, access: 0x7a, vector: 13); // DPL 3 and absent
+            CheckFault(name, instruction, access: 0xfa, vector: 13); // DPL 3 and present
+            CheckFault(name, instruction, access: 0x1a, vector: 11); // DPL 0 and absent
+        }
+        CheckFault("NMI", [], access: 0x7a, vector: 13, external: true);
+
+        static void CheckFault(string name, byte[] instruction, byte access, byte vector, bool external = false)
+        {
+            var board = new BoardMemory(2);
+            var gdt = new byte[48];
+            BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(16), 0x00cf_9b00_0000_ffff);
+            BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(24), 0x00cf_9300_0000_ffff);
+            BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(32), 0x00cf_0000_0000_ffff | ((ulong)access << 40));
+            board.LoadRam(0x8000, gdt);
+            board.LoadRam(0x8028, [0, 0, 0x20, 0, 0, 0x8c, 0x10, 0]); // Call gate to 20h.
+            board.LoadRam(0x25000, [0x87, 1, 0, 0x60, 2, 0]); // IDTR at 26000h.
+            board.LoadRam(0x26180, [0, 0, 0x20, 0, 0, 0x8e, 0x10, 0]);
+            board.LoadRam(0x20000, [0, 0, 0x10, 0, 0x20, 0, 0, 0, 2, 0, 0, 0]);
+            board.LoadRam(0x100000, [0x0f, 1, 0x1d, 0, 0x50, 2, 0, .. instruction]); // LIDT, then transfer.
+            var cpu = new Processor(board);
+            uint[] registers = [0, 0, 0, 0, 0x20000, 0, 0, 0];
+            cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 47), 0x10, 0x18, 0x100000, registers);
+            cpu.Step();
+
+            if (external)
+            {
+                board.LoadRam(0x26010, [0, 0, 0x20, 0, 0, 0x8e, 0x10, 0]); // NMI gate to the faulty target.
+                board.LoadRam(0x26068, [0, 1, 0x10, 0, 0, 0x8e, 0x10, 0]); // #GP handler.
+                Require(cpu.DeliverNonMaskableInterrupt() && cpu.Eip == 0x100100 &&
+                    board.ReadByte(0x1fff0) == 0x21 && board.ReadByte(0x1fff4) == 7,
+                    "NMI delivery failure must save #GP with EXT set and the interrupted EIP.");
+                return;
+            }
+
+            uint restart = cpu.Eip;
+            try
+            {
+                cpu.ExecuteInstruction();
+                throw new InvalidOperationException($"{name} should reject the target code segment.");
+            }
+            catch (CpuFault fault)
+            {
+                Require(fault.Vector == vector && fault.PushedErrorCode == 0x20,
+                    $"{name} with access {access:X2} delivered vector {fault.Vector}, expected {vector} with selector 20h.");
+                Require(cpu.Eip == restart && cpu.Cs.Selector == 0x10 && cpu.GeneralRegisters[4] == 0x20000,
+                    $"{name} must preserve the instruction and stack on a descriptor fault.");
+            }
+        }
+    }
+
     public static void LoadsLocalAndTaskDescriptors()
     {
         var board = new BoardMemory(2);
