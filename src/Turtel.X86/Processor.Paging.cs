@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Turtel.X86;
 
 public sealed partial class Processor
@@ -228,8 +230,17 @@ public sealed partial class Processor
             return;
         }
 
-        ulong physical = linear;
-        if ((Cr0 & PagingEnable) != 0 && !TryTranslateWrite(linear, supervisor, out physical))
+        if ((Cr0 & PagingEnable) == 0)
+            WritePhysical(linear, bytes, value);
+        else
+            WritePagedStore(linear, bytes, value, supervisor);
+    }
+
+    // Keep the paged lookup's address temporary out of the unpaged store path.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WritePagedStore(uint linear, int bytes, ulong value, bool supervisor)
+    {
+        if (!TryTranslateWrite(linear, supervisor, out ulong physical))
             physical = TranslateAndMarkDirty(linear, supervisor);
         WritePhysical(physical, bytes, value);
     }
