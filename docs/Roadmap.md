@@ -1,0 +1,137 @@
+# SD-x86 — Approved v1.0 roadmap
+
+Turtle Integration Labs | 2 December 2026 | Revision 2
+
+Owner approved the roadmap in conversation. This document records the agreed direction; the naming and three-project consolidation below are approved; other directory layout, target spelling and implementation choices remain proposed conventions to reconcile with the repository. No release authorization is implied.
+
+Baseline: production `f6fd9c5d2060d22527d23e9d60794b1ef32ef63b`; reported handoff `7419ae7418e6cb45051304f34a5676664ba413b4`. Real-time Debian provisionally qualified on Windows x64 and Ubuntu WSL2 with two supported timeout adjustments. Preserve original fixture and qualification evidence.
+
+## Standing requirements
+
+- MIT original C#/.NET 10 functional i686 educational implementation; actual guest-executed NASM SDx86-BIOS.
+- Correctness, exceptional human readability, simplicity and educational value. No further optimization unless separately authorized; correct demonstrated defects.
+- Windows and Linux x64 first-class. Offline runtime needs no SDK/runtime installation, Docker, WSL, Make, TAP setup or elevation; normal OS libraries may be required.
+- Three guest profiles: `busybox` minimal Linux/BusyBox; `debian-stock` official Debian 12 i386 kernel with required timeout tweaks; `debian` recommended optimized Debian 12 with tailored kernel/configuration. Keep original unmodified-timeout fixture internally.
+- Fixed educational credentials `root` / `turtel`; no mandatory SSH keys. Serial and Telnet on all profiles; SSH on Debian, BusyBox SSH optional. Unique SSH host keys per installed machine. Offline default; documented cleartext/default credential risks. Require deliberate acknowledgement for LAN exposure; consider requiring changed password before bridged operation (owner decision).
+- GNU Make build frontend, default help. Docker canonical guest/BIOS build environment, no native Windows image-builder requirement. Native Bash and PowerShell launch/network scripts. No large binary blobs in Git; binary release artifacts permitted with upstream licensing and corresponding-source compliance.
+- Self-contained single-file host Release builds, embedded first-party managed PDBs. Preserve JIT, disable trimming/AOT/R2R initially. Native runtime extraction may occur.
+- No CI priority. Final human source acceptance and release publication reserved to owner.
+
+## Approved names and source organization
+
+| Component | Name |
+|---|---|
+| Product / repository | SD-x86 / `sd-x86` |
+| Manufacturer | Turtle Integration Labs |
+| Processor / ISA / CPUID vendor | Turtel 686 / i686 / `TurtelInside` |
+| Solution | `SDx86.slnx` |
+| CPU library | `Turtel.x86` |
+| Machine library | `SDx86.Machine` |
+| Host executable project | `SDx86.Host` |
+| Regression executable | `SDx86.Checks` |
+| Firmware / ROM | SDx86-BIOS / `sd-x86-bios.bin` |
+| Distributed executables | `sd-x86.exe` / `sd-x86` |
+
+```
+src/
+  Turtel.x86/
+  SDx86.Machine/
+  SDx86.Host/
+    Boot/LinuxBoot.cs
+firmware/SDx86-BIOS/
+tests/SDx86.Checks/
+```
+
+Consolidate the existing direct Linux loader into the host project; keep it as an optional engineering/diagnostic capability, accessible to regression tests. Retain CPU, machine and host boundaries. Prefer conventional reset-vector firmware boot for all three public profiles, including BusyBox (recommendation to confirm during profile work; retain existing direct-boot qualification). Update namespaces, project references, scripts, firmware banner, current documentation and expected outputs; preserve historical records. Handle Windows case-only renames and verify Linux case sensitivity. No new architecture or framework is required.
+
+## Phase 1 — Independent audit
+- [ ] Review CPU, MMU/TLB, x87, peripheral timing, BIOS, host integration, test evidence, readability.
+- [ ] Obtain second independent Codex review and reconcile findings.
+- [ ] Approve prioritized correction and readability scope.
+Gate: agreed review findings. See separate source audit.
+
+## Phase 2 — Source refinement
+- [ ] Correct confirmed defects with focused regression tests.
+- [ ] Implement approved project consolidation and naming (A09), preserving test access and both boot paths.
+- [ ] Improve architectural names, comments and straightforward structure; avoid gratuitous abstraction.
+- [ ] Document performance invariants and limitations; preserve historical qualification.
+- [ ] Cumulative affected regression and independent comparisons on both platforms.
+Gate: owner-approved source baseline suitable for reference manual.
+
+## Phase 3 — Repository/build
+- [ ] Consolidate current docs and archive chronological evidence; update AGENTS/GOAL scope.
+- [ ] Root Makefile with `make help` (default), `all`, `build`, `publish`, `publish-win`, `publish-linux`, `bios`, `busybox`, `debian-stock`, `debian`, `images`, `test`, `package`, `clean` (proposed names).
+- [ ] Thin Make orchestration; actual portable build logic in reusable scripts.
+- [ ] Checked-in Windows/Linux publish profiles; embedded PDBs across first-party assemblies.
+- [ ] Containerized NASM and image builds with pinned dependencies, authenticated upstream inputs, checksums, manifests, bind-mounted caches, clean rebuild; avoid privileged containers when practical.
+- [ ] Git-ignored `artifacts/` contains only consumable final products; `.build/` contains intermediates/downloads; `machines/` stores writable guest disks. Clean never deletes user machines.
+Gate: documented clean build reproduces existing binaries and profiles.
+
+Proposed final artifact tree:
+```
+artifacts/
+  win-x64/sd-x86.exe
+  linux-x64/sd-x86
+  bios/sd-x86-bios.bin
+  busybox/bzImage
+  busybox/initramfs.cpio.gz
+  debian-stock/disk.img
+  debian/disk.img
+  release/
+```
+
+## Phase 4 — Guest profiles
+- [ ] Consolidate existing BusyBox and official-kernel Debian image builders, preserving provenance.
+- [ ] Stock profile uses qualified 300s serial-device and 180s login deadlines, plus necessary user-facing configuration.
+- [ ] Measure official non-PAE kernel independently.
+- [ ] Tailor optimized kernel to single CPU, minimal hardware, built-in required drivers; investigate no initramfs, compression, timer, memory, service startup, and expensive crypto initialization without weakening security.
+- [ ] Preserve Debian userspace/package manager, authentication and general-purpose operation. No source patches without owner authorization.
+- [ ] Configure fixed credentials and remote access; verify boot offline in both clock modes.
+- [ ] Measure boot, login, shell, compile and memory against stock. No arbitrary speed threshold.
+Gate: three reproducible, qualified profiles on unchanged machine.
+
+## Phase 5 — Networking
+- [ ] `none` default (NIC absent); disconnected NIC if straightforward.
+- [ ] Native Windows TAP-Windows6 and Linux TUN/TAP host-only setup.
+- [ ] Bridged mode on supported interfaces; explicit physical adapter selection; document Wi-Fi limitations and possible host connectivity interruption.
+- [ ] NAT desired where practical; investigate Windows supported facilities and Linux routing/NAT without mandatory WSL/Hyper-V runtime.
+- [ ] Safe idempotent setup/teardown, track only owned resources; unique per-machine MAC and SSH host keys.
+- [ ] Verify serial, ICMP, Telnet and password SSH as applicable; explicit network exposure warnings.
+Gate: offline usage and supported network modes independently usable, no accidental exposure or unrelated host changes.
+
+## Phase 6 — End-user tooling
+- [ ] Bash/PowerShell launch scripts for three profiles; clear CLI help/diagnostics.
+- [ ] Safe writable disk creation from pristine artifacts; graceful shutdown and host exit documentation.
+- [ ] Test actual standalone executables outside source tree and without SDK/WSL/Docker/TAP/elevation for offline usage.
+Gate: new user extracts release and logs in using instructions alone.
+
+## Phase 7 — Public documentation
+- [ ] README: purpose, current status, quick start, profiles, Turtel 686 architecture, minimal motherboard, clock modes, networking, make help, performance and limitations, licensing.
+- [ ] Detailed build, networking, troubleshooting, architecture and qualification guides.
+- [ ] Preserve historical evidence separately; consistent current architectural terms.
+- [ ] Review upstream licensing, corresponding-source and distribution requirements.
+Gate: verified documentation for actual commands and current scope.
+
+## Phase 8 — Final acceptance
+- [ ] Clean container rebuild of BIOS and all guest profiles.
+- [ ] Native Windows without WSL/Docker/TAP for offline operation; native bare-metal Linux outside WSL2.
+- [ ] Test exact packaged single-file binaries, all profiles, both clock modes, authentication, storage, supported networking, shutdown and persistence.
+- [ ] Final readability and correctness review; document untested combinations and residual uncertainties.
+Gate: owner accepts exact revision/artifacts.
+
+## Phase 9 — v1.0
+- [ ] Prepare win-x64 and linux-x64 host archives, separate BIOS and three compressed guest artifacts.
+- [ ] SHA256SUMS, manifests, provenance, applicable source/licensing materials; verify archives.
+- [ ] Owner explicitly approves tag and GitHub release; no large binaries in Git history.
+
+## Phase 10 — Companion reference manual (after v1.0)
+Working title: *How an x86 PC Boots: From the reset vector to the first Linux shell*.
+- [ ] Pin released source revision and audience.
+- [ ] Explain minimal PC, CPU state/decoding, segmentation, protection, paging/PAE/TLB, exceptions, x87, motherboard buses/devices, reset, BIOS, MBR, GRUB, kernel, userspace and login.
+- [ ] Each chapter: architectural problem, actual source implementation, diagrams, reference documentation, runnable experiment and expected observations.
+- [ ] Distinguish functional model from physical timing/electrical/microarchitectural reproduction.
+- [ ] Technical review and publication.
+
+Deferred: older CPU profiles, Turtel 64, MIPS/RISC-V, NativeAOT, C port, FPGA, recursive Turtels, CI infrastructure.
+
+**Correctness is a requirement. Simplicity is a virtue. Readability is a deliverable. Performance is a discovery.**
