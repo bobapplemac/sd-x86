@@ -111,6 +111,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(PagingChecks.WriteTranslationInvalidationRestoresDirtyTracking), PagingChecks.WriteTranslationInvalidationRestoresDirtyTracking),
     (nameof(PagingChecks.PageProtectionAndSplitStoreRestart), PagingChecks.PageProtectionAndSplitStoreRestart),
     (nameof(PagingChecks.SplitReadModifyWriteAfterWriteProtectChange), PagingChecks.SplitReadModifyWriteAfterWriteProtectChange),
+    (nameof(PagingChecks.RepeatedPortInputRestartsAfterPageFault), PagingChecks.RepeatedPortInputRestartsAfterPageFault),
     (nameof(PagingChecks.InstructionFetchChecksEachPageAndInvalidation), PagingChecks.InstructionFetchChecksEachPageAndInvalidation),
     (nameof(PagingChecks.InstructionStableBusStillWalksBetweenInstructions), PagingChecks.InstructionStableBusStillWalksBetweenInstructions),
     (nameof(PagingChecks.AddressDecodingChangeInvalidatesReadTranslations), PagingChecks.AddressDecodingChangeInvalidatesReadTranslations),

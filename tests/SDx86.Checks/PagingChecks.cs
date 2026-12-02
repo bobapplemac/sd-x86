@@ -130,6 +130,35 @@ internal static class PagingChecks
         }
     }
 
+    public static void RepeatedPortInputRestartsAfterPageFault()
+    {
+        var input = new CountingInputPort();
+        (BoardMemory board, Processor cpu) = StartPaged(
+        [
+            0xbf, 0xff, 0x0f, 0x40, 0, // MOV EDI,400FFFh
+            0xb9, 2, 0, 0, 0,          // MOV ECX,2
+            0xba, 0x71, 0, 0, 0,       // MOV EDX,71h
+            0xf3, 0x6c                 // REP INSB
+        ], ports: input);
+        Write32(board, 0x1004, 0x3003);
+        Write32(board, 0x3000, 0x0030_0003);
+        for (int step = 0; step < 3; step++)
+            cpu.Step();
+        uint restart = cpu.Eip;
+        cpu.Step();
+        Require(cpu.Eip == restart && cpu.GeneralRegisters[1] == 1 && cpu.GeneralRegisters[7] == 0x401000 &&
+            board.ReadByte(0x30_0fff) == 1 && input.Reads == 1, "The first input byte must retire on its own boundary.");
+        ExpectFault(cpu, 0x401000, 2);
+        Require(cpu.Eip == restart && cpu.GeneralRegisters[1] == 1 && cpu.GeneralRegisters[7] == 0x401000,
+            "The failed REP element must preserve its restart address, index and count.");
+        // Intel permits issuing the port read before a destination page fault.
+        Require(input.Reads == 2, "This implementation issues the port read before validating the store.");
+        Write32(board, 0x3004, 0x0050_0003);
+        cpu.Step();
+        Require(cpu.Eip == restart + 2 && cpu.GeneralRegisters[1] == 0 && board.ReadByte(0x50_0000) == 3 &&
+            board.ReadByte(0x30_0fff) == 1, "Retry must complete only the pending element with a fresh port read.");
+    }
+
     public static void InstructionFetchChecksEachPageAndInvalidation()
     {
         (BoardMemory board, Processor cpu) = StartPaged([0xe9, 0, 0, 0, 0]);
@@ -380,7 +409,22 @@ internal static class PagingChecks
         public void WriteByte(ulong address, byte value) => board.WriteByte(address, value);
     }
 
-    private static (BoardMemory Board, Processor Cpu) StartPaged(byte[] payload, bool pse = false, bool cacheReads = true)
+    private sealed class CountingInputPort : IPortBus
+    {
+        public uint Reads { get; private set; }
+
+        public uint Read(ushort port, int bytes)
+        {
+            Require(port == 0x71 && bytes == 1, "The fixture expects byte access to its one port.");
+            return ++Reads;
+        }
+
+        public void Write(ushort port, int bytes, uint value) =>
+            throw new InvalidOperationException("The input fixture does not accept port writes.");
+    }
+
+    private static (BoardMemory Board, Processor Cpu) StartPaged(byte[] payload, bool pse = false, bool cacheReads = true,
+        IPortBus? ports = null)
     {
         var board = new BoardMemory(8);
         byte[] gdt = new byte[48];
@@ -403,7 +447,7 @@ internal static class PagingChecks
         board.LoadRam(0x10_0000u + (uint)setup.Length, payload);
         Write32(board, 0x1000, 0x2003);
         Write32(board, 0x2400, 0x0010_0003); // Identity-map the instruction page.
-        var cpu = new Processor(cacheReads ? board : new InstructionStableBus(board));
+        var cpu = new Processor(cacheReads ? board : new InstructionStableBus(board), ports);
         cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 47), 0x10, 0x18, 0x10_0000, new uint[8]);
         for (int step = 0; step < 6; step++)
             cpu.Step();
