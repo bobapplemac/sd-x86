@@ -96,6 +96,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(SystemChecks.InvalidAndUnavailableOpcodes), SystemChecks.InvalidAndUnavailableOpcodes),
     (nameof(LinuxBootLayout), LinuxBootLayout),
     (nameof(LinuxBootRejectsInvalidInputs), LinuxBootRejectsInvalidInputs),
+    (nameof(LinuxBootValidatesRuntimePlacement), LinuxBootValidatesRuntimePlacement),
     (nameof(LinuxBootProtectedEntry), LinuxBootProtectedEntry),
     (nameof(ControlTransferChecks.RepeatedMovePreservesPartialProgress), ControlTransferChecks.RepeatedMovePreservesPartialProgress),
     (nameof(ControlTransferChecks.ReloadsProtectedModeGdtAndSegment), ControlTransferChecks.ReloadsProtectedModeGdtAndSegment),
@@ -485,9 +486,7 @@ static void LinuxBootLayout()
     Equal(0xefbe_addeUL, ReadLittleEndian(board, result.InstructionPointer, 4));
 
     var fallbackBoard = new BoardMemory(8);
-    result = LinuxBoot.Load(fallbackBoard, image, [], "");
-    Equal(0x20_0000u, result.InstructionPointer);
-    Equal(0UL, ReadLittleEndian(fallbackBoard, zeroPage + 0x218, 8));
+    Throws<InvalidDataException>(() => LinuxBoot.Load(fallbackBoard, image, [], ""));
 
     image[0x234] = 0;
     result = LinuxBoot.Load(board, image, [], "");
@@ -536,6 +535,7 @@ static void LinuxBootProtectedEntry()
 static void LinuxBootRejectsInvalidInputs()
 {
     byte[] image = TestKernelImage();
+    BinaryPrimitives.WriteUInt64LittleEndian(image.AsSpan(0x258), 0x20_0000);
     var board = new BoardMemory(8);
     board.WriteByte(0x10000, 0x5a);
     Throws<InvalidDataException>(() => LinuxBoot.Load(board, image.AsSpan(0, 0x200), [], ""));
@@ -550,6 +550,29 @@ static void LinuxBootRejectsInvalidInputs()
     board.WriteByte(0x9ffff, 0x5a);
     Throws<ArgumentOutOfRangeException>(() => board.LoadRam(0x9ffff, [0x22, 0x33]));
     Equal((byte)0x5a, board.ReadByte(0x9ffff));
+}
+
+static void LinuxBootValidatesRuntimePlacement()
+{
+    byte[] image = TestKernelImage();
+    var board = new BoardMemory(16) { A20Enabled = false };
+    board.WriteByte(0x10000, 0x5a);
+    BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x260), 0xc0_0000);
+    Throws<InvalidDataException>(() => LinuxBoot.Load(board, image, [], ""));
+    Equal((byte)0x5a, board.ReadByte(0x10000));
+    Equal(false, board.A20Enabled);
+
+    // A preferred address above 8 MiB rounds up to 10 MiB. A 6 MiB footprint
+    // then fits exactly, with no room for an initrd above it.
+    BinaryPrimitives.WriteUInt64LittleEndian(image.AsSpan(0x258), 0x80_0001);
+    BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x260), 0x60_0000);
+    Throws<InvalidDataException>(() => LinuxBoot.Load(board, image, [0x70], ""));
+    Equal((byte)0x5a, board.ReadByte(0x10000));
+    Equal(false, board.A20Enabled);
+    Equal(0x20_0000u, LinuxBoot.Load(board, image, [], "").InstructionPointer);
+
+    BinaryPrimitives.WriteUInt64LittleEndian(image.AsSpan(0x258), ulong.MaxValue);
+    Throws<InvalidDataException>(() => LinuxBoot.Load(board, image, [], ""));
 }
 
 static byte[] TestKernelImage()

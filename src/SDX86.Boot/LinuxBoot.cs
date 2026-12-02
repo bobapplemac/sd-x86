@@ -57,7 +57,11 @@ public static class LinuxBoot
             ulong required = Math.Max((ulong)payload.Length, initSize);
             if ((preferred & (alignment - 1)) == 0 && FitsExtendedRam(preferred, required, board.RamEnd))
                 entry = preferred;
-            runtime = entry;
+
+            // Linux rounds up the larger of the load and preferred addresses for initialization.
+            runtime = Math.Max(entry, preferred);
+            if (runtime <= board.RamEnd)
+                runtime = AlignUp(runtime, alignment);
         }
 
         if (!FitsExtendedRam(entry, (ulong)payload.Length, board.RamEnd) ||
