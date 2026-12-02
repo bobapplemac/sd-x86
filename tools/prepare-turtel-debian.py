@@ -1,4 +1,4 @@
-"""Derive the Turtel real-time configuration from the qualified Debian disk."""
+"""Prepare a Debian timeout profile from the qualified stock disk."""
 
 import argparse
 import hashlib
@@ -9,11 +9,10 @@ import struct
 import subprocess
 import tempfile
 
+from debian_timeouts import DROP_IN, LOGIN_DEFS, PROFILE_TIMEOUTS, UNIT_DIR, device_drop_in, login_defs_with_timeout
+
 
 STOCK_SHA256 = "706406e76cc9ac5dac2b5c027a78a2320258ed75e005c470368c450ac6a608de"
-UNIT_DIR = "/etc/systemd/system/dev-ttyS0.device.d"
-DROP_IN = UNIT_DIR + "/90-serial-job-timeout.conf"
-LOGIN_DEFS = "/etc/login.defs"
 
 
 def digest(path):
@@ -47,9 +46,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stock", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--login-timeout", type=int, default=180)
+    parser.add_argument("--profile", choices=PROFILE_TIMEOUTS, default="turtel-realtime",
+                        help="Guest timeout profile (default: historical turtel-realtime)")
+    parser.add_argument("--login-timeout", type=int, help="Override the chosen profile's guest login deadline")
     args = parser.parse_args()
-    if args.login_timeout <= 60:
+    device_timeout, login_timeout = PROFILE_TIMEOUTS[args.profile]
+    if args.login_timeout is not None:
+        login_timeout = args.login_timeout
+    if login_timeout <= 60:
         parser.error("--login-timeout must exceed the stock 60-second deadline")
     if args.output.exists() or digest(args.stock) != STOCK_SHA256:
         parser.error("use the qualified stock image and a fresh output path")
@@ -74,13 +78,12 @@ def main():
         if not all(originals.values()):
             raise RuntimeError("A protected fixture file could not be read")
         login = debugfs(partition, f"cat {LOGIN_DEFS}")
-        edited, count = re.subn(rb"(?m)^([ \t]*LOGIN_TIMEOUT[ \t]+)60(?=[ \t]*(?:#|$))",
-                                lambda match: match[1] + str(args.login_timeout).encode(), login)
-        if count != 1 or debugfs(partition, f"cat {DROP_IN}"):
-            raise RuntimeError("Expected the stock login deadline and no device drop-in")
+        edited = login_defs_with_timeout(login, login_timeout)
+        if debugfs(partition, f"cat {DROP_IN}"):
+            raise RuntimeError("Expected no device timeout drop-in in the stock disk")
         drop_in = scratch / "device.conf"
         login_file = scratch / "login.defs"
-        drop_in.write_bytes(b"[Unit]\nJobRunningTimeoutSec=300s\n")
+        drop_in.write_bytes(device_drop_in(device_timeout))
         login_file.write_bytes(edited)
         debugfs(partition, f"mkdir {UNIT_DIR}", write=True)
         debugfs(partition, f"rm {LOGIN_DEFS}", write=True)
@@ -96,9 +99,9 @@ def main():
             shutil.copyfileobj(root, image, 4 * 1024 * 1024)
         if digest(args.stock) != STOCK_SHA256:
             raise RuntimeError("Stock reference digest changed")
-        print(f"LOGIN_TIMEOUT=60 -> {args.login_timeout}")
-        print("dev-ttyS0.device JobRunningTimeoutSec=300s")
-        print(f"Turtel fixture SHA-256 {digest(args.output)}")
+        print(f"LOGIN_TIMEOUT=60 -> {login_timeout}")
+        print(f"dev-ttyS0.device JobRunningTimeoutSec={device_timeout}s")
+        print(f"{args.profile} image SHA-256 {digest(args.output)}")
 
 
 if __name__ == "__main__":

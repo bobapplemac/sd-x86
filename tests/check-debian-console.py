@@ -105,10 +105,11 @@ class SerialLoginFailure(RuntimeError):
 
 
 class Serial:
-    def __init__(self, guest, log, password, timeline=None):
+    def __init__(self, guest, log, password, command_timeout, timeline=None):
         self.guest = guest
         self.log = log
         self.password = password
+        self.command_timeout = command_timeout
         self.chunks = queue.Queue()
         self.pending = bytearray()
         self.authenticating = False
@@ -129,10 +130,13 @@ class Serial:
         deadline = time.monotonic() + timeout
         try:
             while marker not in self.pending:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RuntimeError(f"Host deadline of {timeout} s expired awaiting {marker!r}")
                 try:
-                    chunk = self.chunks.get(timeout=max(0, deadline - time.monotonic()))
+                    chunk = self.chunks.get(timeout=remaining)
                 except queue.Empty:
-                    raise RuntimeError("Timed out awaiting " + repr(marker)) from None
+                    raise RuntimeError(f"Host deadline of {timeout} s expired awaiting {marker!r}") from None
                 if chunk is None:
                     raise RuntimeError("Guest exited before " + repr(marker))
                 self.pending.extend(chunk)
@@ -160,13 +164,13 @@ class Serial:
         self.guest.stdin.write(text + b"\r")
         self.guest.stdin.flush()
 
-    def run(self, shell, timeout=1800):
+    def run(self, shell):
         token = uuid.uuid4().hex
         marker = ("\r\nDONE_" + token + "_").encode()
         wrapped = shell + "; rc=$?; printf '\\n%s%s_%s\\n' DONE_ " + token + ' "$rc"'
         self.send(wrapped.encode("ascii"))
-        output = self.await_text(marker, timeout)
-        status = self.await_text(b"\n", timeout).strip()
+        output = self.await_text(marker, self.command_timeout)
+        status = self.await_text(b"\n", self.command_timeout).strip()
         if status != b"0":
             raise RuntimeError("Guest command failed with status " + repr(status))
         return output
@@ -185,7 +189,8 @@ def check_ssh(serial):
         host_key = keys / "host"
         host_client = keys / "client"
         for key in (host_key, host_client):
-            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key],
+                           check=True, timeout=serial.command_timeout)
 
         guest_host = public_key(serial.run("cat /etc/ssh/ssh_host_ed25519_key.pub"))
         known_hosts = keys / "known_hosts"
@@ -200,7 +205,7 @@ def check_ssh(serial):
             ["ssh", "-F", os.devnull, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
              "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known_hosts}",
              "-i", host_client, "sdx86@192.0.2.2", "test \"$(id -un)\" = sdx86 && echo SDX86_SSH_GUEST"],
-            timeout=1800)
+            timeout=serial.command_timeout)
         if output.strip() != b"SDX86_SSH_GUEST":
             raise RuntimeError("Expected the command result from the guest OpenSSH server")
         print("PASS independent host OpenSSH authenticated to the Debian guest", flush=True)
@@ -214,13 +219,20 @@ def check_ssh(serial):
         with subprocess.Popen([sys.executable, peer_script, host_key, guest_client],
                               stdout=subprocess.PIPE) as peer:
             try:
-                if peer.stdout.readline().strip() != b"Ready isolated SSH peer":
+                ready = queue.Queue()
+                threading.Thread(target=lambda: ready.put(peer.stdout.readline()), daemon=True).start()
+                try:
+                    greeting = ready.get(timeout=serial.command_timeout)
+                except queue.Empty:
+                    raise RuntimeError("Host deadline expired awaiting SSH peer startup") from None
+                if greeting.strip() != b"Ready isolated SSH peer":
                     raise RuntimeError("The independent SSH server did not listen")
                 serial.run("test \"$(ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes"
                            " -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/tmp/sdx86-peer-host"
                            " -p 2222 -i /tmp/sdx86-peer sdx86-lab@192.0.2.1 sdx86-peer-check)\""
                            " = SDX86_INDEPENDENT_PEER")
-                if peer.wait(timeout=30) or peer.stdout.readline().strip() != b"PASS independent SSH server authenticated 192.0.2.2":
+                if (peer.wait(timeout=serial.command_timeout)
+                        or peer.stdout.readline().strip() != b"PASS independent SSH server authenticated 192.0.2.2"):
                     raise RuntimeError("Expected the independently verified SSH peer result")
                 print("PASS Debian guest OpenSSH authenticated to the independent SSH peer", flush=True)
             finally:
@@ -239,7 +251,7 @@ def authenticate_serial(serial, password, timeout, retry_once):
         submitted = time.monotonic()
         serial.send(password)
         try:
-            serial.await_text(b"root@sdx86-bookworm:~#", min(timeout, 300) if retry_once else timeout,
+            serial.await_text(b"root@sdx86-bookworm:~#", timeout,
                               rejections=rejections if retry_available else (*rejections, b"Login timed out"))
         except SerialLoginFailure as error:
             if not retry_available or error.marker != login_prompt:
@@ -258,7 +270,7 @@ def measure_interactive_shell(serial):
     samples = []
     for _ in range(5):
         start = time.monotonic()
-        response = serial.run(r"printf '\n%s\n' SDX86_SHELL_OK", timeout=60)
+        response = serial.run(r"printf '\n%s\n' SDX86_SHELL_OK")
         samples.append(time.monotonic() - start)
         if b"\r\nSDX86_SHELL_OK\r\n" not in response:
             raise RuntimeError("Missing interactive shell response")
@@ -268,11 +280,11 @@ def measure_interactive_shell(serial):
     for _ in range(3):
         serial.send(b"read first idle </proc/uptime; printf '\\n%s %s\\n' SDX86_CLOCK_START \"$first\"; "
                     b"sleep 5 && read last idle </proc/uptime && printf '\\n%s %s\\n' SDX86_CLOCK_END \"$last\"")
-        serial.await_text(b"\r\nSDX86_CLOCK_START ", 60)
-        first = float(serial.await_text(b"\n", 60).strip())
+        serial.await_text(b"\r\nSDX86_CLOCK_START ", serial.command_timeout)
+        first = float(serial.await_text(b"\n", serial.command_timeout).strip())
         host_start = time.monotonic()
-        serial.await_text(b"\r\nSDX86_CLOCK_END ", 60)
-        last = float(serial.await_text(b"\n", 60).strip())
+        serial.await_text(b"\r\nSDX86_CLOCK_END ", serial.command_timeout)
+        last = float(serial.await_text(b"\n", serial.command_timeout).strip())
         host_elapsed = time.monotonic() - host_start
         if last <= first:
             raise RuntimeError("Guest monotonic uptime did not advance")
@@ -284,12 +296,12 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
     boot_start = time.monotonic()
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as guest:
         startup = None if timeline is None else StartupTimeline(timeline, guest.pid, boot_start, persisted)
-        serial = Serial(guest, log, password, startup)
+        serial = Serial(guest, log, password, args.command_timeout, startup)
         try:
-            serial.await_text(b"sdx86-bookworm login:", args.timeout)
+            serial.await_text(b"sdx86-bookworm login:", args.boot_timeout)
             print("PASS cold boot reached Debian serial getty", flush=True)
             print(f"Host monotonic boot to getty {time.monotonic() - boot_start:.3f} s", flush=True)
-            authenticate_serial(serial, password, args.timeout, args.retry_serial_login_once)
+            authenticate_serial(serial, password, args.auth_timeout, args.retry_serial_login_once)
             serial.run("test \"$(id -u)\" = 0 && test \"$(cat /etc/debian_version | cut -d. -f1)\" = 12")
             print("PASS authenticated Debian serial login", flush=True)
             if args.expect_serial_device_timeout is not None:
@@ -333,14 +345,14 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
                         if args.tap_windows:
                             ping = subprocess.check_output(
                                 ["ping", "-S", "192.0.2.1", "-n", "3", "-w", "10000", "192.0.2.2"],
-                                timeout=45)
+                                timeout=args.command_timeout)
                             print(ping.decode(errors="replace").strip(), flush=True)
                             # Windows can return success for a locally generated unreachable message.
                             if len(re.findall(rb"192\.0\.2\.2:[^\r\n]*\bTTL=\d+", ping, re.I)) != 3:
                                 raise RuntimeError("Expected three IPv4 echo replies from the Debian guest")
                         else:
                             subprocess.run(["ping", "-I", args.tap, "-c", "3", "-W", "10", "192.0.2.2"],
-                                           check=True)
+                                           check=True, timeout=args.command_timeout)
                         print("PASS ICMP reached the independent host and guest stacks", flush=True)
                         if args.ssh:
                             check_ssh(serial)
@@ -348,7 +360,7 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
                         network_error = error
                         print(f"FAIL Debian network exercise: {error}", file=sys.stderr, flush=True)
             serial.send(b"systemctl halt")
-            serial.await_text(b"System halted", 1800)
+            serial.await_text(b"System halted", args.shutdown_timeout)
             print("PASS Debian completed shutdown", flush=True)
         finally:
             if guest.poll() is None:
@@ -360,6 +372,13 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
                     serial.pending.extend(chunk)
             serial.record(bytes(serial.pending))
     return network_error
+
+
+def positive_seconds(value):
+    seconds = int(value)
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError("expected a positive number of seconds")
+    return seconds
 
 
 def main():
@@ -381,11 +400,19 @@ def main():
     parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     parser.add_argument("--ssh", action="store_true", help="Use a local Paramiko SSH peer")
     parser.add_argument("--package", type=Path)
-    parser.add_argument("--timeout", default=5400, type=int,
-                        help="Wall-clock seconds allowed for boot and serial authentication")
-    parser.add_argument("--expect-serial-device-timeout", type=int, metavar="SECONDS",
+    parser.add_argument("--boot-timeout", type=positive_seconds, metavar="SECONDS",
+                        help="Host seconds from launch to each login prompt (default: 5400)")
+    parser.add_argument("--auth-timeout", type=positive_seconds, metavar="SECONDS",
+                        help="Host seconds per password-prompt or authenticated-shell wait (default: 900)")
+    parser.add_argument("--timeout", type=positive_seconds, metavar="SECONDS",
+                        help="Legacy host deadline for both boot and authentication unless set separately")
+    parser.add_argument("--command-timeout", type=positive_seconds, default=1800, metavar="SECONDS",
+                        help="Host seconds per serial command response wait or network check (default: 1800)")
+    parser.add_argument("--shutdown-timeout", type=positive_seconds, default=1800, metavar="SECONDS",
+                        help="Host seconds from halt request to guest shutdown (default: 1800)")
+    parser.add_argument("--expect-serial-device-timeout", type=positive_seconds, metavar="SECONDS",
                         help="Verify the running timeout of the guest ttyS0 device job after each login")
-    parser.add_argument("--expect-login-timeout", type=int, metavar="SECONDS",
+    parser.add_argument("--expect-login-timeout", type=positive_seconds, metavar="SECONDS",
                         help="Verify the guest login.defs deadline after each login")
     parser.add_argument("--measure-interactive", action="store_true",
                         help="Measure serial shell responsiveness and guest sleep on the first boot")
@@ -393,10 +420,8 @@ def main():
                         help="Retry the fixture login once if Debian presents a new login prompt")
     parser.add_argument("--reboot", action="store_true")
     args = parser.parse_args()
-    if args.expect_serial_device_timeout is not None and args.expect_serial_device_timeout <= 0:
-        parser.error("--expect-serial-device-timeout must be positive")
-    if args.expect_login_timeout is not None and args.expect_login_timeout <= 0:
-        parser.error("--expect-login-timeout must be positive")
+    args.boot_timeout = args.boot_timeout or args.timeout or 5400
+    args.auth_timeout = args.auth_timeout or args.timeout or 900
     if args.ssh and not (args.tap or args.tap_windows):
         parser.error("--ssh requires an isolated TAP")
     if args.tap_windows and (not args.cli or os.name != "nt"):

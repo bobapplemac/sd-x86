@@ -8,6 +8,8 @@
 TestResults/
 artifacts/
 **/artifacts/
+# Python tools
+__pycache__/
 # Local fixtures and guest media
 /fixtures/**
 !/fixtures/README.md

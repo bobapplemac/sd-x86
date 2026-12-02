@@ -2,8 +2,17 @@
 # Run on Linux x64 in a private mount and network namespace.
 set -euo pipefail
 
+profile=
+if [[ ${1:-} == --profile ]]; then
+    if [[ ${2:-} != debian-stock ]]; then
+        echo "Expected --profile debian-stock" >&2
+        exit 2
+    fi
+    profile=$2
+    shift 2
+fi
 if (( $# != 6 )); then
-    echo "Usage $0 DEBOOTSTRAP_SYSROOT PACKAGE_TARBALL KERNEL_DEB GRUB_MODULES GRUB_MKIMAGE OUTPUT_DIRECTORY" >&2
+    echo "Usage $0 [--profile debian-stock] DEBOOTSTRAP_SYSROOT PACKAGE_TARBALL KERNEL_DEB GRUB_MODULES GRUB_MKIMAGE OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 bootstrap=$(realpath -e -- "$1")
@@ -61,6 +70,9 @@ chroot "$target" useradd -m -s /bin/bash sdx86
     printf 'sdx86:%s\n' "$(<"$output/credentials/sdx86.key")"
 } | chroot "$target" chpasswd
 systemctl --root="$target" enable serial-getty@ttyS0.service ssh.service
+if [[ $profile == debian-stock ]]; then
+    python3 "$(dirname -- "$builder")/debian_timeouts.py" "$target" "$profile"
+fi
 
 mount -t proc proc "$target/proc"
 install -m 0644 "$kernel" "$target/tmp/sdx86-kernel.deb"

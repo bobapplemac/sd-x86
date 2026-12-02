@@ -56,6 +56,40 @@ python3 tests/check-debian-console.py \
 
 The harness accepts `--clock deterministic` (default) and `--clock realtime`. The network checks bind the stock Debian `ne` module at 300h and IRQ5 and configure 192.0.2.2/30. They exercise IPv4 and ICMP in both directions. The optional SSH checks use ephemeral client keys and verify the two host keys. The independent SSH peer accepts only the test command and client key at 192.0.2.1:2222. The host needs OpenSSH client tools, Python Paramiko and `ping`.
 
+### Host-side test deadlines
+
+The harness measures these finite deadlines with the host clock. Each applies again on a persistence reboot.
+
+| Option | Default host seconds | What it bounds |
+|---|---:|---|
+| `--boot-timeout` | 5,400 | Guest process launch to the serial login prompt, including firmware, GRUB and startup before systemd queues the device job. |
+| `--auth-timeout` | 900 | Each wait for the password prompt or authenticated shell. The optional fresh-getty retry uses this same budget per wait. |
+| `--command-timeout` | 1,800 | Each serial command response wait and host network check. |
+| `--shutdown-timeout` | 1,800 | Halt request to the guest shutdown marker. |
+
+Set specific host limits when replaying on slower hosts. The legacy `--timeout` supplies a shared boot and authentication budget where the specific options are omitted. `--expect-serial-device-timeout` and `--expect-login-timeout` verify guest settings after login. They are independent of the host test budgets.
+
+### debian-stock profile
+
+The distribution profile allows more time for Debian to discover the serial device and finish interactive login on slower hosts or under variable host load. These settings govern guest operation. CPU qualification uses architectural regressions and separate measured evidence.
+
+| File | Guest setting |
+|---|---|
+| `/etc/systemd/system/dev-ttyS0.device.d/90-serial-job-timeout.conf` | `[Unit]` drop-in with `JobRunningTimeoutSec=900s` |
+| `/etc/login.defs` | `LOGIN_TIMEOUT 600` |
+
+The device timer starts when the queued job begins running. The login deadline applies to the stock Debian `login(1)`. Keep the same defaults in the future optimized `debian` profile unless subsequent operating evidence justifies a change. [systemd 252 unit settings](https://www.freedesktop.org/software/systemd/man/252/systemd.unit.html#JobTimeoutSec=) · [Debian Bookworm login.defs](https://manpages.debian.org/bookworm/login/login.defs.5.en.html)
+
+Build from the verified Debian package inputs in the same private namespaces as above. The builder installs both settings in the unpacked root before assembling the disk. Its output is `$OUTPUT/bookworm-i386.img`.
+
+```sh
+sudo unshare --mount --propagation private --net --uts --pid --fork --mount-proc -- \
+  bash tools/build-debian-disk.sh --profile debian-stock "$BOOTSTRAP" "$PACKAGE_TARBALL" \
+  "$KERNEL_DEB" "$GRUB_MODULES" "$GRUB_MKIMAGE" "$OUTPUT"
+```
+
+To reproduce the profile from the exact qualification image, use `python3 tools/prepare-turtel-debian.py --profile debian-stock "$STOCK_DISK" "$PROFILE_DISK"`. The tool writes a fresh derivative and verifies the stock digest. The original fixture and historical 300/180-second Turtel image remain separate. In the [serial acceptance command](#acceptance-checks), supply the profile image as `--disk`, use the matching local console credential, and add `--clock realtime --expect-serial-device-timeout 900 --expect-login-timeout 600`.
+
 ### Serial-device timeout experiment
 
 The timeout-adjusted experiment uses a disposable derivative of the default Debian image. Add `/etc/systemd/system/dev-ttyS0.device.d/90-serial-job-timeout.conf` to the derivative's root filesystem with the following contents.
@@ -73,7 +107,7 @@ For the measured derivative, the stock raw disk had one Linux partition beginnin
 
 A raw comparison of the templates found nine changed 4 KiB ext4 blocks. E2fsprogs 1.47.0 mapped six to filesystem metadata and three to the existing systemd unit directory, the new device drop-in directory and the drop-in file. The original boot prefix includes GRUB and its embedded configuration. This layout has no separate in-guest `/boot/grub/grub.cfg` to compare.
 
-The adjusted replay can use `--retry-serial-login-once` to send the same fixture credential once more if Debian presents a fresh login prompt. Credential rejection ends the test immediately. Each password submission allows up to 300 host seconds to observe a shell prompt or the next getty. The harness reports host elapsed time for those observations and suppresses authentication output from the transcript.
+The adjusted replay can use `--retry-serial-login-once` to send the same fixture credential once more if Debian presents a fresh login prompt. Credential rejection ends the test immediately. The original experiment allowed 300 host seconds per password submission. Use `--auth-timeout 300` to reproduce that host budget. The harness reports host elapsed time for those observations and suppresses authentication output from the transcript.
 
 Read-only inspection of the stock filesystem identifies yescrypt as the root credential's hash algorithm and `LOGIN_TIMEOUT` as 60 seconds. The initial adjusted Windows journal recorded a serial getty restart after the password prompt. The retry option exercises the existing guest login policy on a fresh prompt. [Adjusted qualification evidence](QualificationMatrix.md#timeout-adjusted-debian-real-time).
 

@@ -82,7 +82,7 @@ artifacts/
 
 ## Phase 4 — Guest profiles
 - [ ] Consolidate existing BusyBox and official-kernel Debian image builders, preserving provenance.
-- [ ] Stock profile uses qualified 300s serial-device and 180s login deadlines, plus necessary user-facing configuration.
+- [ ] Carry the stock profile's 900-second serial-device and 600-second console login allowances into the optimized `debian` profile. Revisit them only if subsequent operating evidence justifies a change.
 - [ ] Measure official non-PAE kernel independently.
 - [ ] Tailor optimized kernel to single CPU, minimal hardware, built-in required drivers; investigate no initramfs, compression, timer, memory, service startup, and expensive crypto initialization without weakening security.
 - [ ] Preserve Debian userspace/package manager, authentication and general-purpose operation. No source patches without owner authorization.
