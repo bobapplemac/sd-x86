@@ -39,6 +39,27 @@ Both Debian profiles give `dev-ttyS0.device` a `JobRunningTimeoutSec=900s` syste
 
 For a measured cold boot, select the published executable with `--app` and pass `--measure-interactive --startup-timeline NEW_LOG`. The harness measures the guest C build and, when `--package` supplies the pinned i386 `hello` package, times its installation and execution after the transfer to the guest. This keeps the serial transfer out of the package workload measurement. `--reboot` checks ext4 persistence after a new cold boot and checks the SSH host key when the first boot exercised SSH. Use `--reboot-offline` to include an offline boot after the initial TAP run on the same writable disk. [Acceptance harness](../tests/check-debian-console.py)
 
+### Reproduce the profile checks
+
+From the repository root, use fresh output names. On Linux, run the Debian command in the [private TAP namespace](DebianFixture.md#linux-tap) with Paramiko installed and `HELLO_DEB` pointing to the [pinned package](DebianFixture.md#archive-inputs).
+
+```sh
+mkdir -p .build/profile-checks
+python3 tests/check-debian-console.py --app artifacts/linux-x64/sd-x86 \
+  --bios artifacts/bios/sd-x86-bios.bin --disk artifacts/debian/disk.img \
+  --copy .build/profile-checks/debian.img --log .build/profile-checks/debian.log \
+  --startup-timeline .build/profile-checks/debian.jsonl --public-login \
+  --clock realtime --tap sdx86-tap --telnet --ssh --reboot-offline \
+  --expect-serial-device-timeout 900 --expect-login-timeout 600 \
+  --measure-interactive --package "$HELLO_DEB"
+
+python3 tests/check-stage1-fixture.py artifacts/busybox --app artifacts/linux-x64/sd-x86 \
+  --bios artifacts/bios/sd-x86-bios.bin --boot-disk artifacts/busybox/disk.img \
+  --public-login --clock deterministic --log .build/profile-checks/busybox.log
+```
+
+Select `artifacts/debian-stock/disk.img` to exercise the official kernel. For Windows, use `artifacts/win-x64/sd-x86.exe` and replace `--tap sdx86-tap` with `--tap-windows GUID`. For BusyBox direct boot, omit `--bios` and `--boot-disk`. [Windows TAP configuration](DebianFixture.md#native-windows-tap)
+
 ## Tailored Debian kernel
 
 The candidate uses conventional paging, one processor, the PIC, and built-in ISA ATA, ext4, serial and optional NE2000 support. GRUB loads the kernel, which mounts the root disk directly. The kernel omits loadable modules and the initramfs. The fragment includes common facilities such as nftables filtering, loop devices and FUSE as built-ins. The configuration keeps the official kernel's 250 Hz timer choice. The builder extracts the official PAE configuration from the pinned Debian archive, clears its module selections, and applies the fragment to upstream Linux. It checks the resolved options and records the compiler versions and source and output hashes. [Kernel fragment](../tools/guest-config/debian-kernel.config) · [Kernel builder](../tools/build-debian-kernel.sh)
