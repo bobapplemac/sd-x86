@@ -2,7 +2,7 @@
 
 Turtle Integration Labs | 2 December 2026 | Revision 2
 
-Owner approved the roadmap in conversation. This document records the agreed direction; the naming and three-project consolidation below are approved; other directory layout, target spelling and implementation choices remain proposed conventions to reconcile with the repository. No release authorization is implied.
+Owner approved the roadmap in conversation. The approved source organization places all production source under `src/`, including the independently assembled BIOS. Other directory layouts, target spellings and implementation choices remain proposed conventions to reconcile with the repository. No release authorization is implied.
 
 Baseline: production `f6fd9c5d2060d22527d23e9d60794b1ef32ef63b`; reported handoff `7419ae7418e6cb45051304f34a5676664ba413b4`. Real-time Debian provisionally qualified on Windows x64 and Ubuntu WSL2 with two supported timeout adjustments. Preserve original fixture and qualification evidence.
 
@@ -38,7 +38,7 @@ src/
   SDx86.Machine/
   SDx86.Host/
     Boot/LinuxBoot.cs
-firmware/SDx86-BIOS/
+  SDx86-BIOS/
 tests/SDx86.Checks/
 ```
 

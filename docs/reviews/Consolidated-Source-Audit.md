@@ -95,7 +95,7 @@ Record the production commit and the exact check evidence when closing each find
 
 ## E01–E07 evidence
 
-- Follow the [instruction path and x87 walkthrough](../ProcessorProfile.md#reading-the-instruction-path), [clock-unit table](../ClockModes.md) and [firmware entry guide](../Stage2Contracts.md#sd-bios-and-boot). These describe the current interpreter, both boot paths and the existing hardware boundaries.
+- The source guides describe the current interpreter, both boot paths and the existing hardware boundaries. [Instruction path and x87 walkthrough](../ProcessorProfile.md#reading-the-instruction-path) · [Clock-unit table](../ClockModes.md) · [Firmware entry guide](../Stage2Contracts.md#sdx86-bios-and-boot)
 - Windows Release solution build and 79 directed checks passed. Held-input and deadline wake through the production CLI passed in both clock modes with deterministic TSC 10,412. Assembling the renamed BIOS frame fields with NASM 2.16.01 reproduced the C03 ROM SHA-256 byte for byte.
 - Source refinement commit `4da5582`.
 
@@ -111,6 +111,7 @@ Record the production commit and the exact check evidence when closing each find
 - SDK 10.0.401 clean offline Release builds passed with zero warnings on Windows and Ubuntu 24.04 WSL2. The Linux build extracted a staged Git archive onto the native case-sensitive filesystem and verified the old spellings were absent. Both `sd-x86.exe --help` and Linux `sd-x86 --help` ran against .NET 10.0.12. These are framework-dependent build outputs. Self-contained publishing is a later roadmap task.
 - Both builds passed 83 directed checks. The new SDx86-BIOS assembled with NASM 2.16.01 and produced SHA-256 `0024377e978b6b7b2ac4a7114db3628e4937bb6307b14e71a35d62320198572a`. BIOS-service and official GRUB serial-startup regressions passed on both hosts with the new banner. Windows also passed a direct-boot BusyBox shell and RAM file round-trip. Cumulative both-clock and Debian results are tracked under V01.
 - Organization commit `ac044831863815fb77edbcf26022ae2c908c1897`.
+- The owner approved moving the standalone NASM sources to `src/SDx86-BIOS/` so all production source lives under `src/`. NASM 2.16.01 assembled the ROM from both locations using `-f bin -Wall -Werror`. `cmp` matched the relocated 65,536-byte output against both the pre-move build from the unchanged `2e88adc` BIOS sources and the recorded Phase 2 ROM. The SHA-256 is the same as above. Release solution builds, `tests/check-bios-boot.py` with the existing service and official GRUB fixtures, and `SDx86.Checks --bios-edd-partial` passed on Windows x64 and Ubuntu 24.04 WSL2. [Current BIOS build command](../Stage2Contracts.md#sdx86-bios-and-boot)
 
 ## Linux terminal follow-up
 

@@ -21,7 +21,7 @@ Stages 1 and 2 are provisionally qualified on Windows x64 and Ubuntu x64 under W
 
 Build and run the directed checks with `dotnet run -c Release --project tests/SDx86.Checks`. See the [engineering log](docs/EngineeringLog.md) for fixture and reference checks and the [qualification matrix](docs/QualificationMatrix.md) for gate status.
 
-`SDx86.slnx` contains three production projects. `Turtel.x86` is the standalone processor library, `SDx86.Machine` models the motherboard, and `SDx86.Host` provides the CLI and direct kernel loader. NASM builds the separate SDx86-BIOS ROM as `sd-x86-bios.bin`. The host app names are `sd-x86.exe` on Windows and `sd-x86` on Linux. [Source audit register](docs/reviews/Consolidated-Source-Audit.md)
+`SDx86.slnx` contains three production projects. `Turtel.x86` is the standalone processor library, `SDx86.Machine` models the motherboard, and `SDx86.Host` provides the CLI and direct kernel loader. NASM separately assembles `src/SDx86-BIOS/` into `sd-x86-bios.bin`. The host app names are `sd-x86.exe` on Windows and `sd-x86` on Linux. [BIOS build and boot](docs/Stage2Contracts.md#sdx86-bios-and-boot) · [Source audit register](docs/reviews/Consolidated-Source-Audit.md)
 
 The [performance records](docs/Performance.md) include the initial and timing baselines. The [execution performance record](docs/ExecutionPerformance.md) covers the subsequent paging, memory and interrupt work and its cumulative qualification.
 

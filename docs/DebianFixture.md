@@ -33,8 +33,8 @@ Use an isolated Linux root session for the offline build. The output directory m
 sudo unshare --mount --propagation private --net --uts --pid --fork --mount-proc -- \
   bash tools/build-debian-disk.sh "$BOOTSTRAP" "$PACKAGE_TARBALL" "$KERNEL_DEB" \
   "$GRUB_MODULES" "$GRUB_MKIMAGE" "$OUTPUT"
-nasm -f bin -Wall -Werror -I firmware/SDx86-BIOS/ firmware/SDx86-BIOS/sd-x86-bios.asm -o "$ROM"
-dotnet build SDX86.slnx -c Release
+nasm -f bin -Wall -Werror -I src/SDx86-BIOS/ src/SDx86-BIOS/sd-x86-bios.asm -o "$ROM"
+dotnet build SDx86.slnx -c Release
 cp "$OUTPUT/bookworm-i386.img" "$DISPOSABLE_DISK"
 dotnet src/SDx86.Host/bin/Release/net10.0/sd-x86.dll --bios "$ROM" --disk "$DISPOSABLE_DISK"
 ```
