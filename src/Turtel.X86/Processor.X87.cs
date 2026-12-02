@@ -227,12 +227,20 @@ public sealed partial class Processor
         {
             int bytes = opcode == 0xd8 ? 4 : 8;
             ulong encoding = ReadDataValue(ResolveOperandAddress(operand, bytes, write: false), bytes);
-            if (TryDecodeIeeeFloat(encoding, bytes == 4 ? 23 : 52, bytes == 4 ? 8 : 11, out Extended80 value))
+            int fractionBits = bytes == 4 ? 23 : 52;
+            int exponentBits = bytes == 4 ? 8 : 11;
+            if (operation is 2 or 3)
             {
-                if (operation is 2 or 3)
+                if (TryDecodeIeeeFloat(encoding, fractionBits, exponentBits, out Extended80 value))
                     CompareX87Value(value, unordered: false, integerFlags: false, pops: operation == 3 ? 1 : 0);
-                else
-                    ApplyX87Arithmetic(0, value, DecodeX87Operation(operation, destinationIsTop: true), pop: false);
+            }
+            else
+            {
+                Extended80 value = Extended80.FromIeee(encoding, fractionBits, exponentBits,
+                    out bool sourceDenormal, out bool signallingNaN);
+                if (!signallingNaN || x87.Signal(X87State.Invalid))
+                    ApplyX87Arithmetic(0, value, DecodeX87Operation(operation, destinationIsTop: true),
+                        pop: false, sourceDenormal);
             }
             return;
         }
@@ -388,13 +396,16 @@ public sealed partial class Processor
         _ => throw new ArgumentOutOfRangeException(nameof(operation))
     };
 
-    private void ApplyX87Arithmetic(int destination, Extended80 source, X87Operation operation, bool pop)
+    private void ApplyX87Arithmetic(int destination, Extended80 source, X87Operation operation, bool pop,
+        bool sourceDenormal = false)
     {
         if (!x87.ReadRegister(destination, out Extended80 left))
             return;
 
-        bool invalidInput = left.IsUnsupported || source.IsUnsupported || left.IsSignallingNaN || source.IsSignallingNaN;
-        if (!invalidInput && (left.IsDenormal || source.IsDenormal) && !x87.Signal(X87State.Denormal))
+        // Unsupported encodings and either kind of NaN take precedence over denormal operands.
+        bool specialInput = left.IsUnsupported || source.IsUnsupported || left.IsNaN || source.IsNaN;
+        if (!specialInput && (left.IsDenormal || source.IsDenormal || sourceDenormal) &&
+            !x87.Signal(X87State.Denormal))
             return;
 
         X87Result result = Extended80Math.Calculate(operation, left, source, x87.Control);

@@ -50,6 +50,54 @@ internal static class X87Checks
             "Division must round the exact rational 1/3 to the nearest extended significand.");
     }
 
+    public static void QuietNaNTakesPrecedenceOverDenormal()
+    {
+        var quietNaN = new Extended80(0xc000_0000_0000_0123, 0x7fff);
+        var denormal = new Extended80(1, 0);
+        foreach (ushort control in new ushort[] { 0x037f, 0x037d })
+        {
+            foreach (bool nanOnTop in new[] { false, true })
+            {
+                CheckAdd([0xd8, 0xc1], nanOnTop, memorySource: false, control);
+                CheckAdd([0xd8, 0x06, 0x30, 2], nanOnTop, memorySource: true, control);
+            }
+        }
+
+        void CheckAdd(byte[] instruction, bool nanOnTop, bool memorySource, ushort control)
+        {
+            byte[] code =
+            [
+                0xdb, 0xe3,             // FNINIT
+                0xdb, 0x2e, 0x10, 2,    // FLD tword [210h]
+                0xdb, 0x2e, 0x20, 2,    // FLD tword [220h]
+                0xdb, 0xe2,             // FNCLEX discards any flags from loading the operands.
+                0xd9, 0x2e, 0, 2,       // FLDCW [200h]
+                .. instruction,
+                0x9b                    // FWAIT
+            ];
+            (BoardMemory board, Processor cpu) = Prepare(code);
+            board.LoadRam(0x200, [(byte)control, (byte)(control >> 8)]);
+            Extended80 source = nanOnTop ? denormal : quietNaN;
+            WriteExtended(board, 0x210, source);
+            WriteExtended(board, 0x220, nanOnTop ? quietNaN : denormal);
+            board.LoadRam(0x230, nanOnTop ? [1, 0, 0, 0] : [1, 0, 0xc0, 0x7f]);
+
+            for (int step = 0; step < 5; step++)
+                cpu.Step();
+            ushort tags = cpu.FpuTagWord;
+            cpu.Step();
+            cpu.Step();
+
+            var expected = memorySource && !nanOnTop
+                ? new Extended80(0xc000_0100_0000_0000, 0x7fff)
+                : quietNaN;
+            Require(cpu.FpuRegisters[6] == expected && cpu.FpuRegisters[7] == source,
+                "FADD must propagate the quiet NaN and preserve the other stack register.");
+            Require(cpu.FpuStatusWord == 0x3000 && cpu.FpuTagWord == tags && !cpu.WaitingForFloatingPoint,
+                "The denormal must leave no exception flags or pending error. TOP and tags must be unchanged.");
+        }
+    }
+
     public static void MaskedAndUnmaskedStackOverflow()
     {
         byte[] code = [0xdb, 0xe3, 0xd9, 0x2e, 0, 2, .. Enumerable.Repeat(new byte[] { 0xd9, 0xe8 }, 9).SelectMany(x => x), 0x9b];

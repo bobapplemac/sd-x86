@@ -143,6 +143,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(ControlTransferChecks.LockRejectsRegisterDestination), ControlTransferChecks.LockRejectsRegisterDestination),
     (nameof(X87Checks.ResetAndExtendedRegisterTransfer), X87Checks.ResetAndExtendedRegisterTransfer),
     (nameof(X87Checks.PrecisionAndDirectedRounding), X87Checks.PrecisionAndDirectedRounding),
+    (nameof(X87Checks.QuietNaNTakesPrecedenceOverDenormal), X87Checks.QuietNaNTakesPrecedenceOverDenormal),
     (nameof(X87Checks.UnmaskedInvalidDividePreservesStack), X87Checks.UnmaskedInvalidDividePreservesStack),
     (nameof(X87Checks.SavesAndRestoresX87Environment), X87Checks.SavesAndRestoresX87Environment),
     (nameof(X87Checks.CompareAndExamineX87Sign), X87Checks.CompareAndExamineX87Sign),
