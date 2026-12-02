@@ -1,9 +1,14 @@
 [Unit]
-Description=Generate OpenSSH host keys for this machine
+Description=Generate the OpenSSH Ed25519 host key for this machine
 After=systemd-modules-load.service
 ConditionPathExists=/sys/class/net/eth0
 ConditionPathIsReadWrite=/etc/ssh
+ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/ssh-keygen -A
+# Publish the private key last. Its presence marks a completed generation.
+ExecStartPre=/bin/rm -f /etc/ssh/.sdx86-ed25519 /etc/ssh/.sdx86-ed25519.pub
+ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/.sdx86-ed25519
+ExecStartPost=/bin/mv -f /etc/ssh/.sdx86-ed25519.pub /etc/ssh/ssh_host_ed25519_key.pub
+ExecStartPost=/bin/mv -f /etc/ssh/.sdx86-ed25519 /etc/ssh/ssh_host_ed25519_key
