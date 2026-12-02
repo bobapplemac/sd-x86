@@ -411,9 +411,9 @@ public sealed partial class Processor
         return immediate;
     }
 
-    private static void RequireSegmentRange(uint limit, uint offset, int bytes, byte vector = 13)
+    private static void RequireSegmentRange(uint limit, uint offset, int bytes, byte vector = 13, uint errorCode = 0)
     {
         if ((ulong)offset + (uint)bytes - 1 > limit)
-            throw new CpuFault(vector, 0, "The access exceeds the segment limit.");
+            throw new CpuFault(vector, errorCode, "The access exceeds the segment limit.");
     }
 }

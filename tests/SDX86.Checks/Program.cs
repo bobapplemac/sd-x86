@@ -101,6 +101,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(ControlTransferChecks.RepeatedMovePreservesPartialProgress), ControlTransferChecks.RepeatedMovePreservesPartialProgress),
     (nameof(ControlTransferChecks.ReloadsProtectedModeGdtAndSegment), ControlTransferChecks.ReloadsProtectedModeGdtAndSegment),
     (nameof(ControlTransferChecks.CodeTransferChecksPrivilegeBeforePresence), ControlTransferChecks.CodeTransferChecksPrivilegeBeforePresence),
+    (nameof(ControlTransferChecks.PrivilegeStackLimitFaultUsesNewSelector), ControlTransferChecks.PrivilegeStackLimitFaultUsesNewSelector),
     (nameof(PicChecks.EdgePriorityAndEndOfInterrupt), PicChecks.EdgePriorityAndEndOfInterrupt),
     (nameof(PicChecks.CascadeServiceAndSpuriousSlave), PicChecks.CascadeServiceAndSpuriousSlave),
     (nameof(PicChecks.LevelInputAndAutoEoiRotation), PicChecks.LevelInputAndAutoEoiRotation),

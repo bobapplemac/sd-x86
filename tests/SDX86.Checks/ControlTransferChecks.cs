@@ -139,6 +139,56 @@ internal static class ControlTransferChecks
         }
     }
 
+    public static void PrivilegeStackLimitFaultUsesNewSelector()
+    {
+        byte[][] instructions = [[0x9a, 0, 0, 0, 0, 0x43, 0], [0xcd, 0x30]];
+        foreach (byte[] instruction in instructions)
+        {
+            var board = new BoardMemory(2);
+            var gdt = new byte[72];
+            BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(16), 0x00cf_9b00_0000_ffff);
+            BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(24), 0x00cf_9300_0000_ffff);
+            BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(32), 0x00cf_fa00_0000_ffff);
+            BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(40), 0x00cf_f200_0000_ffff);
+            BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(48), 0x0000_8903_0000_0067); // TSS at 30000h.
+            BinaryPrimitives.WriteUInt64LittleEndian(gdt.AsSpan(56), 0x0040_9304_0000_00ff); // New stack at 40000h.
+            board.LoadRam(0x8000, gdt);
+            board.LoadRam(0x8040, [0, 1, 0x10, 0, 0, 0xec, 0x10, 0]); // DPL 3 call gate.
+            board.LoadRam(0x30004, [8, 0, 0, 0, 0x38, 0]); // ESP0=8, SS0=38h.
+            board.LoadRam(0x25000, [0x87, 1, 0, 0x60, 2, 0]); // IDTR at 26000h.
+            board.LoadRam(0x26180, [0, 1, 0x10, 0, 0, 0xee, 0x10, 0]); // DPL 3 interrupt gate.
+            board.LoadRam(0x20000, [0, 0, 0x11, 0, 0x23, 0, 0, 0, 2, 0, 0, 0, 0, 0x80, 2, 0, 0x2b, 0, 0, 0]);
+            board.LoadRam(0x40000, [0x5a, 0, 0, 0, 0x5a]);
+            board.LoadRam(0x100000,
+            [
+                0x0f, 1, 0x1d, 0, 0x50, 2, 0, // LIDT [25000h]
+                0xb8, 0x30, 0, 0, 0,          // MOV EAX,30h
+                0x0f, 0, 0xd8,                // LTR AX
+                0xcf                           // IRETD to ring 3
+            ]);
+            board.LoadRam(0x110000, instruction);
+            var cpu = new Processor(board);
+            uint[] registers = [0, 0, 0, 0, 0x20000, 0, 0, 0];
+            cpu.InitializeFlatProtectedMode(new DescriptorTable(0x8000, 71), 0x10, 0x18, 0x100000, registers);
+            for (int step = 0; step < 4; step++)
+                cpu.Step();
+
+            try
+            {
+                cpu.ExecuteInstruction();
+                throw new InvalidOperationException("The new stack cannot hold the transfer frame.");
+            }
+            catch (CpuFault fault)
+            {
+                Require(fault.Vector == 12 && fault.PushedErrorCode == 0x38,
+                    $"The new stack limit must report #SS(38h), got vector {fault.Vector} and code {fault.PushedErrorCode:X}.");
+                Require(cpu.Eip == 0x110000 && cpu.Cs.Selector == 0x23 && cpu.Ss.Selector == 0x2b &&
+                    cpu.GeneralRegisters[4] == 0x28000 && board.ReadByte(0x40000) == 0x5a && board.ReadByte(0x40004) == 0x5a,
+                    "The fault must preserve the caller and leave the new stack frame unwritten.");
+            }
+        }
+    }
+
     public static void LoadsLocalAndTaskDescriptors()
     {
         var board = new BoardMemory(2);

@@ -163,7 +163,10 @@ public sealed partial class Processor
         frame[entries++] = returnAddress;
         if (errorCode is uint error)
             frame[entries++] = error;
-        registers[4] = PushInterruptFrame(stack, pointer, width, supervisor: privilege < 3, frame[..entries]);
+        // Only a privilege-stack switch names SS in the error code for a failed frame push.
+        uint stackLimitError = privilege < oldPrivilege ? SelectorErrorCode(stack.Selector, external) : 0;
+        registers[4] = PushInterruptFrame(stack, pointer, width, supervisor: privilege < 3, frame[..entries],
+            stackLimitError: stackLimitError);
         Ss = stack;
         Cs = target;
         if (fromVirtual8086)
@@ -275,7 +278,7 @@ public sealed partial class Processor
     }
 
     private uint PushInterruptFrame(SegmentState stack, uint pointer, int width, bool supervisor,
-        ReadOnlySpan<uint> values, bool observeData = false)
+        ReadOnlySpan<uint> values, bool observeData = false, uint stackLimitError = 0)
     {
         Span<uint> addresses = stackalloc uint[values.Length];
         bool stack32 = (stack.Attributes & 0x4000) != 0;
@@ -285,7 +288,7 @@ public sealed partial class Processor
             offset = unchecked(offset - (uint)width);
             if (!stack32)
                 offset = (ushort)offset;
-            addresses[i] = ResolveSegmentAddress(stack, offset, width, write: true, stack: true);
+            addresses[i] = ResolveSegmentAddress(stack, offset, width, write: true, stack: true, stackLimitError);
             if (observeData && !supervisor)
                 CheckDataAlignment(addresses[i], width, write: true);
             ProbeLinearRange(addresses[i], width, write: true, supervisor);

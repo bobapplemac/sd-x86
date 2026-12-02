@@ -38,7 +38,8 @@ public sealed partial class Processor
                 frame[2 + i] = ReadStack(width, (uint)((parameters - 1 - i) * width));
             frame[^2] = Cs.Selector;
             frame[^1] = returnAddress;
-            registers[4] = PushInterruptFrame(stack, pointer, width, supervisor: true, frame, observeData: true);
+            registers[4] = PushInterruptFrame(stack, pointer, width, supervisor: true, frame, observeData: true,
+                stackLimitError: SelectorErrorCode(stack.Selector, external: false));
             Ss = stack;
         }
         else if (call)

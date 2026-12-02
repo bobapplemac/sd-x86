@@ -40,7 +40,8 @@ public sealed partial class Processor
     private uint ResolveOperandAddress(Operand operand, int bytes, bool write) =>
         ResolveSegmentAddress(GetSegment(operand.Segment), operand.Offset, bytes, write, stack: operand.Segment == Segment.Ss);
 
-    private uint ResolveSegmentAddress(SegmentState segment, uint offset, int bytes, bool write, bool stack)
+    private uint ResolveSegmentAddress(SegmentState segment, uint offset, int bytes, bool write, bool stack,
+        uint limitErrorCode = 0)
     {
         byte faultVector = stack ? (byte)12 : (byte)13;
         if ((Cr0 & ProtectionEnable) != 0)
@@ -57,12 +58,12 @@ public sealed partial class Processor
         {
             uint upperBound = (segment.Attributes & 0x4000) != 0 ? uint.MaxValue : ushort.MaxValue;
             if (offset <= segment.Limit)
-                throw new CpuFault(faultVector, 0, "The offset lies below the expand-down segment.");
-            RequireSegmentRange(upperBound, offset, bytes, faultVector);
+                throw new CpuFault(faultVector, limitErrorCode, "The offset lies below the expand-down segment.");
+            RequireSegmentRange(upperBound, offset, bytes, faultVector, limitErrorCode);
         }
         else
         {
-            RequireSegmentRange(segment.Limit, offset, bytes, faultVector);
+            RequireSegmentRange(segment.Limit, offset, bytes, faultVector, limitErrorCode);
         }
         return unchecked(segment.Base + offset);
     }
