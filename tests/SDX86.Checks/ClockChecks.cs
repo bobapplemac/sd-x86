@@ -112,6 +112,37 @@ internal static class ClockChecks
         Require(rtc.Read(4) == 15 && rtc.Read(2) == 14, "Binary 24-hour mode must represent the same calendar time.");
     }
 
+    public static void RtcCalendarWrapPreservesAlarm()
+    {
+        foreach (bool alarmEnabled in new[] { false, true })
+        {
+            var transitions = new List<bool>();
+            var rtc = new Rtc146818(transitions.Add);
+            rtc.Write(0x0a, 0x20); // Disable periodic events.
+            rtc.Write(0x0b, 0x82); // SET, BCD, 24-hour time.
+            rtc.Write(0x32, 0x99);
+            rtc.Write(9, 0x99);
+            rtc.Write(8, 0x12);
+            rtc.Write(7, 0x31);
+            rtc.Write(4, 0x23);
+            rtc.Write(2, 0x59);
+            rtc.Write(0, 0x59);
+            rtc.Write(5, 0);
+            rtc.Write(3, 0);
+            rtc.Write(1, 0);
+            rtc.Write(0x0b, alarmEnabled ? (byte)0x22 : (byte)0x02);
+
+            uint seconds = alarmEnabled ? 4u : 1u;
+            rtc.AdvanceTo((ulong)AtMachine.ClockRate * seconds);
+            Require(rtc.Read(0x32) == 0 && rtc.Read(9) == 1 &&
+                rtc.Read(8) == 1 && rtc.Read(7) == 1 && rtc.Read(0) == seconds - 1,
+                "The board calendar must continue from year 0001 after the terminal date.");
+            Require(rtc.Read(0x0c) == (alarmEnabled ? 0xb0 : 0x30) &&
+                (alarmEnabled ? transitions.SequenceEqual(new[] { true, false }) : transitions.Count == 0),
+                "The midnight alarm must latch across rollover and assert IRQ8 only when enabled.");
+        }
+    }
+
     public static void HaltFastForwardAndTimestampReplay()
     {
         var first = RunClockRom();

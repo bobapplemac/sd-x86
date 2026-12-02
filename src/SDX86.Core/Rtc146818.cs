@@ -144,7 +144,7 @@ public sealed class Rtc146818
                 // The alarm fields repeat daily. One day's candidates cover any larger jump.
                 for (ulong index = 0; index < Math.Min(seconds, 86_400UL); index++)
                 {
-                    candidate = candidate.AddSeconds(1);
+                    candidate = AdvanceCalendar(candidate, 1);
                     if (AlarmMatches(candidate))
                     {
                         events |= AlarmFlag;
@@ -152,11 +152,24 @@ public sealed class Rtc146818
                     }
                 }
             }
-            calendar = calendar.AddSeconds(seconds);
+            calendar = AdvanceCalendar(calendar, seconds);
             StoreCalendar();
             events |= UpdateFlag;
         }
         UpdateInterrupt();
+    }
+
+    private static DateTime AdvanceCalendar(DateTime value, ulong seconds)
+    {
+        // The board's century extension cycles through Gregorian years 0001–9999.
+        const long ticksPerSecond = TimeSpan.TicksPerSecond;
+        ulong secondsUntilWrap = (ulong)((DateTime.MaxValue.Ticks - value.Ticks) / ticksPerSecond) + 1;
+        if (seconds < secondsUntilWrap)
+            return value.AddSeconds(seconds);
+
+        ulong calendarSeconds = (ulong)(DateTime.MaxValue.Ticks / ticksPerSecond) + 1;
+        ulong wrappedSeconds = (seconds - secondsUntilWrap) % calendarSeconds;
+        return new DateTime((long)wrappedSeconds * ticksPerSecond + value.Ticks % ticksPerSecond, DateTimeKind.Utc);
     }
 
     private bool AlarmMatches(DateTime candidate) =>

@@ -7,7 +7,7 @@ The Phase 2 assignment governs the dispositions below. The two original audits r
 | ID | Finding | Disposition and status | Validation and commit |
 |---|---|---|---|
 | A01 | Code descriptor privilege versus presence fault order | Open. Resolve separately for interrupts and call gates against historical P6 rules. Correct confirmed cases. | Assert vector, selector and EXT error code, saved EIP and isolated failure cases. |
-| A02 | RTC advancement can exceed the host calendar range | Open. Define the century-register rollover convention and apply it to both the calendar and alarm scan. | Check single-second and multi-second crossings, leap dates and alarm state. |
+| A02 | RTC advancement can exceed the host calendar range | Corrected. The board's century extension cycles from the end of year 9999 to the beginning of year 0001. The alarm and calendar share the same rollover. | Windows Release calendar, leap day and alarm tests passed. See A02 evidence below. |
 | A03 | Serial producer faults can disappear in the runner | Open. Propagate failures through active and halted execution while preserving EOF and cancellation behavior. | Inject a read failure and replay redirected EOF, console exit and halted cancellation. |
 | A04 | Fixed NE2000 station address | Deferred to Phase 5 networking. Retain the isolated fixture address in Phase 2. | Networking milestone owns multi-machine identity and reset persistence. |
 | A05 | Guest halt and host exit are distinct | Deferred to Phase 6 end-user tooling. Preserve existing halt semantics. | Tooling milestone owns ordinary shutdown, exit and disposal checks. |
@@ -46,3 +46,9 @@ Record the production commit and the exact check evidence when closing each find
 
 - `QuietNaNTakesPrecedenceOverDenormal` reproduced the defect on the original arithmetic path. After correction it passed with either operand order, masked and unmasked denormal exceptions, and register and m32fp source forms. It checks quiet-NaN payload, the other register, TOP, tags, status and a subsequent FWAIT. [Pentium Pro Developer’s Manual, volume 2, §7.8.7](https://kib.kiev.ua/x86docs/Intel/PentiumPro/242691-001.pdf#page=171)
 - Windows x64, .NET SDK 10.0.401. `dotnet run --project tests/SDX86.Checks -c Release --no-restore` passed 75 groups. The same executable replayed 3,840 SoftFloat 3e cases, 2,560 MPFR cases and 20 host constants through `--x87-softfloat`, `--x87-transcendentals` and `--x87-constants`. Inputs came from the existing `local/performance/execperf-final-paged-reference` corpus and `local/x87-host-constants.txt`. Cumulative Linux evidence remains pending.
+- Production correction commit `28ad6db`.
+
+## A02 evidence
+
+- `RtcCalendarWrapPreservesAlarm` programs the terminal date through CMOS registers. Before the fix the alarm scan threw `ArgumentOutOfRangeException`. After the fix the directed check passed over a one-second advance with alarm IRQ disabled and a four-second advance with it enabled. Reading status C confirms the midnight alarm and update latches in both cases. The existing leap-day, UIP and SET-mode test also passed.
+- Windows x64, .NET SDK 10.0.401. `dotnet run --project tests/SDX86.Checks -c Release --no-restore` passed 76 groups. The year-0001 rollover is a board convention for the modeled Gregorian range. The Motorola calendar year field itself has two digits, and the PC assigns a separate CMOS century byte. [Motorola MC146818A data sheet](https://www.scs.stanford.edu/23wi-cs212/pintos/specs/mc146818a.pdf#page=12) · [IBM 5170 RTC/CMOS map](https://www.manualslib.com/manual/945823/Ibm-5170.html?page=67)

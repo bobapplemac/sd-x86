@@ -135,6 +135,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(ClockChecks.PitRateGeneratorCountLatchAndReadBack), ClockChecks.PitRateGeneratorCountLatchAndReadBack),
     (nameof(ClockChecks.PitOddSquareWaveAndBcdTerminalCount), ClockChecks.PitOddSquareWaveAndBcdTerminalCount),
     (nameof(ClockChecks.RtcPeriodicCalendarAlarmAndSetMode), ClockChecks.RtcPeriodicCalendarAlarmAndSetMode),
+    (nameof(ClockChecks.RtcCalendarWrapPreservesAlarm), ClockChecks.RtcCalendarWrapPreservesAlarm),
     (nameof(ClockChecks.HaltFastForwardAndTimestampReplay), ClockChecks.HaltFastForwardAndTimestampReplay),
     (nameof(ClockChecks.RealtimeHaltAndGuestTimestampWrite), ClockChecks.RealtimeHaltAndGuestTimestampWrite),
     (nameof(ClockChecks.RealtimeOverdueEventsCoalesce), ClockChecks.RealtimeOverdueEventsCoalesce),
