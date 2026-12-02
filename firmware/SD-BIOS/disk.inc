@@ -43,10 +43,21 @@ identify_disk:
     pop es
     ret
 
-; Read CX sectors starting at EAX into ES:DI. DI advances by the bytes transferred.
-; Returns AH as the BIOS status. FS points to the EBDA.
+ATA_READ   equ 0x20
+ATA_WRITE  equ 0x30
+ATA_VERIFY equ 0x44              ; BIOS operation. Use ATA READ and discard the data.
+
 ata_read:
+    mov dl, ATA_READ
+; Transfer CX sectors at EAX through ES:DI, or verify them without a memory buffer.
+; DL selects the operation. Return AH/CF as status and CX as completed sectors.
+; FS points to the EBDA. Preserve BP and SI, which can hold the BIOS frame and DAP.
+ata_transfer:
+    push bp
     push si
+    push cx
+    movzx bp, dl
+    mov si, cx
     test cx, cx
     jz .bad_sector
     movzx ebx, cx
@@ -55,6 +66,8 @@ ata_read:
     cmp ebx, [fs:DISK_SECTORS]
     ja .bad_sector
 
+    cmp bp, ATA_VERIFY
+    je .issue_command
     movzx ebx, di
     movzx edx, cx
     shl edx, 9
@@ -62,7 +75,7 @@ ata_read:
     cmp ebx, 0x10000
     ja .bad_boundary
 
-    mov si, cx
+.issue_command:
     mov ebx, eax
     shr eax, 24
     or al, 0xe0
@@ -81,28 +94,68 @@ ata_read:
     shr eax, 16
     out dx, al
     mov dx, 0x1f7
-    mov al, 0x20
+    mov ax, bp
+    cmp al, ATA_VERIFY
+    jne .send_command
+    mov al, ATA_READ
+.send_command:
     out dx, al
 
-.sector:
     call ata_wait_data
     jc .return
+.sector:
     mov dx, 0x1f0
     mov cx, 256
+    cmp bp, ATA_WRITE
+    je .write
+    cmp bp, ATA_VERIFY
+    je .discard_words
     rep insw
+    jmp .read_done
+.discard_words:
+    in ax, dx
+    loop .discard_words
+.read_done:
     dec si
-    jnz .sector
+    jz .finish_read
+    call ata_wait_data
+    jnc .sector
+    jmp .return
+.finish_read:
     call ata_wait_idle
+    jmp .return
+.write:
+    push si
+    mov si, di
+    es rep outsw
+    mov di, si
+    pop si
+    ; Count a write only after status confirms that the device accepted it.
+    cmp si, 1
+    je .finish_write
+    call ata_wait_data
+    jc .return
+    dec si
+    jmp .sector
+.finish_write:
+    call ata_wait_idle
+    jc .return
+    dec si
     jmp .return
 .bad_sector:
     mov ah, 4
-    stc
     jmp .return
 .bad_boundary:
     mov ah, 9
-    stc
 .return:
+    pop cx
+    sub cx, si
     pop si
+    pop bp
+    test ah, ah
+    jz .return_status
+    stc
+.return_status:
     ret
 
 ; BL selects the expected DRQ bit. The status read also acknowledges INTRQ.
@@ -172,6 +225,12 @@ disk_service:
     je .extensions
     cmp ah, 0x42
     je .extended_read
+    cmp ah, 0x43
+    je .extended_write
+    cmp ah, 0x44
+    je .extended_verify
+    cmp ah, 0x47
+    je .extended_seek
     cmp ah, 0x48
     je .describe
     jmp .invalid
@@ -222,10 +281,7 @@ disk_service:
     lea eax, [eax + ecx - 1]
     movzx cx, byte [ss:bp-4]
     call ata_read
-    mov dx, di
-    sub dx, [ss:bp-16]
-    shr dx, 9
-    mov [ss:bp-4], dl             ; sectors completed
+    mov [ss:bp-4], cl             ; sectors completed
     jmp .result
 
 .geometry:
@@ -257,10 +313,18 @@ disk_service:
     jmp .success
 
 .extended_read:
-    cmp byte [si], 0x10
-    jb .invalid
-    cmp byte [si+1], 0
-    jne .invalid
+    mov dl, ATA_READ
+    jmp .extended_transfer
+.extended_write:
+    cmp al, 1                     ; 0 and 1 both request a write without verification.
+    ja .invalid                   ; AH=48h advertises no write-with-verify support.
+    mov dl, ATA_WRITE
+    jmp .extended_transfer
+.extended_verify:
+    mov dl, ATA_VERIFY
+.extended_transfer:
+    call .validate_packet
+    jc .invalid
     mov cx, [si+2]
     mov word [si+2], 0
     cmp cx, 127
@@ -268,19 +332,57 @@ disk_service:
     cmp dword [si+12], 0
     jne .bad_sector
     mov eax, [si+8]
+    cmp dl, ATA_VERIFY
+    je .transfer
+    cmp dword [si+4], -1          ; The optional flat-address buffer is unavailable.
+    je .invalid
     mov di, [si+4]
     mov es, [si+6]
-    call ata_read
-    mov dx, di
-    sub dx, [si+4]
-    shr dx, 9
-    mov [si+2], dx
+.transfer:
+    call ata_transfer
+    mov [si+2], cx
     jmp .result
+
+.extended_seek:
+    call .validate_packet
+    jc .invalid
+    cmp dword [si+12], 0
+    jne .bad_sector
+    mov eax, [si+8]
+    cmp eax, [fs:DISK_SECTORS]
+    jae .bad_sector
+    ; Raw-image storage has no positioning delay.
+    xor ah, ah
+    jmp .success
+
+.validate_packet:
+    cmp si, 0xfff0
+    ja .invalid_packet
+    cmp byte [si], 0x10
+    jb .invalid_packet
+    cmp byte [si+1], 0
+    jne .invalid_packet
+    clc
+    ret
+.invalid_packet:
+    stc
+    ret
 
 .describe:
     cmp word [si], 0x1a
     jb .invalid
+    cmp si, 0xffe6
+    ja .invalid
+    cmp word [si], 0x1e
+    jb .short_description
+    cmp si, 0xffe2
+    ja .invalid
+    mov word [si], 0x1e
+    mov dword [si+26], -1         ; No Device Parameter Table Extension.
+    jmp .describe_geometry
+.short_description:
     mov word [si], 0x1a
+.describe_geometry:
     mov word [si+2], 2             ; geometry valid
     movzx eax, word [fs:DISK_CYLINDERS]
     mov [si+4], eax
@@ -290,6 +392,10 @@ disk_service:
     mov [si+12], eax
     mov eax, [fs:DISK_SECTORS]
     mov [si+16], eax
+    cmp eax, 15_482_880
+    jbe .describe_size
+    mov word [si+2], 0
+.describe_size:
     mov dword [si+20], 0
     mov word [si+24], 512
     xor ah, ah
