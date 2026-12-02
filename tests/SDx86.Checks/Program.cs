@@ -60,6 +60,12 @@ if (args is ["--pic-snapshot", string picScript])
     return 0;
 }
 
+if (args is ["--bios-edd-partial", string biosPath, string serviceDiskPath])
+{
+    AtaChecks.BiosReportsPartialExtendedRead(biosPath, serviceDiskPath);
+    return 0;
+}
+
 if (args is ["--realtime-scale", string clockCli])
 {
     ClockChecks.CompareRealtimeScale(clockCli);

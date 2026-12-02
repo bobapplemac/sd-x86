@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using SDx86.Machine;
 
 internal static class AtaChecks
@@ -163,6 +164,41 @@ internal static class AtaChecks
         Require(!ports.Pic.InterruptPending, "Status must retire the error interrupt latch.");
     }
 
+    public static void BiosReportsPartialExtendedRead(string biosPath, string diskPath)
+    {
+        byte[] image = File.ReadAllBytes(diskPath);
+        const int sectorBytes = IAtaDisk.SectorBytes;
+        Require(image.Length == 8 * sectorBytes, "The BIOS service fixture must contain eight sectors.");
+        var disk = new MemoryDisk(8) { ReadErrorLba = 7, SuccessfulReadsBeforeError = 2 };
+        for (uint sector = 0; sector < disk.SectorCount; sector++)
+            disk.WriteSector(sector, image.AsSpan((int)sector * sectorBytes, sectorBytes));
+
+        var machine = new AtMachine(48, File.ReadAllBytes(biosPath), disk: disk);
+        var line = new StringBuilder();
+        for (int step = 0; step < 5_000_000 && machine.Advance(); step++)
+        {
+            while (machine.Ports.TryReadSerialOutput(out byte output))
+            {
+                if (output != '\n')
+                {
+                    line.Append((char)output);
+                    continue;
+                }
+
+                string message = line.ToString().TrimEnd('\r');
+                Require(!message.StartsWith("FAIL BIOS service", StringComparison.Ordinal), message);
+                if (message == "PASS BIOS partial EDD read")
+                {
+                    Require(disk.InjectedReadErrors == 1, "The BIOS fixture must exercise the injected sector error.");
+                    Console.WriteLine(message);
+                    return;
+                }
+                line.Clear();
+            }
+        }
+        throw new InvalidOperationException("The BIOS partial-read fixture did not reach its serial result.");
+    }
+
     private static void SelectLba(AtPortBus ports, uint lba, byte count)
     {
         ports.Write(0x1f6, 1, 0xe0 | (lba >> 24));
@@ -208,11 +244,19 @@ internal static class AtaChecks
         public uint SectorCount => sectors;
         public uint FlushCount { get; private set; }
         public bool FailRead { get; set; }
+        public uint? ReadErrorLba { get; init; }
+        public int SuccessfulReadsBeforeError { get; set; }
+        public int InjectedReadErrors { get; private set; }
 
         public void ReadSector(uint lba, Span<byte> destination)
         {
             if (FailRead)
                 throw new IOException("Injected sector read error.");
+            if (lba == ReadErrorLba && SuccessfulReadsBeforeError-- == 0)
+            {
+                InjectedReadErrors++;
+                throw new IOException("Injected read failure after successful transfers.");
+            }
             bytes.AsSpan((int)lba * IAtaDisk.SectorBytes, IAtaDisk.SectorBytes).CopyTo(destination);
         }
 

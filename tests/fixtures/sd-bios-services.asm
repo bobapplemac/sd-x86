@@ -211,8 +211,29 @@ edd_checks:
     jne failure
     cmp dword [0xb00], 0x87654321
     jne failure
+%ifdef EDD_PARTIAL_READ
+    ; The managed disk fails its third read of LBA 7, after verify and read-back.
+    inc bp
+    mov dword [0x900], 0
+    mov dword [0xb00], 0x55aa55aa
+    mov ah, 0x42
+    int 0x13
+    jnc failure
+    cmp ah, 0x20
+    jne failure
+    cmp word [si+2], 1
+    jne failure
+    cmp dword [0x900], 0x12345678
+    jne failure
+    cmp dword [0xb00], 0x55aa55aa
+    jne failure
+    mov si, partial_passed
+    jmp report
+partial_passed: db "PASS BIOS partial EDD read", 13, 10, 0
+%else
     mov si, passed
     jmp report
+%endif
 
 times 3 * 512 - ($ - $$) db 0
 times 8 * 512 - ($ - $$) db 0
