@@ -69,7 +69,7 @@ Record the production commit and the exact check evidence when closing each find
 ## A03 evidence
 
 - `tests/check-serial-cli.py --check-input-failure` uses a disposable Linux directory as stdin. With the UART unprogrammed and a running guest, the retained baseline timed out after 10 seconds. The updated CLI reports a serial-input diagnostic and exits with status 1 in both clock modes. The ordinary redirected echo and shutdown case passed on Windows and Ubuntu WSL2 in both modes.
-- `tests/check-serial-wakeup.py` passed on Ubuntu WSL2 in both modes against the retained CLI. The deterministic IRQ4 timestamp remained 10,412. Interactive Ctrl+] and injected failure during an already halted wait have yet to be replayed.
+- `tests/check-serial-wakeup.py` passed on Ubuntu WSL2 in both modes against the retained CLI. The deterministic IRQ4 timestamp remained 10,412. The later Linux controlling-PTY regression caught a separate Ctrl+] decoding issue during an already halted wait and now checks clean exit in both modes. Injecting an I/O failure during an already halted wait remains untested.
 - The Ubuntu 24.04 WSL2 Release solution build with SDK 10.0.401 passed, as did all 78 directed groups and the `compare-real-mode.py --all` ROM matrix with NASM 2.16.01 and QEMU 8.2.2. This run also covers the A01 and A07 processor changes and the C01, C02 and A02 managed regressions.
 - Production correction commit `74d0bce`.
 
@@ -109,3 +109,9 @@ Record the production commit and the exact check evidence when closing each find
 - The loader is now compiled into `SDx86.Host`. The checks reference the host and still call the same loader. The processor library has no machine dependency. An independent Linux consumer compiled against only `Turtel.x86.csproj`, supplied its own memory bus and verified the reset EIP.
 - SDK 10.0.401 clean offline Release builds passed with zero warnings on Windows and Ubuntu 24.04 WSL2. The Linux build extracted a staged Git archive onto the native case-sensitive filesystem and verified the old spellings were absent. Both `sd-x86.exe --help` and Linux `sd-x86 --help` ran against .NET 10.0.12. These are framework-dependent build outputs. Self-contained publishing is a later roadmap task.
 - Both builds passed 83 directed checks. The new SDx86-BIOS assembled with NASM 2.16.01 and produced SHA-256 `0024377e978b6b7b2ac4a7114db3628e4937bb6307b14e71a35d62320198572a`. BIOS-service and official GRUB serial-startup regressions passed on both hosts with the new banner. Windows also passed a direct-boot BusyBox shell and RAM file round-trip. Cumulative both-clock and Debian results are tracked under V01.
+- Organization commit `ac044831863815fb77edbcf26022ae2c908c1897`.
+
+## Linux terminal follow-up
+
+- The standalone .NET 10.0.12 probe reported byte `1Dh` as Ctrl+D5 with a null key character on the Linux controlling terminal. The existing raw-character check alone left a halted guest waiting. The host now accepts the observed Linux representation for the existing Ctrl+] exit binding. Redirected stdin continues through the byte stream path.
+- Ubuntu 24.04 WSL2 passed `tests/check-serial-cli.py --check-interactive-exit --check-input-failure` with both clock settings. The harness first waits for a UART marker from the halted guest, then checks that the terminal control byte exits the host with status zero.

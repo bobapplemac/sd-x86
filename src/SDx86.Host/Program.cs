@@ -247,7 +247,9 @@ static async Task ReadInput(ChannelWriter<byte> writer, bool terminal, Cancellat
             while (!stop.IsCancellationRequested)
             {
                 ConsoleKeyInfo key = Console.ReadKey(intercept: true);
-                if (key.KeyChar == (char)0x1d)
+                // A Linux terminal sends byte 1Dh for Ctrl+]. Console.ReadKey can report it as Ctrl+5.
+                if (key.KeyChar == '\u001d' || (OperatingSystem.IsLinux() &&
+                    key is { KeyChar: '\0', Key: ConsoleKey.D5, Modifiers: ConsoleModifiers.Control }))
                 {
                     stop.Cancel();
                     break;
