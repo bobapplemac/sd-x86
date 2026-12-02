@@ -263,7 +263,7 @@ def measure_interactive_shell(serial):
         if b"\r\nSDX86_SHELL_OK\r\n" not in response:
             raise RuntimeError("Missing interactive shell response")
     print(f"Interactive serial shell round trip, median {statistics.median(samples):.3f} s, "
-          f"range {min(samples):.3f}–{max(samples):.3f} s", flush=True)
+          f"range {min(samples):.3f} to {max(samples):.3f} s", flush=True)
 
     for _ in range(3):
         serial.send(b"read first idle </proc/uptime; printf '\\n%s %s\\n' SDX86_CLOCK_START \"$first\"; "
