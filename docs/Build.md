@@ -14,20 +14,21 @@ Run the commands from the repository root with GNU Make, Python 3.9 or newer and
 | `make publish-linux` | Produces `artifacts/linux-x64/sd-x86`. |
 | `make container` | Builds the pinned Linux toolchain image. |
 | `make bios` | Assembles `artifacts/bios/sd-x86-bios.bin`. |
-| `make busybox` | Builds `artifacts/busybox/bzImage` and `initramfs.cpio.gz`. |
+| `make busybox` | Builds `artifacts/busybox/disk.img` and the direct-boot kernel and initramfs. |
 | `make debian-stock` | Builds `artifacts/debian-stock/disk.img`. |
-| `make images` | Builds BIOS, BusyBox and stock Debian. |
+| `make debian` | Builds `artifacts/debian/disk.img` with the tailored Linux kernel. |
+| `make images` | Builds the BIOS and all three guest profiles. |
 | `make all` | Tests, publishes for the native host and builds the images. |
 | `make package` | Validates and archives built products under `artifacts/release/`. |
 | `make clean` | Cleans this host's managed build and publish intermediates. |
 
-To package both host platforms, run `make publish-win publish-linux`, `make images` and `make package`. The packages are local release candidates for owner review. The optimized `debian` profile belongs to Phase 4.
+To package both host platforms, run `make publish-win publish-linux`, `make images` and `make package`. The packages are local release candidates for owner review. [Guest profiles](GuestProfiles.md)
 
 ## Files and clean builds
 
 - `src/` contains the production projects and independently assembled BIOS. `tests/` holds regression code and fixtures. `tools/` holds build and qualification tools.
 - `artifacts/` contains finished executables, pristine guest inputs, notices, manifests, checksums and local archives. Each package includes the project's license and its product's checksum manifest.
-- `.build/host/` contains per-host and per-target .NET intermediates. `.build/cache/` holds verified guest inputs. An empty cache makes the next guest build fetch the pinned inputs. `.build/private/` holds each Debian image's generated console credentials and matching disk digest.
+- `.build/host/` contains per-host and per-target .NET intermediates. `.build/cache/` holds verified guest inputs. An empty cache makes the next guest build fetch the pinned inputs. Historical qualification builds stored their generated Debian credentials separately under `.build/private/`.
 - Copy pristine disks to `machines/` before booting. `make clean` preserves disks, artifacts, cached inputs and credentials.
 
 ## Standalone execution
@@ -43,11 +44,11 @@ Use `sd-x86.exe` on Windows. The BIOS, BusyBox and Debian test harnesses accept 
 
 ## Container builds
 
-The [Dockerfile](../tools/containers/Dockerfile) pins the Debian base by digest and uses signed archive snapshots. The builders bind-mount the repository read-only plus separate download cache and output directories. Debian needs Linux i386 executable support for its chroot. Its image assembly runs offline and adds `SYS_ADMIN` for a private `/proc` mount during initramfs creation. `SDX86_DOCKER_MOUNT_PROFILE=apparmor=PROFILE` can select a profile with that mount permission. BIOS and BusyBox drop Linux capabilities. An isolated build daemon can select its outbound build network with `SDX86_DOCKER_FETCH_NETWORK`.
+The [Dockerfile](../tools/containers/Dockerfile) pins the Debian base by digest and uses signed archive snapshots. The builders bind-mount the repository read-only plus separate download cache and output directories. Debian needs Linux i386 executable support for its chroot. Its image assembly runs offline and adds `SYS_ADMIN` for a private `/proc` mount. `SDX86_DOCKER_MOUNT_PROFILE=apparmor=PROFILE` can select a profile with that mount permission. BIOS assembly and the Linux and BusyBox compilation stages drop Linux capabilities. An isolated build daemon can select its outbound build network with `SDX86_DOCKER_FETCH_NETWORK`.
 
 - BIOS provenance includes NASM version, source hashes and the ROM checksum.
 - The BusyBox builder pins Linux 6.1.175 and BusyBox 1.36.1 by SHA-256 and uses a fixed build epoch. The outputs include both configs, the Linux config delta and compiler versions. Set `JOBS` in the environment to adjust compiler parallelism.
-- The Debian builder gets packages from a pinned Bookworm archive using debootstrap signature verification. It verifies the qualified 6.1.0-47-686-pae kernel package against its recorded SHA-256. The image includes the 900/600 guest settings. Its manifest records installed packages and initramfs contents. Generated credentials, host keys and filesystem metadata can vary on a clean build. [Debian profile settings](DebianFixture.md#debian-stock-profile)
+- Both Debian profiles use debootstrap signature verification against the same pinned Bookworm archive and record installed packages. `debian-stock` verifies the official 6.1.0-47-686-pae kernel package by SHA-256 and records the initramfs contents. `debian` builds the pinned upstream Linux with a checked-in configuration fragment and records the expanded configuration and compiler versions. The build procedure reproduces the inputs and configuration. Debian disk bytes may vary because the installed password salt and filesystem metadata are created during assembly. [Guest profile configuration](GuestProfiles.md)
 
 ## Qualification records
 

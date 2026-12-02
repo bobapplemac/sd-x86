@@ -29,4 +29,6 @@ The [performance records](docs/Performance.md) include the initial and timing ba
 
 The CLI defaults to `--clock deterministic`. Use `--clock realtime` to advance the board from host monotonic time and initialize its RTC from host UTC. Both options work with direct Linux and firmware boot. The `debian-stock` profile gives the serial-device job 900 guest seconds and console login 600 guest seconds to accommodate slower or busy hosts. Earlier qualification used the original Debian fixture in deterministic mode and a separate 300/180-second Turtel fixture in real time on Windows and WSL2. Networking is opt-in. [Clock usage](docs/ClockModes.md) · [Stock profile build](docs/DebianFixture.md#debian-stock-profile) · [Historical qualification](docs/QualificationMatrix.md#turtel-real-time-debian-configuration)
 
+See the [guest profiles](docs/GuestProfiles.md) for the BIOS boot procedure and serial, Telnet and SSH configuration.
+
 See [charter](docs/ProjectCharter.md), [specification](docs/DevelopmentSpecification.md), [decisions](docs/DecisionRegister.md), [validation](docs/ValidationStrategy.md), [references](docs/ReferenceInventory.md), and [roadmap](docs/DevelopmentRoadmap.md). Development instructions are in AGENTS.md and GOAL.md.

@@ -131,15 +131,17 @@ def main():
     options = parser.parse_args()
     if (options.kernel is None) != (options.initrd is None):
         parser.error("--kernel and --initrd must be supplied together")
-    if (options.partition is None) != (options.boot_config is None):
-        parser.error("--partition and --boot-config must be supplied together")
+    if options.partition is not None and options.boot_config is None:
+        parser.error("--partition requires --boot-config")
+    if options.boot_config is not None and options.partition is None and options.kernel is None:
+        parser.error("--boot-config requires either --partition or --kernel")
     if options.partition is not None and options.kernel is not None:
         parser.error("--partition and --kernel cannot be combined")
     configuration = CONFIGURATION
-    if options.kernel is not None:
-        configuration += LINUX_CONFIGURATION
-    elif options.boot_config is not None:
+    if options.boot_config is not None:
         configuration += options.boot_config.read_bytes()
+    elif options.kernel is not None:
+        configuration += LINUX_CONFIGURATION
     build_disk(options.grub_mkimage, options.modules, options.output, configuration, options.kernel, options.initrd,
                options.partition)
 

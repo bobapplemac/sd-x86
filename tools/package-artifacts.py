@@ -26,6 +26,8 @@ def package_files(target, expected):
     paths = {name: directory / name for name in (*files, "SHA256SUMS")}
     paths["SD-x86-LICENSE.txt"] = ROOT / "LICENSE"
     paths["Build.md"] = ROOT / "docs/Build.md"
+    if target in ("busybox", "debian-stock", "debian"):
+        paths["GuestProfiles.md"] = ROOT / "docs/GuestProfiles.md"
     return paths
 
 

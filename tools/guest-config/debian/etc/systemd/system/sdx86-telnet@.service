@@ -1,0 +1,7 @@
+[Unit]
+Description=SD-x86 Telnet session
+
+[Service]
+ExecStart=/usr/sbin/telnetd
+StandardInput=socket
+StandardOutput=socket

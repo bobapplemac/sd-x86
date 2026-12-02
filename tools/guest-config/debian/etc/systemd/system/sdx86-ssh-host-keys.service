@@ -1,0 +1,9 @@
+[Unit]
+Description=Generate OpenSSH host keys for this machine
+After=systemd-modules-load.service
+ConditionPathExists=/sys/class/net/eth0
+ConditionPathIsReadWrite=/etc/ssh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ssh-keygen -A

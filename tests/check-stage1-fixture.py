@@ -1,24 +1,34 @@
 """Check the Stage 1 serial shell in isolated QEMU or through the SD-X86 CLI."""
 import argparse
+import math
 import pathlib
 import queue
 import re
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
+
+from guest_telnet import check_telnet
 
 DEFAULT_COMMAND_LINE = "console=ttyS0,115200 loglevel=4 panic=-1"
 
 
 def boot_command(options):
     kernel = options.fixture / "bzImage"
-    initrd = options.initrd or options.fixture / "rootfs.cpio.gz"
+    initrd_name = "initramfs.cpio.gz" if options.public_login else "rootfs.cpio.gz"
+    initrd = options.initrd or options.fixture / initrd_name
     if options.cli or options.app:
         launcher = [options.app.resolve()] if options.app else [options.dotnet, options.cli]
-        return [
-            *launcher, "--kernel", kernel, "--initrd", initrd,
-            "--append", options.command_line, "--clock", options.clock,
-        ]
+        command = [*launcher, "--clock", options.clock]
+        if options.boot_disk:
+            command.extend(["--bios", options.bios, "--disk", options.boot_disk])
+        else:
+            command.extend(["--kernel", kernel, "--initrd", initrd, "--append", options.command_line])
+        if options.network:
+            command.extend(["--network", options.network])
+        return command
 
     command = [
         options.qemu, "-machine", options.qemu_machine, "-cpu", options.qemu_cpu, "-m", "256",
@@ -75,6 +85,22 @@ def check_fixture(options):
 
         try:
             prompt = rb"^# $"
+            if options.public_login:
+                prompt = rb"^(?:[^\r\n#]* )?# $"
+                receive_until(rb"login: ?$")
+                start = send(b"root")
+                receive_until(rb"Password: ?$", start)
+                start = send(b"turtel")
+                receive_until(prompt, start)
+                start = send(b"test \"$(id -u)\" = 0 && printf '\\n%s%s\\n' SDX86_SERIAL_ OK")
+                end = receive_until(rb"^SDX86_SERIAL_OK\r?$", start)
+                receive_until(prompt, end)
+                print("PASS authenticated BusyBox serial root login", flush=True)
+                if not options.network:
+                    start = send(b"test ! -d /sys/class/net/eth0 && printf '\\n%s%s\\n' SDX86_OFFLINE_ OK")
+                    end = receive_until(rb"^SDX86_OFFLINE_OK\r?$", start)
+                    receive_until(prompt, end)
+                    print("PASS offline BusyBox boot with no Ethernet adapter", flush=True)
             receive_until(prompt)
             print(f"Host monotonic boot to prompt {time.monotonic() - boot_start:.3f} s", flush=True)
             start = send(b"uname -m; cat /proc/uptime > /tmp/ticks; cat /tmp/ticks")
@@ -115,6 +141,13 @@ def check_fixture(options):
                 end = receive_until(rb"^(?:tsc|tsc-early|pit|jiffies|refined-jiffies)\r?$", start)
                 selected = re.findall(rb"^(tsc|tsc-early|pit|jiffies|refined-jiffies)\r?$", data[start:end], re.M)
                 print(f"Clocksource after watchdog observation: {selected[-1].decode('ascii')}", flush=True)
+            if options.network:
+                start = send(b"ip addr add 192.0.2.2/30 dev eth0 && printf '\\n%s%s\\n' SDX86_NET_ OK")
+                receive_until(rb"^SDX86_NET_OK\r?$", start)
+                check_telnet("192.0.2.2", b"turtel", options.timeout)
+            if options.public_login:
+                receive_until(rb"System halted", send(b"halt"))
+                print("PASS BusyBox completed shutdown", flush=True)
         finally:
             if guest.poll() is None:
                 guest.kill()
@@ -123,6 +156,8 @@ def check_fixture(options):
                 chunk = chunks.get_nowait()
                 if chunk is not None:
                     data.extend(chunk[1])
+            if options.public_login:
+                data = data.replace(b"turtel", b"<redacted>")
             if options.log:
                 options.log.write_bytes(data)
             print(data.decode("ascii", errors="backslashreplace")[-3800:])
@@ -136,6 +171,9 @@ def main():
     parser.add_argument("--qemu-cpu", default="pentium2")
     parser.add_argument("--qemu-data")
     parser.add_argument("--bios")
+    parser.add_argument("--boot-disk", type=pathlib.Path, help="Cold boot from a disposable copy of this disk")
+    parser.add_argument("--public-login", action="store_true", help="Check the official BusyBox profile login")
+    parser.add_argument("--network", help="Check Telnet through the named isolated TAP backend")
     launcher = parser.add_mutually_exclusive_group()
     launcher.add_argument("--cli", type=pathlib.Path, help="Use the built sd-x86.dll instead of QEMU")
     launcher.add_argument("--app", type=pathlib.Path, help="Run the published standalone executable")
@@ -149,13 +187,27 @@ def main():
     parser.add_argument("--timeout", type=float, default=300, help="Per-check host timeout in seconds")
     parser.add_argument("--log", type=pathlib.Path)
     options = parser.parse_args()
+    if not math.isfinite(options.timeout) or options.timeout <= 0:
+        parser.error("--timeout must be a finite positive number of host seconds")
     if options.clock == "realtime" and not (options.cli or options.app):
         parser.error("--clock realtime applies only to the managed CLI")
     if options.check_userspace and options.initrd is None:
         parser.error("--check-userspace requires the validation archive via --initrd")
     if options.measure_sleep and options.initrd is None:
         parser.error("--measure-sleep requires a validation archive built with --with-sleep")
-    check_fixture(options)
+    if options.network and (not options.public_login or not (options.cli or options.app)
+                            or not options.network.startswith(("tap:", "tap-windows:"))):
+        parser.error("--network requires the public profile and a named isolated TAP backend")
+    if options.boot_disk:
+        if not options.bios or not (options.cli or options.app):
+            parser.error("--boot-disk requires --bios and a managed host executable")
+        with tempfile.TemporaryDirectory(prefix="sdx86-busybox-check-") as work:
+            disk = pathlib.Path(work) / "disk.img"
+            shutil.copyfile(options.boot_disk, disk)
+            options.boot_disk = disk
+            check_fixture(options)
+    else:
+        check_fixture(options)
 
 
 if __name__ == "__main__":

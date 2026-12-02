@@ -1,0 +1,11 @@
+[Unit]
+Description=SD-x86 Telnet socket
+After=systemd-modules-load.service
+ConditionPathExists=/sys/class/net/eth0
+
+[Socket]
+ListenStream=23
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

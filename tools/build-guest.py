@@ -23,23 +23,22 @@ def run_container(docker, task, output, cache):
     command = [docker, "run", "--rm", "--platform", "linux/amd64", "--pull", "never",
                "--security-opt", "no-new-privileges"]
     fetch_network = os.environ.get("SDX86_DOCKER_FETCH_NETWORK")
-    if task in ("bios", "debian-stock"):
+    debian_image = task in ("debian-stock", "debian")
+    if task == "bios" or debian_image:
         command += ["--network", "none"]
     elif fetch_network:
         command += ["--network", fetch_network]
-    if task == "debian-stock":
-        # debootstrap's chroot uses a private /proc mount during initramfs creation.
+    if debian_image:
+        # The isolated chroot uses a private /proc mount while assembling Debian.
         command += ["--cap-add", "SYS_ADMIN"]
         if os.environ.get("SDX86_DOCKER_MOUNT_PROFILE"):
             command += ["--security-opt", os.environ["SDX86_DOCKER_MOUNT_PROFILE"]]
-    elif task in ("bios", "busybox"):
+    elif task in ("bios", "busybox", "debian-kernel"):
         command += ["--cap-drop", "ALL"]
         if hasattr(os, "getuid"):
             command += ["--user", f"{os.getuid()}:{os.getgid()}"]
-    if hasattr(os, "getuid"):
-        command += ["--env", f"HOST_UID={os.getuid()}", "--env", f"HOST_GID={os.getgid()}"]
     command += ["--env", "JOBS", *bind(ROOT, "/src", readonly=True),
-                *bind(cache, "/cache", readonly=task == "debian-stock"), *bind(output, "/out"),
+                *bind(cache, "/cache", readonly=debian_image), *bind(output, "/out"),
                 IMAGE, "bash", "tools/containers/build-artifact.sh", task]
     subprocess.run(command, cwd=ROOT, check=True)
 
@@ -52,14 +51,7 @@ def install(docker, target, stage):
                                        cwd=ROOT, text=True).strip()
     with (stage / "provenance.txt").open("a", encoding="utf-8") as stream:
         print(f"Docker toolchain image {image_id}", file=stream)
-    digests = write_checksums(stage, files)
-    if target == "debian-stock":
-        private = BUILD / "private"
-        private.mkdir(mode=0o700, exist_ok=True)
-        credentials = Path(tempfile.mkdtemp(dir=private, prefix="debian-stock-")) / "credentials"
-        (stage / "credentials").replace(credentials)
-        (credentials.parent / "disk.sha256").write_text(f"{digests['disk.img']}\n", encoding="ascii")
-        print(f"Local console credentials are in {credentials.relative_to(ROOT)}", flush=True)
+    write_checksums(stage, files)
     destination = ROOT / "artifacts" / target
     destination.mkdir(parents=True, exist_ok=True)
     for name in (*files, "SHA256SUMS"):
@@ -82,8 +74,10 @@ def main():
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix=f"{args.target}-") as output:
         stage = Path(output)
-        if args.target == "debian-stock":
+        if args.target in ("debian-stock", "debian"):
             run_container(args.docker, "debian-inputs", stage, cache)
+        if args.target == "debian":
+            run_container(args.docker, "debian-kernel", stage, cache)
         run_container(args.docker, args.target, stage, cache)
         install(args.docker, args.target, stage)
 

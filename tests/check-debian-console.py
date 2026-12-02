@@ -19,6 +19,8 @@ import threading
 import time
 import uuid
 
+from guest_telnet import check_telnet
+
 
 HELLO_SHA256 = "1c85790d934517fc7ca4ca3207db85c3cd4aab4b795809d77c38a6fbf2e529b1"
 
@@ -241,6 +243,27 @@ def check_ssh(serial):
                     peer.kill()
 
 
+def check_ssh_password(serial, password, timeout):
+    import paramiko
+
+    _, encoded = public_key(serial.run("systemctl start ssh.service && cat /etc/ssh/ssh_host_ed25519_key.pub")).split()
+    key_bytes = base64.b64decode(encoded)
+    try:
+        with paramiko.SSHClient() as client:
+            client.get_host_keys().add("192.0.2.2", "ssh-ed25519", paramiko.Ed25519Key(data=key_bytes))
+            client.connect("192.0.2.2", username="root", password=password.decode("ascii"),
+                           allow_agent=False, look_for_keys=False, timeout=timeout,
+                           banner_timeout=timeout, auth_timeout=timeout)
+            _, output, _ = client.exec_command('test "$(id -u)" = 0 && echo SDX86_SSH_PASSWORD', timeout=timeout)
+            if output.read().strip() != b"SDX86_SSH_PASSWORD" or output.channel.recv_exit_status():
+                raise RuntimeError("The SSH password session did not execute the root identity check")
+    except paramiko.SSHException as error:
+        raise RuntimeError("The SSH password check did not establish the expected session") from error
+    print("PASS SSH authenticated root by password and matched the serially read host key", flush=True)
+    print(f"Guest SSH host key SHA-256 {hashlib.sha256(key_bytes).hexdigest()}", flush=True)
+    return encoded
+
+
 def authenticate_serial(serial, password, timeout, retry_once):
     login_prompt = b"sdx86-bookworm login:"
     rejections = (b"Login incorrect", login_prompt)
@@ -295,9 +318,10 @@ def measure_interactive_shell(serial):
         print(f"Five-second guest sleep: {last - first:.3f} guest s, {host_elapsed:.3f} host s", flush=True)
 
 
-def cold_boot(args, command, password, package, log, persisted, timeline=None):
+def cold_boot(args, command, password, package, log, persisted, timeline=None, expected_host_key=None):
     network_error = None
     boot_start = time.monotonic()
+    host_key = None
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as guest:
         startup = None if timeline is None else StartupTimeline(timeline, guest.pid, boot_start, persisted)
         serial = Serial(guest, log, password, args.command_timeout, startup)
@@ -308,6 +332,10 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
             authenticate_serial(serial, password, args.auth_timeout, args.retry_serial_login_once)
             serial.run("test \"$(id -u)\" = 0 && test \"$(cat /etc/debian_version | cut -d. -f1)\" = 12")
             print("PASS authenticated Debian serial login", flush=True)
+            if args.public_login and not (args.tap or args.tap_windows):
+                serial.run("test ! -d /sys/class/net/eth0 && ! systemctl is-active --quiet ssh.service"
+                           " && ! systemctl is-active --quiet sdx86-telnet.socket")
+                print("PASS offline Debian boot with no Ethernet adapter or remote services", flush=True)
             if args.expect_serial_device_timeout is not None:
                 serial.run('actual=$(systemctl show --property=JobRunningTimeoutUSec --value dev-ttyS0.device)'
                            f' && expected=$(LC_ALL=C systemd-analyze timespan {args.expect_serial_device_timeout}s'
@@ -322,6 +350,11 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
             if persisted:
                 serial.run("test \"$(cat /var/tmp/sdx86-persistence)\" = SDX86_STAGE2_DISK")
                 print("PASS filesystem marker survived cold boot", flush=True)
+                if expected_host_key is not None:
+                    _, actual = public_key(serial.run("cat /etc/ssh/ssh_host_ed25519_key.pub")).split()
+                    if actual != expected_host_key:
+                        raise RuntimeError("The SSH host key changed across the cold boot")
+                    print("PASS SSH host key survived cold boot", flush=True)
             else:
                 if args.measure_interactive:
                     measure_interactive_shell(serial)
@@ -344,7 +377,8 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
                     print("PASS installed and ran Debian hello 2.10-3 i386", flush=True)
                 if args.tap or args.tap_windows:
                     try:
-                        serial.run("modprobe ne io=0x300 irq=5 && ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
+                        serial.run("(test -d /sys/class/net/eth0 || modprobe ne io=0x300 irq=5)"
+                                   " && ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
                         serial.run("ping -I eth0 -c 3 -W 10 192.0.2.1")
                         if args.tap_windows:
                             ping = subprocess.check_output(
@@ -358,8 +392,13 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
                             subprocess.run(["ping", "-I", args.tap, "-c", "3", "-W", "10", "192.0.2.2"],
                                            check=True, timeout=args.command_timeout)
                         print("PASS ICMP reached the independent host and guest stacks", flush=True)
+                        if args.telnet:
+                            check_telnet("192.0.2.2", password, args.auth_timeout)
                         if args.ssh:
-                            check_ssh(serial)
+                            if args.public_login:
+                                host_key = check_ssh_password(serial, password, args.auth_timeout)
+                            else:
+                                check_ssh(serial)
                     except (RuntimeError, OSError, subprocess.SubprocessError) as error:
                         network_error = error
                         print(f"FAIL Debian network exercise: {error}", file=sys.stderr, flush=True)
@@ -375,7 +414,7 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
                 if chunk:
                     serial.pending.extend(chunk)
             serial.record(bytes(serial.pending))
-    return network_error
+    return network_error, host_key
 
 
 def positive_seconds(value):
@@ -395,7 +434,9 @@ def main():
     parser.add_argument("--bios", required=True, type=Path)
     parser.add_argument("--disk", required=True, type=Path)
     parser.add_argument("--copy", required=True, type=Path)
-    parser.add_argument("--key", required=True, type=Path)
+    credentials = parser.add_mutually_exclusive_group(required=True)
+    credentials.add_argument("--key", type=Path, help="Read the private qualification fixture credential")
+    credentials.add_argument("--public-login", action="store_true", help="Use the official guest profile's public login")
     parser.add_argument("--log", required=True, type=Path)
     parser.add_argument("--startup-timeline", type=Path,
                         help="Write host receipt times for selected startup markers to a new JSONL file")
@@ -403,7 +444,8 @@ def main():
     network.add_argument("--tap", help="Linux TAP interface in a private network namespace")
     network.add_argument("--tap-windows", help="Dedicated TAP-Windows6 GUID with the isolated fixture subnet")
     parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
-    parser.add_argument("--ssh", action="store_true", help="Use a local Paramiko SSH peer")
+    parser.add_argument("--ssh", action="store_true", help="Check SSH using the selected profile's authentication")
+    parser.add_argument("--telnet", action="store_true", help="Check authenticated Telnet on an isolated TAP")
     parser.add_argument("--package", type=Path)
     parser.add_argument("--boot-timeout", type=positive_seconds, metavar="SECONDS",
                         help="Host seconds from launch to each login prompt (default: 5400)")
@@ -429,14 +471,16 @@ def main():
     args.auth_timeout = args.auth_timeout or args.timeout or 900
     if args.ssh and not (args.tap or args.tap_windows):
         parser.error("--ssh requires an isolated TAP")
+    if args.telnet and (not args.public_login or not (args.tap or args.tap_windows)):
+        parser.error("--telnet requires a public guest profile and an isolated TAP")
     if args.tap_windows and (args.qemu or os.name != "nt"):
         parser.error("--tap-windows requires the native Windows CLI")
     if args.qemu and args.clock != "deterministic":
         parser.error("--clock realtime applies only to the managed CLI")
     if args.cli and shutil.which(args.dotnet) is None:
         parser.error("Could not find the requested .NET executable")
-    password = args.key.read_bytes().strip()
-    if len(password) != 32 or any(byte not in b"0123456789abcdef" for byte in password):
+    password = b"turtel" if args.public_login else args.key.read_bytes().strip()
+    if not args.public_login and (len(password) != 32 or any(byte not in b"0123456789abcdef" for byte in password)):
         raise ValueError("Expected the fixture's disposable console credential")
     package = args.package.read_bytes() if args.package else None
     if package is not None and hashlib.sha256(package).hexdigest() != HELLO_SHA256:
@@ -447,9 +491,10 @@ def main():
     with args.log.open("xb", buffering=0) as log:
         timeline_file = args.startup_timeline.open("x", encoding="utf-8") if args.startup_timeline else nullcontext()
         with timeline_file as timeline:
-            network_error = cold_boot(args, command, password, package, log, persisted=False, timeline=timeline)
+            network_error, host_key = cold_boot(args, command, password, package, log, persisted=False, timeline=timeline)
             if args.reboot:
-                cold_boot(args, command, password, None, log, persisted=True, timeline=timeline)
+                cold_boot(args, command, password, None, log, persisted=True, timeline=timeline,
+                          expected_host_key=host_key)
             if network_error is not None:
                 raise network_error
 

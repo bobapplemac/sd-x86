@@ -10,7 +10,7 @@ DOCKER ?= docker
 HOST_BUILD = $(PYTHON) tools/build-host.py --dotnet "$(DOTNET)"
 GUEST_BUILD = $(PYTHON) tools/build-guest.py --docker "$(DOCKER)"
 
-.PHONY: help all build test publish publish-win publish-linux container bios busybox debian-stock images package clean
+.PHONY: help all build test publish publish-win publish-linux container bios busybox debian-stock debian images package clean
 
 help:
 	@echo SD-x86 build targets
@@ -22,8 +22,9 @@ help:
 	@echo   publish-linux  Publish the Linux x64 executable
 	@echo   container      Build the pinned Docker toolchain
 	@echo   bios            Assemble SDx86-BIOS with Docker
-	@echo   busybox        Build the Linux and BusyBox fixture with Docker
+	@echo   busybox        Build the Linux and BusyBox guest profile with Docker
 	@echo   debian-stock   Build the stock Debian guest image with Docker
+	@echo   debian         Build Debian with the tailored SD-x86 kernel
 	@echo   images         Build all BIOS and guest artifacts
 	@echo   package        Package the finished Windows, Linux and guest artifacts
 	@echo   clean          Clean managed build products in .build
@@ -48,10 +49,10 @@ publish-linux:
 container:
 	$(GUEST_BUILD) container
 
-bios busybox debian-stock: container
+bios busybox debian-stock debian: container
 	$(GUEST_BUILD) $@
 
-images: bios busybox debian-stock
+images: bios busybox debian-stock debian
 
 package:
 	$(PYTHON) tools/package-artifacts.py

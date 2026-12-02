@@ -8,7 +8,9 @@ import re
 UNIT_DIR = "/etc/systemd/system/dev-ttyS0.device.d"
 DROP_IN = UNIT_DIR + "/90-serial-job-timeout.conf"
 LOGIN_DEFS = "/etc/login.defs"
-PROFILE_TIMEOUTS = {"turtel-realtime": (300, 180), "debian-stock": (900, 600)}
+DISTRIBUTION_TIMEOUTS = (900, 600)
+PROFILE_TIMEOUTS = {"turtel-realtime": (300, 180), "debian-stock": DISTRIBUTION_TIMEOUTS,
+                    "debian": DISTRIBUTION_TIMEOUTS}
 
 
 def login_defs_with_timeout(contents, seconds):

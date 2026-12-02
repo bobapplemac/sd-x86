@@ -5,7 +5,8 @@ export LC_ALL=C TZ=UTC
 kernel=linux-image-6.1.0-47-686-pae-unsigned_6.1.170-3_i386.deb
 kernel_sha=2645dcbbab250ec2694044e5cb1c3979270f9f20c90494f298311a50986f9750
 keyring=/usr/share/keyrings/debian-archive-keyring.gpg
-package_set=systemd-sysv,udev,kmod,initramfs-tools,cpio,openssh-server,iproute2,iputils-ping,ca-certificates,gcc,libc6-dev,binutils
+package_set=systemd-sysv,udev,kmod,initramfs-tools,cpio,openssh-server,inetutils-telnetd,iproute2,iputils-ping,ca-certificates,gcc,libc6-dev,binutils
+packages=bookworm-i386-profiles.tar.gz
 
 verify_kernel() {
     printf '%s  %s\n' "$kernel_sha" "$1" | sha256sum --check
@@ -19,7 +20,7 @@ case $1 in
         sha256sum src/SDx86-BIOS/* >> /out/provenance.txt
         ;;
     busybox)
-        DOWNLOAD_CACHE=/cache bash tools/build-stage1-fixtures.sh /tmp/busybox-build
+        DOWNLOAD_CACHE=/cache bash tools/build-stage1-fixtures.sh --profile busybox /tmp/busybox-build
         cp /tmp/busybox-build/{bzImage,linux.config,busybox.config,linux-config.delta} /out/
         cp /tmp/busybox-build/rootfs.cpio.gz /out/initramfs.cpio.gz
         cp /tmp/busybox-build/fixture-provenance.txt /out/provenance.txt
@@ -28,6 +29,8 @@ case $1 in
         cp "$linux/LICENSES/preferred/GPL-2.0" /out/linux-GPL-2.0.txt
         cp "$linux/LICENSES/exceptions/Linux-syscall-note" /out/linux-syscall-note.txt
         cp /tmp/busybox-build/source/busybox-1.36.1/LICENSE /out/busybox-LICENSE.txt
+        python3 tools/build-grub-reference-disk.py /usr/lib/grub/i386-pc /out/disk.img \
+            --kernel /out/bzImage --initrd /out/initramfs.cpio.gz --boot-config tools/guest-config/busybox/grub.cfg
         ;;
     debian-inputs)
         cd /cache
@@ -39,27 +42,34 @@ case $1 in
             install -m 0644 "$pending" "$kernel"
         fi
         verify_kernel "$kernel"
-        if [[ ! -e bookworm-i386.tar.gz ]]; then
+        if [[ ! -e $packages ]]; then
             debootstrap --arch=i386 --variant=minbase --force-check-gpg --keyring="$keyring" \
-                --include="$package_set" --make-tarball=/tmp/bookworm-i386.tar.gz \
+                --include="$package_set" --make-tarball="/tmp/$packages" \
                 bookworm /tmp/debian-download "$DEBIAN_SNAPSHOT"
-            install -m 0644 /tmp/bookworm-i386.tar.gz bookworm-i386.tar.gz
-            sha256sum bookworm-i386.tar.gz > bookworm-i386.tar.gz.sha256
+            install -m 0644 "/tmp/$packages" "$packages"
+            sha256sum "$packages" > "$packages.sha256"
         fi
-        sha256sum --check bookworm-i386.tar.gz.sha256
+        sha256sum --check "$packages.sha256"
         exit 0
         ;;
-    debian-stock)
-        (cd /cache; verify_kernel "$kernel"; sha256sum --check bookworm-i386.tar.gz.sha256)
-        DEBIAN_MIRROR=$DEBIAN_SNAPSHOT bash tools/build-debian-disk.sh --profile debian-stock \
-            / /cache/bookworm-i386.tar.gz "/cache/$kernel" /usr/lib/grub/i386-pc \
+    debian-kernel)
+        DOWNLOAD_CACHE=/cache bash tools/build-debian-kernel.sh "/cache/$kernel" /tmp/debian-kernel
+        cp /tmp/debian-kernel/{bzImage,linux.config,linux-config.delta,kernel.release,kernel-provenance.txt,linux-*.txt} /out/
+        exit 0
+        ;;
+    debian-stock|debian)
+        (cd /cache; sha256sum --check "$packages.sha256")
+        input="/cache/$kernel"
+        if [[ $1 == debian ]]; then
+            input=/out
+        fi
+        DEBIAN_MIRROR=$DEBIAN_SNAPSHOT bash tools/build-debian-disk.sh --profile "$1" --distribution \
+            / "/cache/$packages" "$input" /usr/lib/grub/i386-pc \
             /usr/bin/grub-mkimage /tmp/debian-build
         cp /tmp/debian-build/bookworm-i386.img /out/disk.img
-        cp /tmp/debian-build/{fixture-inputs,installed-packages,initramfs-files}.txt /out/
-        install -d -m 0700 /out/credentials
-        install -m 0600 /tmp/debian-build/credentials/*.key /out/credentials/
-        if [[ -n ${HOST_UID:-} ]]; then
-            chown -R "$HOST_UID:$HOST_GID" /out/credentials
+        cp /tmp/debian-build/{fixture-inputs,installed-packages}.txt /out/
+        if [[ $1 == debian-stock ]]; then
+            cp /tmp/debian-build/initramfs-files.txt /out/
         fi
         printf 'Debian archive snapshot %s\n' "$DEBIAN_SNAPSHOT" > /out/provenance.txt
         grub-mkimage --version >> /out/provenance.txt

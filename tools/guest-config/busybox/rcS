@@ -1,0 +1,7 @@
+#!/bin/sh
+hostname sdx86-busybox
+ip link set lo up
+if [ -d /sys/class/net/eth0 ]; then
+    ip link set eth0 up
+    telnetd -l /bin/login
+fi

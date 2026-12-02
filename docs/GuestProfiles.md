@@ -2,6 +2,47 @@
 
 Phase 4 builds on the accepted [Phase 3 workflow](Build.md) at `0cbe7af` and the existing [qualification records](QualificationMatrix.md). Run performance comparisons serially. Real-time acceptance uses one emulated guest per physical host, including across Windows and WSL2. [Validation scheduling](ValidationStrategy.md#scheduling-qualification-runs)
 
+## Build and boot
+
+| Profile | Build target | Contents |
+|---|---|---|
+| `busybox` | `make busybox` | Linux 6.1.175 and BusyBox 1.36.1 in RAM, with serial and Telnet login. |
+| `debian-stock` | `make debian-stock` | Debian 12 i386 with the official 686 PAE kernel, ext4, GCC and apt/dpkg, with serial, Telnet and SSH login. |
+| `debian` | `make debian` | The same Debian userspace with Linux 6.1.175 configured for the SD-x86 motherboard. |
+
+`make images` builds all three guest disks and the BIOS. Copy `artifacts/PROFILE/disk.img` to a new writable disk for each machine. For example, run the commands below on Linux after building `debian-stock`. Use `artifacts/win-x64/sd-x86.exe` as the executable on Windows.
+
+```sh
+mkdir -p machines
+cp --no-clobber artifacts/debian-stock/disk.img machines/debian-stock.img
+artifacts/linux-x64/sd-x86 --bios artifacts/bios/sd-x86-bios.bin \
+  --disk machines/debian-stock.img --clock realtime
+```
+
+The BusyBox disk loads a RAM filesystem. Use `--kernel` and `--initrd` with its `bzImage` and `initramfs.cpio.gz` for optional direct boot. Files written to BusyBox during a session reside in RAM. The Debian profiles mount a writable ext4 root filesystem. Shut down a guest cleanly before closing the host executable or reusing the disk.
+
+## Login and networking
+
+The profiles use the public lab account `root` with password `turtel`. The BIOS boot command above leaves the machine offline. Attach a dedicated host-only adapter with `--network tap:INTERFACE` on Linux or `--network tap-windows:GUID` on Windows. Configure the guest interface with `ip link set eth0 up` and `ip addr add 192.0.2.2/30 dev eth0`. Use `telnet 192.0.2.2` for all three profiles or `ssh root@192.0.2.2` for either Debian profile. Telnet sends passwords and session contents in cleartext. Keep these public-credential images on an isolated lab network. [Linux TAP configuration](DebianFixture.md#linux-tap) · [Windows TAP configuration](DebianFixture.md#native-windows-tap)
+
+Each Debian disk receives OpenSSH host keys the first time it boots with Ethernet enabled. OpenSSH reuses those keys on subsequent boots of that disk. Start new machines from the pristine image to create separate identities. [OpenSSH key generation](https://manpages.debian.org/bookworm/openssh-client/ssh-keygen.1.en.html)
+
+## Guest timeouts and host deadlines
+
+Both Debian profiles give `dev-ttyS0.device` a `JobRunningTimeoutSec=900s` systemd drop-in and set `LOGIN_TIMEOUT=600` in `/etc/login.defs`. These guest settings allow time for device discovery and normal login on slower or busy hosts. Qualification records boot and login duration descriptively. Earlier qualification used separate unmodified and 300/180-second fixtures. [Stock fixture and timeout evidence](DebianFixture.md#debian-stock-profile)
+
+`tests/check-debian-console.py` has separate host-monotonic deadlines for boot (5,400 seconds), authentication (900 seconds per prompt wait), command response (1,800 seconds), and shutdown (1,800 seconds). Override them with `--boot-timeout`, `--auth-timeout`, `--command-timeout` and `--shutdown-timeout`. `--expect-serial-device-timeout 900 --expect-login-timeout 600` checks settings inside the guest. For a distribution image, use `--public-login` and a fresh `--copy` path. [Acceptance commands](DebianFixture.md#acceptance-checks)
+
+## Tailored Debian kernel
+
+The candidate uses conventional paging, one processor, the PIC, and built-in ISA ATA, ext4, serial and optional NE2000 support. GRUB loads the kernel, which mounts the root disk directly. The kernel omits loadable modules and the initramfs. The fragment includes common facilities such as nftables filtering, loop devices and FUSE as built-ins. The configuration keeps the official kernel's 250 Hz timer choice. The builder extracts the official PAE configuration from the pinned Debian archive, clears its module selections, and applies the fragment to upstream Linux. It checks the resolved options and records the compiler versions and source and output hashes. [Kernel fragment](../tools/guest-config/debian-kernel.config) · [Kernel builder](../tools/build-debian-kernel.sh)
+
+An initial `i386_defconfig` bring-up disk at `2fe4ddc9a25165fc42431cbaf6ad104fbf7e48fd3fbe68662bb84fbadffb99f6` reached getty in 173.516 host seconds on native Windows in deterministic mode. Authentication took 41.750 seconds, median shell response took 0.063 seconds, and C compilation and execution took 12.016 seconds. It reported 244096 KiB total and 222544 KiB available. BIOS/GRUB boot, offline serial authentication, the guest timeout settings, Debian `hello` package installation, and clean shutdown passed. This build inherited upstream defaults that disabled crypto self-tests, AppArmor, hardened usercopy and allocation initialization. The next build uses the official Debian configuration so those protections remain enabled. Use the bring-up timings to locate promising boot work and use the protected build for qualification.
+
+The resolved Debian-based configuration keeps crypto self-tests enabled and retains AppArmor, Yama, compiler hardening and allocation initialization. Linux page-table isolation depends on PAE for 32-bit x86, so that mitigation is unavailable in the conventional paging configuration. The guest still uses x86 privilege levels and page permissions for process isolation. The stock and tailored package manifests match except for the official stock kernel package. [Linux page-table isolation configuration](https://github.com/torvalds/linux/blob/v6.1/arch/x86/Kconfig#L2268)
+
+The Debian-based candidate built from the verified caches with SHA-256 `d3445e31592ad1d87e428d8050b1dd4ca18ff4fd0db4098ab78c346fa51af9da` for the disk and `c8f8be5776a290325108726b0282cefee0295ba87520061ce9d6ed96bd107a0b` for `bzImage`.
+
 ## Official Debian kernel comparison
 
 The first comparison uses the two official i386 `6.1.170-3` kernel packages with the same Bookworm package inputs, guest timeout settings, RAM configuration, BIOS and published host executable. The Debian kernel flavors have configuration differences beyond paging. The comparison measures the effect of switching official flavors as shipped.
@@ -21,4 +62,9 @@ The official non-PAE flavor took 9.547 additional host seconds to reach getty in
 
 Both runs checked the effective 900/600 guest settings, authenticated, compiled and ran the same C program and shut down cleanly. The serial logs under `.build/phase4/` have SHA-256 `f60073fb76622172fa0bd0f919cfcd1f77b411fa24fc4fa392c8b7e7092927fa` for PAE and `50beaa2a51344bcd780ce58641a3bf6e237a3e0df2f63028ae6ee0a42e06b6ea` for non-PAE.
 
-Both serial logs show about 26 guest seconds between the early integrity initialization and the next reported kernel event, plus about 4.7 guest seconds during compiled-in X.509 certificate loading. Earlier PC samples locate multi-precision arithmetic, but do not identify its callers. The upstream certificate parser verifies self-signatures. The kernel crypto manager also runs algorithm tests. The message gaps alone cannot assign the earlier sample counts to either path. [Earlier boot profile](ExecutionPerformance.md#stock-debian-boot-profile) · [Linux X.509 signature checking](https://github.com/torvalds/linux/blob/v6.1/crypto/asymmetric_keys/x509_public_key.c#L82) · [Linux crypto tests](https://github.com/torvalds/linux/blob/v6.1/crypto/testmgr.c)
+Both serial logs show about 26 guest seconds between the early integrity initialization and the next reported kernel event, plus about 4.7 guest seconds during compiled-in X.509 certificate loading. Earlier PC samples locate multi-precision arithmetic without call stacks. The certificate parser verifies self-signatures. RSA self-tests also exercise private-key operations, which makes them a candidate for the sustained multi-precision work. The available traces cannot attribute the sample counts to either caller. [Earlier boot profile](ExecutionPerformance.md#stock-debian-boot-profile) · [Linux X.509 signature checking](https://github.com/torvalds/linux/blob/v6.1/crypto/asymmetric_keys/x509_public_key.c#L82) · [Linux asymmetric algorithm tests](https://github.com/torvalds/linux/blob/v6.1/crypto/testmgr.c#L3872)
+
+## Profile acceptance in progress
+
+- `debian-stock` disk `0b5439fe16ce7a906dd7fb28a37212250aac27de8f0c25a2a01481cd3f453087` passed Windows deterministic BIOS/GRUB boot, offline serial authentication, both guest timeout checks, C compilation, installation and execution of Debian `hello 2.10-3`, and clean shutdown. A separate deterministic BusyBox correctness check overlapped part of the boot, so this observation is excluded from the isolated timing comparison.
+- `busybox` disk `ae7d9aee029f4afb0eff8a8ddee7b787f8b5b4a0286c1af9c7a91f79b7fd5ed0` passed the isolated Windows real-time offline BIOS/GRUB boot, serial authentication, no-Ethernet check, RAM file round trip and clean shutdown. The preceding build's TAP connection closed before login. It had Linux Unix98 PTYs enabled but omitted BusyBox's `FEATURE_DEVPTS`. The rebuilt configuration enables both. [BusyBox PTY configuration](https://github.com/mirror/busybox/blob/1_36_1/Config.in)
