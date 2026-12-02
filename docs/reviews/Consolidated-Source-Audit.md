@@ -64,3 +64,4 @@ Record the production commit and the exact check evidence when closing each find
 
 - The Pentium Pro CALL and INT descriptions specify the new stack selector for a limit failure on a privilege-stack switch. Interrupt entry includes EXT for an external event. Current-stack limit failures retain error code zero. [Pentium Pro manual, CALL](https://kib.kiev.ua/x86docs/Intel/PentiumPro/242691-001.pdf#page=249) · [INT](https://kib.kiev.ua/x86docs/Intel/PentiumPro/242691-001.pdf#page=423)
 - `PrivilegeStackLimitFaultUsesNewSelector` reproduced #SS(0) from a ring-3 CALL gate before the fix. After it, both CALL and software INT to ring 0 reported #SS(38h), preserved the caller's EIP, CS, SS and ESP, and left the destination frame unwritten. `dotnet run --project tests/SDX86.Checks -c Release --no-restore` passed 78 groups on Windows x64 with SDK 10.0.401. Combined stack/code-limit and paging priority cases remain open under V01.
+- Production correction commit `13fe5a3`.
