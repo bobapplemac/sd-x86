@@ -90,6 +90,17 @@ sudo unshare --mount --propagation private --net --uts --pid --fork --mount-proc
 
 To reproduce the profile from the exact qualification image, use `python3 tools/prepare-turtel-debian.py --profile debian-stock "$STOCK_DISK" "$PROFILE_DISK"`. The tool writes a fresh derivative and verifies the stock digest. The original fixture and historical 300/180-second Turtel image remain separate. In the [serial acceptance command](#acceptance-checks), supply the profile image as `--disk`, use the matching local console credential, and add `--clock realtime --expect-serial-device-timeout 900 --expect-login-timeout 600`.
 
+#### Real-time verification
+
+The real-time harness passed with default host budgets on native Windows x64 using the qualification-image derivative, and on Ubuntu 24.04 WSL2 using a fresh package-built image. Both offline boots reached GRUB, authenticated at the serial console, read the running device deadline and the configured login deadline, compiled and ran C, and shut down through systemd. Getty appeared after 830.812 and 873.853 host seconds, respectively. Authentication took 66.531 and 71.806 host seconds. These times describe the observed runs.
+
+E2fsprogs 1.47.0 verified the exact configuration and clean ext4 on both templates. It also read the saved marker and verified ext4 on both closed boot disks. The original stock and historical Turtel template hashes matched their recorded values. The original builder invocation still prepares a separate 300/180-second image.
+
+| Run | Template SHA-256 | Startup timeline SHA-256 | Serial transcript SHA-256 |
+|---|---|---|---|
+| Windows derivative | `ec8b3176e362cfc4b6c036e6b87ecf5095cfef2125a089c3cb892d02867deb29` | `99e8c5cb2fd0ee53c8d7c807a5978ec3bc083718d38575ce5dfc6fec48d3cb2d` | `59eefcff69ba959fb81082330b3205ff22d6447c85636e76e40ddd23759824a1` |
+| WSL2 fresh build | `f1fe781c8efadc71fe9817500d10d3b7a8704d5af11e10a4ec427e5d22d79ef0` | `2ae420a0b508b1b3d79915948fb23f055916bbbbf8eefc74425482c19f972abc` | `02a05c5a5d7b631cd4c504427615eec7b51c6a01dd6e9ef4196ca9241dba6967` |
+
 ### Serial-device timeout experiment
 
 The timeout-adjusted experiment uses a disposable derivative of the default Debian image. Add `/etc/systemd/system/dev-ttyS0.device.d/90-serial-job-timeout.conf` to the derivative's root filesystem with the following contents.
