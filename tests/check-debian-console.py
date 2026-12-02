@@ -51,7 +51,7 @@ class StartupTimeline:
         "firmware-post": re.compile(rb"SD(?:x86)?-BIOS POST"),
         "grub-ready": re.compile(rb"SDX86_GRUB_SERIAL_READY"),
         "kernel-log": re.compile(rb"Linux version [0-9]"),
-        "init": re.compile(rb"Run /init as init process"),
+        "init": re.compile(rb"Run /(?:sbin/)?init as init process"),
         "serial-job": re.compile(rb"Expecting device dev-ttyS0[.]device"),
         "coldplug": re.compile(rb"Starting systemd-udev-trigger[.]service"),
         "udevd": re.compile(rb"Starting [^\r\n]{0,32}systemd-udevd[.]ser(?:vice|[^\r\n]{0,100}for Device Events and Files)"),
@@ -371,10 +371,12 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None, e
                         serial.run(f"printf '%s' '{block}' >> /tmp/sdx86-package.b64")
                     serial.run("stty echo && base64 -d /tmp/sdx86-package.b64 > /tmp/sdx86-hello.deb"
                                f" && printf '%s  %s\\n' {HELLO_SHA256} /tmp/sdx86-hello.deb | sha256sum --check")
+                    install_start = time.monotonic()
                     serial.run("dpkg --install /tmp/sdx86-hello.deb"
                                " && test \"$(dpkg-query -W hello | cut -f2)\" = 2.10-3"
                                " && test \"$(LC_ALL=C hello)\" = 'Hello, world!'")
                     print("PASS installed and ran Debian hello 2.10-3 i386", flush=True)
+                    print(f"Host monotonic guest package install and run {time.monotonic() - install_start:.3f} s", flush=True)
                 if args.tap or args.tap_windows:
                     try:
                         serial.run("(test -d /sys/class/net/eth0 || modprobe ne io=0x300 irq=5)"
