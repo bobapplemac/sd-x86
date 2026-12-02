@@ -69,6 +69,8 @@ The owner accepted Phase 2 at production baseline `2e88adc330e52346a424cfec893fb
 - [x] Separate ignored storage for final artifacts, cached and intermediate build files, and writable machines. The clean target preserves writable disks.
 Gate: documented clean build reproduces existing binaries and profiles.
 
+Phase 3 build and standalone boot results are recorded in the [build qualification record](Build.md#qualification-records).
+
 Current artifact layout:
 ```
 artifacts/
