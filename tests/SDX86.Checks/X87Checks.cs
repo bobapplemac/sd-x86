@@ -98,6 +98,34 @@ internal static class X87Checks
         }
     }
 
+    public static void OrderedMemoryComparisonPrioritizesInvalid()
+    {
+        var quietNaN = new Extended80(0xc000_0000_0000_0123, 0x7fff);
+        foreach (bool invalidMasked in new[] { false, true })
+        {
+            (BoardMemory board, Processor cpu) = Prepare(
+            [
+                0xdb, 0xe3,            // FNINIT
+                0xdb, 0x2e, 0x10, 2,   // FLD tword [210h], a quiet NaN
+                0xd9, 0x2e, 0, 2,      // FLDCW [200h]
+                0xd8, 0x1e, 0x30, 2    // FCOMP dword [230h], an IEEE denormal
+            ]);
+            WriteExtended(board, 0x210, quietNaN);
+            board.LoadRam(0x200, [invalidMasked ? (byte)0x7d : (byte)0x7c, 3]);
+            board.LoadRam(0x230, [1, 0, 0, 0]);
+            for (int step = 0; step < 4; step++)
+                cpu.Step();
+
+            Require((cpu.FpuStatusWord & 0x3f) == 1, "FCOMP must signal invalid and suppress the denormal flag.");
+            if (invalidMasked)
+                Require(cpu.FpuStatusWord == 0x4501 && cpu.FpuTagWord == 0xffff,
+                    "A masked invalid comparison sets unordered and pops ST(0).");
+            else
+                Require((cpu.FpuStatusWord & 0x3880) == 0x3880 && cpu.FpuTagWord == 0xbfff &&
+                    cpu.FpuRegisters[7] == quietNaN, "An unmasked invalid comparison leaves ST(0) and TOP intact.");
+        }
+    }
+
     public static void MaskedAndUnmaskedStackOverflow()
     {
         byte[] code = [0xdb, 0xe3, 0xd9, 0x2e, 0, 2, .. Enumerable.Repeat(new byte[] { 0xd9, 0xe8 }, 9).SelectMany(x => x), 0x9b];

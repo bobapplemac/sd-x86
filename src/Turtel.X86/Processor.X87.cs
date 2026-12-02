@@ -229,19 +229,16 @@ public sealed partial class Processor
             ulong encoding = ReadDataValue(ResolveOperandLinearAddress(operand, bytes, write: false), bytes);
             int fractionBits = bytes == 4 ? 23 : 52;
             int exponentBits = bytes == 4 ? 8 : 11;
+            Extended80 value = Extended80.FromIeee(encoding, fractionBits, exponentBits,
+                out bool sourceDenormal, out bool signallingNaN);
+            if (signallingNaN && !x87.Signal(X87State.Invalid))
+                return;
             if (operation is 2 or 3)
-            {
-                if (TryDecodeIeeeFloat(encoding, fractionBits, exponentBits, out Extended80 value))
-                    CompareX87Value(value, unordered: false, integerFlags: false, pops: operation == 3 ? 1 : 0);
-            }
+                CompareX87Value(value, unordered: false, integerFlags: false, pops: operation == 3 ? 1 : 0,
+                    sourceDenormal: sourceDenormal);
             else
-            {
-                Extended80 value = Extended80.FromIeee(encoding, fractionBits, exponentBits,
-                    out bool sourceDenormal, out bool signallingNaN);
-                if (!signallingNaN || x87.Signal(X87State.Invalid))
-                    ApplyX87Arithmetic(0, value, DecodeX87Operation(operation, destinationIsTop: true),
-                        pop: false, sourceDenormal);
-            }
+                ApplyX87Arithmetic(0, value, DecodeX87Operation(operation, destinationIsTop: true),
+                    pop: false, sourceDenormal);
             return;
         }
 
@@ -425,7 +422,8 @@ public sealed partial class Processor
             CompareX87Value(source, unordered, integerFlags, pops);
     }
 
-    private void CompareX87Value(Extended80 source, bool unordered, bool integerFlags, int pops)
+    private void CompareX87Value(Extended80 source, bool unordered, bool integerFlags, int pops,
+        bool sourceDenormal = false)
     {
         if (!x87.ReadRegister(0, out Extended80 left))
             return;
@@ -435,7 +433,8 @@ public sealed partial class Processor
             source.IsSignallingNaN || (!unordered && anyNaN);
         if (invalid && !x87.Signal(X87State.Invalid))
             return;
-        if (!invalid && !anyNaN && (left.IsDenormal || source.IsDenormal) && !x87.Signal(X87State.Denormal))
+        if (!invalid && !anyNaN && (left.IsDenormal || source.IsDenormal || sourceDenormal) &&
+            !x87.Signal(X87State.Denormal))
             return;
 
         int comparison = invalid || anyNaN ? 2 : Extended80Math.Compare(left, source);

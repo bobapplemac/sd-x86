@@ -136,6 +136,33 @@ internal static class AtaChecks
         Equal(0, BinaryPrimitives.ReadUInt16LittleEndian(sector));
     }
 
+    public static void SecondSectorReadFailureKeepsTaskFile()
+    {
+        var disk = new MemoryDisk(4);
+        var ports = new AtPortBus(new BoardMemory(2), disk: disk);
+        InitializePic(ports);
+        SelectLba(ports, 1, 2);
+        ports.Write(0x1f7, 1, 0x20);
+        ports.AdvanceTo(1);
+        AcknowledgeDiskInterrupt(ports);
+        Equal(0x58, ports.Read(0x1f7, 1));
+        disk.FailRead = true;
+        for (int word = 0; word < 256; word++)
+            Equal(0, ports.Read(0x1f0, 2));
+        Equal(0x80, ports.Read(0x3f6, 1));
+        ports.AdvanceTo(2);
+        Equal(0x51, ports.Read(0x3f6, 1));
+        Require(ports.Pic.InterruptPending, "Alternate Status must preserve the error interrupt.");
+        Equal(1, ports.Read(0x1f2, 1)); // One untransferred sector.
+        Equal(2, ports.Read(0x1f3, 1)); // The failing LBA.
+        Equal(0x40, ports.Read(0x1f1, 1));
+        AcknowledgeDiskInterrupt(ports);
+        Equal(0x51, ports.Read(0x1f7, 1));
+        ports.Write(0x3f6, 1, 2);
+        ports.Write(0x3f6, 1, 0);
+        Require(!ports.Pic.InterruptPending, "Status must retire the error interrupt latch.");
+    }
+
     private static void SelectLba(AtPortBus ports, uint lba, byte count)
     {
         ports.Write(0x1f6, 1, 0xe0 | (lba >> 24));

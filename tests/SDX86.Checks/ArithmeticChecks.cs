@@ -114,6 +114,33 @@ internal static class ArithmeticChecks
         throw new InvalidOperationException("A quotient that exceeds the destination width must fault.");
     }
 
+    public static void ShiftAndRotateCountBoundaries()
+    {
+        Check("SHL AX,32", [0xc1, 0xe0, 32], 0xcafe8001, 0xcafe8001, 0x8d5, 1);
+        Check("SHL AX,1", [0xc1, 0xe0, 1], 0xcafe8001, 0xcafe0002, 0x8c5, 0x801);
+        Check("SHR EAX,1", [0x66, 0xd1, 0xe8], 0x80000001, 0x40000000, 0x8c5, 0x805);
+        Check("RCL AL,9", [0xc0, 0xd0, 9], 0x12345642, 0x12345642, 0x8d5, 1);
+        Check("RCR AL,1", [0xd0, 0xd8], 0x12345602, 0x12345681, 0x801, 0x800);
+        Check("ROL AX,16", [0xc1, 0xc0, 16], 0xcafe8000, 0xcafe8000, 1, 0);
+
+        static void Check(string name, byte[] instruction, uint initial, uint result, uint flagMask, uint flags)
+        {
+            var rom = new byte[65536];
+            new byte[] { 0xea, 0, 0, 0, 0xf0 }.CopyTo(rom, 0xfff0);
+            rom[0] = 0x66;
+            rom[1] = 0xb8; // MOV EAX, initial.
+            BinaryPrimitives.WriteUInt32LittleEndian(rom.AsSpan(2), initial);
+            rom[6] = 0xf9; // STC
+            instruction.CopyTo(rom, 7);
+            var cpu = new Processor(new BoardMemory(2, rom));
+            for (int step = 0; step < 4; step++)
+                cpu.Step();
+            if (cpu.GeneralRegisters[0] != result || (cpu.EFlags & flagMask) != flags ||
+                cpu.Eip != 7 + instruction.Length)
+                throw new InvalidOperationException($"{name}: EAX={cpu.GeneralRegisters[0]:X8}, EFLAGS={cpu.EFlags:X8}.");
+        }
+    }
+
     private static void CheckByteOperation(byte opcode, bool subtract, bool incomingCarry)
     {
         var rom = new byte[65536];

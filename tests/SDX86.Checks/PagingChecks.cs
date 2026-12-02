@@ -100,6 +100,36 @@ internal static class PagingChecks
             "Retry must write both physical pages in little-endian order.");
     }
 
+    public static void SplitReadModifyWriteAfterWriteProtectChange()
+    {
+        foreach (bool cacheReads in new[] { false, true })
+        {
+            byte[] add = [0x83, 0x05, 0xff, 0x0f, 0x40, 0, 1]; // ADD dword [400FFFh],1
+            (BoardMemory board, Processor cpu) = StartPaged(
+            [
+                0xb8, 0x11, 0, 0, 0x80, 0x0f, 0x22, 0xc0, // Clear CR0.WP.
+                .. add,
+                0xb8, 0x11, 0, 1, 0x80, 0x0f, 0x22, 0xc0, // Set CR0.WP.
+                .. add
+            ], cacheReads: cacheReads);
+            Write32(board, 0x1004, 0x3003);
+            Write32(board, 0x3000, 0x0030_0003);
+            Write32(board, 0x3004, 0x0050_0001); // Read-only while supervisor writes are initially allowed.
+            board.WriteByte(0x30_0fff, 0xff);
+            for (int step = 0; step < 5; step++)
+                cpu.Step();
+            Require(board.ReadByte(0x30_0fff) == 0 && board.ReadByte(0x50_0000) == 1,
+                "The first RMW must carry across the two frames before WP is set.");
+
+            uint restart = cpu.Eip;
+            uint flags = cpu.EFlags;
+            ExpectFault(cpu, 0x0040_1000, 3);
+            Require(cpu.Eip == restart && cpu.EFlags == flags &&
+                board.ReadByte(0x30_0fff) == 0 && board.ReadByte(0x50_0000) == 1,
+                "A cached supervisor write must not survive setting WP or partially update the split operand.");
+        }
+    }
+
     public static void InstructionFetchChecksEachPageAndInvalidation()
     {
         (BoardMemory board, Processor cpu) = StartPaged([0xe9, 0, 0, 0, 0]);
