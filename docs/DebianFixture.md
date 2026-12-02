@@ -100,7 +100,7 @@ After the guest shuts down for the second time, independently check the marker i
 
 ```sh
 dd if="$CLOSED_DISPOSABLE_DISK" of="$SCRATCH_EXT4" bs=4M iflag=skip_bytes,count_bytes \
-  skip=1048576 count=1610612736 oflag=excl status=none
+  skip=1048576 count=1610612736 conv=excl status=none
 debugfs -R 'cat /var/tmp/sdx86-persistence' "$SCRATCH_EXT4"
 e2fsck -fn "$SCRATCH_EXT4"
 ```
