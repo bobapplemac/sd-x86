@@ -13,7 +13,7 @@ Read GOAL.md and the documents under docs/ before beginning work. The charter an
 
 ## Autonomy and escalation
 
-The owner accepted Phase 2 and authorized the Phase 3 build and repository assignment in GOAL.md. Preserve the accepted production behavior and qualification evidence.
+The owner authorized the Phase 4 guest-profile assignment in GOAL.md after completion of Phase 3. Preserve the accepted production behavior, qualification fixtures and engineering evidence.
 
 Option B is approved: research, detailed planning, provisional planning acceptance, implementation, validation, and progression from Stage 1 to Stage 2 are authorized without routine owner approvals. Choose ordinary implementation details, tooling, dependency selection, work-package ordering and documented architectural alternatives. Maintain a decision log and owner review queue. Small motherboard glue logic is authorized; material scope changes, weakening requirements, new processor generations, and substantial new subsystems require owner approval. For a genuine blocker, investigate alternatives, document evidence and continue independent eligible work. Do not stop merely at an intermediate milestone. Never grant final human source acceptance or claim an unverified result.
 

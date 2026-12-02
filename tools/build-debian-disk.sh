@@ -11,8 +11,17 @@ if [[ ${1:-} == --profile ]]; then
     profile=$2
     shift 2
 fi
+kernel_variant=official-pae
+if [[ ${1:-} == --kernel-variant ]]; then
+    if [[ ${2:-} != official-686 ]]; then
+        echo "Expected --kernel-variant official-686" >&2
+        exit 2
+    fi
+    kernel_variant=$2
+    shift 2
+fi
 if (( $# != 6 )); then
-    echo "Usage $0 [--profile debian-stock] DEBOOTSTRAP_SYSROOT PACKAGE_TARBALL KERNEL_DEB GRUB_MODULES GRUB_MKIMAGE OUTPUT_DIRECTORY" >&2
+    echo "Usage $0 [--profile debian-stock] [--kernel-variant official-686] DEBOOTSTRAP_SYSROOT PACKAGE_TARBALL KERNEL_DEB GRUB_MODULES GRUB_MKIMAGE OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 bootstrap=$(realpath -e -- "$1")
@@ -29,7 +38,13 @@ if [[ $(ip -o link show | wc -l) != 1 ]] || ! ip link show dev lo >/dev/null; th
     echo "Use a network namespace containing only loopback" >&2
     exit 2
 fi
-if [[ $(sha256sum "$kernel" | cut -d ' ' -f 1) != 2645dcbbab250ec2694044e5cb1c3979270f9f20c90494f298311a50986f9750 ]]; then
+version=6.1.0-47-686-pae
+kernel_sha=2645dcbbab250ec2694044e5cb1c3979270f9f20c90494f298311a50986f9750
+if [[ $kernel_variant == official-686 ]]; then
+    version=6.1.0-47-686
+    kernel_sha=625458620accbbce334c0ed8d093c5e2cb3a3fac705208d6150f9d793c3551aa
+fi
+if [[ $(sha256sum "$kernel" | cut -d ' ' -f 1) != "$kernel_sha" ]]; then
     echo "Expected the pinned Debian 6.1.170-3 i386 kernel archive" >&2
     exit 2
 fi
@@ -53,7 +68,6 @@ bash "$bootstrap/usr/sbin/debootstrap" --arch=i386 --variant=minbase --force-che
     --keyring="$bootstrap/usr/share/keyrings/debian-archive-keyring.gpg" \
     --unpack-tarball="$packages" bookworm "$target" "$mirror"
 
-version=6.1.0-47-686-pae
 uuid=4f45d135-8b9c-480c-8c10-6ce0d490988d
 printf 'sdx86-bookworm\n' > "$target/etc/hostname"
 printf 'UUID=%s / ext4 defaults,errors=remount-ro 0 1\n' "$uuid" > "$target/etc/fstab"

@@ -1,4 +1,8 @@
-# Current assignment — SD-x86 Phase 3
+# Current assignment — SD-x86 Phase 4
+
+Build and qualify the official `busybox`, `debian-stock` and optimized `debian` guest profiles under the [approved Phase 4 roadmap](docs/Roadmap.md#phase-4--guest-profiles). Start with a controlled comparison of the matching official PAE and non-PAE Debian kernels, then measure tailored kernel and guest configuration changes. Preserve the production machine and the Phase 3 build and qualification baseline `0cbe7af`. Validate the profiles using the published Windows and Linux executables. Compare emulated guests serially for performance and run real-time acceptance with one guest per physical host.
+
+## Completed Phase 3 assignment
 
 Implement the repository organization and reproducible build workflow in the [approved roadmap](docs/Roadmap.md#phase-3--repositorybuild). Provide GNU Make entry points, portable self-contained host publishing, containerized BIOS and guest builds, clean artifacts, and verification on Windows and Linux. Preserve production behavior and the accepted Phase 2 baseline `2e88adc330e52346a424cfec893fb5e20edb2bad` and qualification handoff `cf4f9db7a902dd4a572deb633d3addbf5ea93c28`. Final release publication remains with the owner.
 

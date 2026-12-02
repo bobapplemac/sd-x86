@@ -268,6 +268,9 @@ def authenticate_serial(serial, password, timeout, retry_once):
 
 
 def measure_interactive_shell(serial):
+    memory = serial.run("grep -E '^(MemTotal|MemAvailable):' /proc/meminfo")
+    for match in re.finditer(rb"(MemTotal|MemAvailable):[ \t]+([0-9]+) kB", memory):
+        print(f"Guest {match[1].decode('ascii')} {match[2].decode('ascii')} KiB", flush=True)
     samples = []
     for _ in range(5):
         start = time.monotonic()
