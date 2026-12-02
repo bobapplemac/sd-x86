@@ -96,6 +96,15 @@ python3 tools/prepare-turtel-debian.py "$STOCK_DISK" "$TURTEL_TEMPLATE"
 
 Use the same Debian acceptance command and native TAP setup with `--disk TURTEL_TEMPLATE --clock realtime --expect-serial-device-timeout 300 --expect-login-timeout 180 --measure-interactive --ssh --reboot`. The harness verifies both timeouts after each login. The first boot measures five serial shell round trips and compares guest uptime with host monotonic elapsed time across three five-second guest sleeps.
 
+After the guest shuts down for the second time, independently check the marker in the closed disk. Use a fresh scratch file for the extracted partition. The expected marker is `SDX86_STAGE2_DISK`. The filesystem check is read-only.
+
+```sh
+dd if="$CLOSED_DISPOSABLE_DISK" of="$SCRATCH_EXT4" bs=4M iflag=skip_bytes,count_bytes \
+  skip=1048576 count=1610612736 oflag=excl status=none
+debugfs -R 'cat /var/tmp/sdx86-persistence' "$SCRATCH_EXT4"
+e2fsck -fn "$SCRATCH_EXT4"
+```
+
 ### Linux TAP
 
 Enter a private namespace with `unshare --user --map-root-user --net -- bash`. In that namespace create the TAP with the commands below, then add `--tap sdx86-tap --ssh` to the acceptance command. Closing the namespace removes the transient TAP.
