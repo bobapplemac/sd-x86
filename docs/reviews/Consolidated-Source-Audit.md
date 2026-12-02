@@ -1,0 +1,37 @@
+# SD-x86 Phase 2 source audit register
+
+The Phase 2 assignment governs the dispositions below. The two original audits remain intact. Production started from `f6fd9c5d2060d22527d23e9d60794b1ef32ef63b`. The Windows and Ubuntu WSL2 qualification for that revision remains historical evidence. [ChatGPT audit](ChatGPT-Source-Audit.md) · [Codex audit](Codex-Source-Audit.md) · [Roadmap](../Roadmap.md#phase-2--source-refinement) · [Qualification matrix](../QualificationMatrix.md#final-paged-store-production-revision)
+
+## Correctness and scope
+
+| ID | Finding | Disposition and status | Validation and commit |
+|---|---|---|---|
+| A01 | Code descriptor privilege versus presence fault order | Open. Resolve separately for interrupts and call gates against historical P6 rules. Correct confirmed cases. | Assert vector, selector and EXT error code, saved EIP and isolated failure cases. |
+| A02 | RTC advancement can exceed the host calendar range | Open. Define the century-register rollover convention and apply it to both the calendar and alarm scan. | Check single-second and multi-second crossings, leap dates and alarm state. |
+| A03 | Serial producer faults can disappear in the runner | Open. Propagate failures through active and halted execution while preserving EOF and cancellation behavior. | Inject a read failure and replay redirected EOF, console exit and halted cancellation. |
+| A04 | Fixed NE2000 station address | Deferred to Phase 5 networking. Retain the isolated fixture address in Phase 2. | Networking milestone owns multi-machine identity and reset persistence. |
+| A05 | Guest halt and host exit are distinct | Deferred to Phase 6 end-user tooling. Preserve existing halt semantics. | Tooling milestone owns ordinary shutdown, exit and disposal checks. |
+| A06 | Raw disk file safety | Open review. Verify current protections with disposable inputs and harden demonstrated gaps proportionately. | Check invalid length, special files, links and exclusive open where supported. Broader disk lifecycle work is deferred to its roadmap milestones. |
+| A07 | Call-gate new-stack limit fault may use the wrong selector error code | Open. Check historical CALL rules and distinguish interrupt entry and ordinary stack limits. | Test vector, error code and uncommitted state with a valid but insufficient new stack. |
+| A08 | x87 exception priority, environment and numerical boundary coverage | Open. Combine with C01 and focused state tests. | Check exception masks, TOP/tags, pointer/environment formats and supported numerical domains. Preserve independent vector results and document residual limits. |
+| C01 | Quiet NaN loses precedence to a denormal operand in x87 arithmetic | Confirmed by the Codex probe. Correction pending. | Check masked and unmasked denormal exceptions, register and memory arithmetic and result commitment. |
+| C02 | Linux loader uses the payload entry as the initialization address | Confirmed by the Codex protocol 2.12 probe. Correction pending. | Check runtime placement, RAM and initrd boundaries, rejection before writes and direct BusyBox boot. |
+| C03 | INT 13h advertises the EDD fixed-disk subset but omits services | Confirmed by source and EDD specification. Investigate completing the advertised subset with existing PIO. Record any owner decision that remains. | Check capability response, all advertised functions, partial transfers and official GRUB boot. |
+| C04 | UART FIFO transmit-empty interrupt arrives early | Confirmed by the Codex register probe. Correction pending. | Check IIR, LSR and IRQ4 at the delay boundary, refill and mode transitions, serial wake and echo in both clock modes. |
+
+## Readability, organization and qualification
+
+| ID | Phase 2 disposition | Status and evidence |
+|---|---|---|
+| E01 | Name fixed register indices, architectural descriptor fields and address stages selectively. Keep opcode fields visible. | Open. |
+| E02 | Trace decode through execute, retirement and restart. Explain EIP, the decode cursor, REP continuation and event boundaries. | Open. |
+| E03 | Explain classic/PAE walks, the two translation caches, invalidation, dirty state, fetch reuse and split faults. Preserve measured implementation invariants. | Open. |
+| E04 | Explain extended representation, exact arithmetic and rounding, special values and the approximation domains. | Open. |
+| E05 | Clarify board, guest TSC and host clock units, deadline dispatch and guest-visible device state. | Open. |
+| E06 | Name saved BIOS frame fields and describe the real-mode boot path and distinct direct kernel entry path. | Open. |
+| E07 | Make host execution and input readiness easier to follow. Keep one machine runner and defer broader launch usability. | Open. |
+| D01 | Update current architecture and reproduction references that change in Phase 2. Preserve prior findings, names and results in historical records. Broader documentation consolidation belongs to later phases. | Open. |
+| A09 | After semantic fixes, consolidate into Turtel.x86, SDx86.Machine and SDx86.Host. Move the loader into Host/Boot and retain checks access. Apply the approved solution, firmware, assembly and executable names. | Open. Verify separately with clean Windows and case-sensitive Linux builds, a CPU-library consumer, and both boot paths. |
+| V01 | Preserve independent baselines and add focused scalar counts and flags, x87 state, cached and uncached paging, REP/interrupt interactions, and ATA, NE2000, PIT and RTC boundary checks where existing evidence falls short. | Open. Record commands, fixture identities, first divergences, documented alternatives and skips. Run cumulative Windows and Linux regressions including both clock modes, BusyBox, BIOS/GRUB, persistent ATA and Debian compatibility. |
+
+Record the production commit and the exact check evidence when closing each finding. Final source acceptance remains with the owner.
