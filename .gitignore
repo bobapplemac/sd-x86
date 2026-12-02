@@ -8,6 +8,8 @@
 TestResults/
 artifacts/
 **/artifacts/
+/.build/
+/machines/
 # Python tools
 __pycache__/
 # Local fixtures and guest media

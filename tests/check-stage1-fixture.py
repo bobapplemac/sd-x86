@@ -13,9 +13,10 @@ DEFAULT_COMMAND_LINE = "console=ttyS0,115200 loglevel=4 panic=-1"
 def boot_command(options):
     kernel = options.fixture / "bzImage"
     initrd = options.initrd or options.fixture / "rootfs.cpio.gz"
-    if options.cli:
+    if options.cli or options.app:
+        launcher = [options.app.resolve()] if options.app else [options.dotnet, options.cli]
         return [
-            options.dotnet, options.cli, "--kernel", kernel, "--initrd", initrd,
+            *launcher, "--kernel", kernel, "--initrd", initrd,
             "--append", options.command_line, "--clock", options.clock,
         ]
 
@@ -135,7 +136,9 @@ def main():
     parser.add_argument("--qemu-cpu", default="pentium2")
     parser.add_argument("--qemu-data")
     parser.add_argument("--bios")
-    parser.add_argument("--cli", type=pathlib.Path, help="Use the built sd-x86.dll instead of QEMU")
+    launcher = parser.add_mutually_exclusive_group()
+    launcher.add_argument("--cli", type=pathlib.Path, help="Use the built sd-x86.dll instead of QEMU")
+    launcher.add_argument("--app", type=pathlib.Path, help="Run the published standalone executable")
     parser.add_argument("--dotnet", default="dotnet")
     parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     parser.add_argument("--initrd", type=pathlib.Path, help="Boot with an alternate initrd archive")
@@ -146,7 +149,7 @@ def main():
     parser.add_argument("--timeout", type=float, default=300, help="Per-check host timeout in seconds")
     parser.add_argument("--log", type=pathlib.Path)
     options = parser.parse_args()
-    if options.clock == "realtime" and not options.cli:
+    if options.clock == "realtime" and not (options.cli or options.app):
         parser.error("--clock realtime applies only to the managed CLI")
     if options.check_userspace and options.initrd is None:
         parser.error("--check-userspace requires the validation archive via --initrd")

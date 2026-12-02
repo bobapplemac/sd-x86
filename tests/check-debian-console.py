@@ -35,7 +35,8 @@ def guest_command(args):
         else:
             command += ["-nic", "none"]
     else:
-        command = [args.dotnet, args.cli, "--bios", args.bios, "--disk", args.copy, "--clock", args.clock]
+        launcher = [args.app.resolve()] if args.app else [args.dotnet, args.cli]
+        command = [*launcher, "--bios", args.bios, "--disk", args.copy, "--clock", args.clock]
         if args.tap_windows:
             command += ["--network", "tap-windows:" + args.tap_windows]
     if args.tap and not args.qemu:
@@ -386,6 +387,7 @@ def main():
     parser.add_argument("--dotnet", default="dotnet")
     engine = parser.add_mutually_exclusive_group(required=True)
     engine.add_argument("--cli", type=Path)
+    engine.add_argument("--app", type=Path, help="Run the published standalone executable")
     engine.add_argument("--qemu", type=Path)
     parser.add_argument("--bios", required=True, type=Path)
     parser.add_argument("--disk", required=True, type=Path)
@@ -424,7 +426,7 @@ def main():
     args.auth_timeout = args.auth_timeout or args.timeout or 900
     if args.ssh and not (args.tap or args.tap_windows):
         parser.error("--ssh requires an isolated TAP")
-    if args.tap_windows and (not args.cli or os.name != "nt"):
+    if args.tap_windows and (args.qemu or os.name != "nt"):
         parser.error("--tap-windows requires the native Windows CLI")
     if args.qemu and args.clock != "deterministic":
         parser.error("--clock realtime applies only to the managed CLI")

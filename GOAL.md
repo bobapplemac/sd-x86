@@ -1,4 +1,8 @@
-# Current assignment — SD-x86 Phase 2
+# Current assignment — SD-x86 Phase 3
+
+Implement the repository organization and reproducible build workflow in the [approved roadmap](docs/Roadmap.md#phase-3--repositorybuild). Provide GNU Make entry points, portable self-contained host publishing, containerized BIOS and guest builds, clean artifacts, and verification on Windows and Linux. Preserve production behavior and the accepted Phase 2 baseline `2e88adc330e52346a424cfec893fb5e20edb2bad` and qualification handoff `cf4f9db7a902dd4a572deb633d3addbf5ea93c28`. Final release publication remains with the owner.
+
+## Accepted Phase 2 assignment
 
 Refine the qualified source under Phase 2 of the [approved roadmap](docs/Roadmap.md#phase-2--source-refinement). The [consolidated source audit](docs/reviews/Consolidated-Source-Audit.md) records approved dispositions, corrections, validation and remaining work. This assignment preserves the qualified Stage 1 and Stage 2 behavior and historical evidence. The owner retains final source acceptance.
 
@@ -24,7 +28,7 @@ For each coherent package establish the contract, implement the smallest readabl
 
 Final handoff: exact Git revision and remote push status, component/feature inventory, build and boot reproduction commands, kernel configuration delta, test results and skips with reasons, independent reference versions, Windows/Linux host matrix, network and persistence evidence, performance observations if measured, known uncertainties, blocked criteria, review queue and recommended next steps. Final human source acceptance and formal release are reserved to owner. Report provisional qualification separately from owner acceptance.
 
-## Current assignment for real-time Debian
+## Historical assignment for real-time Debian
 
 Production is frozen at `f6fd9c5d2060d22527d23e9d60794b1ef32ef63b`. The performance investigation is concluded. Preserve the existing performance and architecture evidence. Investigate production behavior only when concrete evidence shows a processor, board, device or clock defect.
 

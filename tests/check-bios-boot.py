@@ -10,7 +10,8 @@ import time
 
 
 def boot(options, *, name, disk, memory, markers):
-    command = [options.dotnet, options.cli, "--bios", options.bios, "--memory", memory]
+    launcher = [options.app.resolve()] if options.app else [options.dotnet, options.cli]
+    command = [*launcher, "--bios", options.bios, "--memory", memory]
     if disk is not None:
         command.extend(["--disk", disk])
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as guest:
@@ -54,7 +55,9 @@ def boot(options, *, name, disk, memory, markers):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bios", type=pathlib.Path)
-    parser.add_argument("--cli", type=pathlib.Path)
+    launcher = parser.add_mutually_exclusive_group()
+    launcher.add_argument("--cli", type=pathlib.Path)
+    launcher.add_argument("--app", type=pathlib.Path, help="Run the published standalone executable")
     parser.add_argument("--dotnet", default="dotnet")
     parser.add_argument("--nasm", default="nasm")
     parser.add_argument("--service-disk", type=pathlib.Path, help="Preassembled BIOS service test disk")
