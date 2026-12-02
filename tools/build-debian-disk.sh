@@ -48,9 +48,10 @@ trap cleanup EXIT
 
 export DEBOOTSTRAP_DIR="$bootstrap/usr/share/debootstrap"
 export DEBIAN_FRONTEND=noninteractive
+mirror=${DEBIAN_MIRROR:-https://deb.debian.org/debian}
 bash "$bootstrap/usr/sbin/debootstrap" --arch=i386 --variant=minbase --force-check-gpg \
     --keyring="$bootstrap/usr/share/keyrings/debian-archive-keyring.gpg" \
-    --unpack-tarball="$packages" bookworm "$target" https://deb.debian.org/debian
+    --unpack-tarball="$packages" bookworm "$target" "$mirror"
 
 version=6.1.0-47-686-pae
 uuid=4f45d135-8b9c-480c-8c10-6ce0d490988d

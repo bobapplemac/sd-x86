@@ -58,16 +58,18 @@ Gate: agreed review findings. See separate source audit.
 - [ ] Cumulative affected regression and independent comparisons on both platforms.
 Gate: owner-approved source baseline suitable for reference manual.
 
+The owner accepted Phase 2 at production baseline `2e88adc330e52346a424cfec893fb5e20edb2bad` with qualification handoff `cf4f9db7a902dd4a572deb633d3addbf5ea93c28`. [Phase 2 audit and qualification](reviews/Consolidated-Source-Audit.md)
+
 ## Phase 3 — Repository/build
-- [ ] Consolidate current docs and archive chronological evidence; update AGENTS/GOAL scope.
-- [ ] Root Makefile with `make help` (default), `all`, `build`, `publish`, `publish-win`, `publish-linux`, `bios`, `busybox`, `debian-stock`, `debian`, `images`, `test`, `package`, `clean` (proposed names).
-- [ ] Thin Make orchestration; actual portable build logic in reusable scripts.
-- [ ] Checked-in Windows/Linux publish profiles; embedded PDBs across first-party assemblies.
-- [ ] Containerized NASM and image builds with pinned dependencies, authenticated upstream inputs, checksums, manifests, bind-mounted caches, clean rebuild; avoid privileged containers when practical.
-- [ ] Git-ignored `artifacts/` contains only consumable final products; `.build/` contains intermediates/downloads; `machines/` stores writable guest disks. Clean never deletes user machines.
+- [x] Consolidate current build instructions in [Build.md](Build.md), link the historical records, and update AGENTS and GOAL scope.
+- [x] Root Makefile with default `help`, `all`, `build`, `test`, `publish`, `publish-win`, `publish-linux`, `container`, `bios`, `busybox`, `debian-stock`, `images`, `package` and `clean`. The optimized `debian` target belongs to Phase 4.
+- [x] Thin Make orchestration with portable host, guest and packaging scripts.
+- [x] Windows and Linux x64 single-file publish profiles with embedded first-party PDBs.
+- [x] Containerized NASM and guest builds with pinned toolchain inputs, authenticated downloads, checksums, manifests and bind-mounted caches. Offline Debian assembly uses the capability needed for its private `/proc` mount.
+- [x] Separate ignored storage for final artifacts, cached and intermediate build files, and writable machines. The clean target preserves writable disks.
 Gate: documented clean build reproduces existing binaries and profiles.
 
-Proposed final artifact tree:
+Current artifact layout:
 ```
 artifacts/
   win-x64/sd-x86.exe
@@ -76,7 +78,6 @@ artifacts/
   busybox/bzImage
   busybox/initramfs.cpio.gz
   debian-stock/disk.img
-  debian/disk.img
   release/
 ```
 

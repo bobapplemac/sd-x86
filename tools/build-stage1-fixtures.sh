@@ -19,12 +19,14 @@ busybox_version=1.36.1
 kernel_archive=linux-$kernel_version.tar.xz
 busybox_archive=busybox-$busybox_version.tar.bz2
 
-mkdir -p "$1/downloads"
+download_cache=${DOWNLOAD_CACHE:-$1/downloads}
+mkdir -p "$1" "$download_cache"
+download_cache=$(realpath "$download_cache")
 mkdir "$1"/{source,kernel,busybox}
 cd "$1"
 output=$PWD
 (
-    cd downloads
+    cd "$download_cache"
     if [[ ! -f $kernel_archive ]]; then
         curl --fail --location --silent --show-error --retry 2 --remove-on-error \
             -O "https://cdn.kernel.org/pub/linux/kernel/v6.x/$kernel_archive"
@@ -40,8 +42,8 @@ SUMS
 )
 
 # Always extract verified files so an earlier edited tree cannot enter a fixture build.
-tar -xf "downloads/$kernel_archive" -C source
-tar -xf "downloads/$busybox_archive" -C source
+tar -xf "$download_cache/$kernel_archive" -C source
+tar -xf "$download_cache/$busybox_archive" -C source
 kernel=$output/source/linux-$kernel_version
 busybox=$output/source/busybox-$busybox_version
 config=$kernel/scripts/config
@@ -120,6 +122,7 @@ cp busybox/.config busybox.config
     make --version
     flex --version
     bison --version
-    sha256sum downloads/"$kernel_archive" downloads/"$busybox_archive" bzImage rootfs.cpio.gz linux.config busybox.config
+    (cd "$download_cache"; sha256sum "$kernel_archive" "$busybox_archive")
+    sha256sum bzImage rootfs.cpio.gz linux.config busybox.config
 } > fixture-provenance.txt
 cat fixture-provenance.txt
