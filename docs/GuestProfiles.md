@@ -15,3 +15,10 @@ The comparison disks had identical installed-package manifests after excluding t
 | Native Windows x64, deterministic | Getty (host s) | Authentication (host s) | Shell round trip median (host s) | C compile and run (host s) | Guest total / available (KiB) |
 |---|---:|---:|---:|---:|---:|
 | Official 686 PAE | 521.438 | 41.312 | 0.078 | 14.093 | 243468 / 216836 |
+| Official 686 non-PAE | 530.985 | 58.438 | 0.078 | 14.672 | 243708 / 217696 |
+
+The official non-PAE flavor took 9.547 additional host seconds to reach getty in this pair of runs. It reported 240 KiB more total memory and 860 KiB more available memory. Median shell latency matched. These single-run figures give no evidence of a usability gain from switching the stock profile to the official non-PAE flavor. The tailored experiment combines conventional paging with changes to drivers, processor count and boot initialization.
+
+Both runs checked the effective 900/600 guest settings, authenticated, compiled and ran the same C program and shut down cleanly. The serial logs under `.build/phase4/` have SHA-256 `f60073fb76622172fa0bd0f919cfcd1f77b411fa24fc4fa392c8b7e7092927fa` for PAE and `50beaa2a51344bcd780ce58641a3bf6e237a3e0df2f63028ae6ee0a42e06b6ea` for non-PAE.
+
+Both serial logs show about 26 guest seconds between the early integrity initialization and the next reported kernel event, plus about 4.7 guest seconds during compiled-in X.509 certificate loading. Earlier PC samples locate multi-precision arithmetic, but do not identify its callers. The upstream certificate parser verifies self-signatures. The kernel crypto manager also runs algorithm tests. The message gaps alone cannot assign the earlier sample counts to either path. [Earlier boot profile](ExecutionPerformance.md#stock-debian-boot-profile) · [Linux X.509 signature checking](https://github.com/torvalds/linux/blob/v6.1/crypto/asymmetric_keys/x509_public_key.c#L82) · [Linux crypto tests](https://github.com/torvalds/linux/blob/v6.1/crypto/testmgr.c)
