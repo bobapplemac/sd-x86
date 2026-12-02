@@ -113,7 +113,7 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
     Console.CancelKeyPress += cancel;
     var incoming = Channel.CreateBounded<byte>(new BoundedChannelOptions(4096) { SingleWriter = true, SingleReader = true });
     ChannelReader<byte> serial = incoming.Reader;
-    _ = Task.Run(() => ReadInput(incoming.Writer, terminal, stop));
+    Task input = Task.Run(() => ReadInput(incoming.Writer, terminal, stop));
     using Stream output = Console.OpenStandardOutput();
     try
     {
@@ -122,6 +122,9 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
         ulong steps = 0;
         while (!stop.IsCancellationRequested && (maximumSteps is null || steps < maximumSteps.Value))
         {
+            // A failed host read matters even when the UART cannot accept another byte.
+            if (input.IsFaulted)
+                await input;
             if (clock is not null)
                 machine.SynchronizeClock(clock.ElapsedTimeStampTicks);
             if (machine.Ports.SerialInputReady && serialReadable.IsCompletedSuccessfully && serialReadable.Result)
@@ -155,26 +158,36 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
             {
                 Task<bool>? serialWake = machine.Ports.SerialInputReady && !serial.Completion.IsCompleted
                     ? serialReadable : null;
+                Task? inputWake = input.IsCompletedSuccessfully ? null : input;
                 if (clock is not null && machine.Ports.NextWakeEvent is ulong deadline)
                 {
-                    await WaitForDeadlineOrInput(clock, deadline, ethernet?.FrameAvailable, serialWake, stop.Token);
+                    await WaitForDeadlineOrInput(clock, deadline, ethernet?.FrameAvailable, serialWake, inputWake, stop.Token);
                     continue;
                 }
                 if (ethernet is not null)
                 {
-                    await WaitForNetworkOrSerial(ethernet.FrameAvailable, serialWake, stop.Token);
+                    var events = new List<Task>(3) { ethernet.FrameAvailable };
+                    if (serialWake is not null)
+                        events.Add(serialWake);
+                    if (inputWake is not null)
+                        events.Add(inputWake);
+                    Task ready = await Task.WhenAny(events).WaitAsync(stop.Token);
+                    await ready.WaitAsync(stop.Token);
                     continue;
                 }
                 if (!machine.Ports.SerialInputReady)
                 {
                     if (!terminal)
                         break;
-                    await Task.Delay(Timeout.Infinite, stop.Token);
+                    await (inputWake ?? Task.Delay(Timeout.Infinite, stop.Token)).WaitAsync(stop.Token);
+                    continue;
                 }
                 if (!await serialReadable)
                     break;
             }
         }
+        if (input.IsFaulted)
+            await input;
         return 0;
     }
     catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -197,15 +210,17 @@ static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, 
 }
 
 static async Task WaitForDeadlineOrInput(RealtimeClock clock, ulong deadline, Task<bool>? ethernetWake,
-    Task<bool>? serialWake, CancellationToken cancellation)
+    Task<bool>? serialWake, Task? inputWake, CancellationToken cancellation)
 {
     using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
     Task timer = clock.WaitUntil(deadline, waiting.Token);
-    var events = new List<Task>(3) { timer };
+    var events = new List<Task>(4) { timer };
     if (serialWake is not null)
         events.Add(serialWake);
     if (ethernetWake is not null)
         events.Add(ethernetWake);
+    if (inputWake is not null)
+        events.Add(inputWake);
     try
     {
         Task ready = await Task.WhenAny(events);
@@ -217,14 +232,6 @@ static async Task WaitForDeadlineOrInput(RealtimeClock clock, ulong deadline, Ta
         // Let the native timer and its cancellation registration close before the next wait.
         await timer;
     }
-}
-
-static async Task WaitForNetworkOrSerial(Task<bool> ethernetWake, Task<bool>? serialWake,
-    CancellationToken cancellation)
-{
-    Task<bool> ready = serialWake is null ? ethernetWake :
-        await Task.WhenAny(ethernetWake, serialWake).WaitAsync(cancellation);
-    await ready.WaitAsync(cancellation);
 }
 
 static async Task ReadInput(ChannelWriter<byte> writer, bool terminal, CancellationTokenSource stop)
@@ -265,9 +272,11 @@ static async Task ReadInput(ChannelWriter<byte> writer, bool terminal, Cancellat
     {
         writer.TryComplete();
     }
-    catch (Exception error) when (error is IOException or InvalidOperationException)
+    catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
     {
-        writer.TryComplete(error);
+        var inputError = new IOException($"Could not read serial input. {error.Message}", error);
+        writer.TryComplete(inputError);
+        throw inputError;
     }
 }
 
