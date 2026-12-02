@@ -11,6 +11,7 @@ import queue
 import re
 import shlex
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -253,6 +254,31 @@ def authenticate_serial(serial, password, timeout, retry_once):
             return
 
 
+def measure_interactive_shell(serial):
+    samples = []
+    for _ in range(5):
+        start = time.monotonic()
+        response = serial.run(r"printf '\n%s\n' SDX86_SHELL_OK", timeout=60)
+        samples.append(time.monotonic() - start)
+        if b"\r\nSDX86_SHELL_OK\r\n" not in response:
+            raise RuntimeError("Missing interactive shell response")
+    print(f"Interactive serial shell round trip, median {statistics.median(samples):.3f} s, "
+          f"range {min(samples):.3f}–{max(samples):.3f} s", flush=True)
+
+    for _ in range(3):
+        serial.send(b"read first idle </proc/uptime; printf '\\n%s %s\\n' SDX86_CLOCK_START \"$first\"; "
+                    b"sleep 5 && read last idle </proc/uptime && printf '\\n%s %s\\n' SDX86_CLOCK_END \"$last\"")
+        serial.await_text(b"\r\nSDX86_CLOCK_START ", 60)
+        first = float(serial.await_text(b"\n", 60).strip())
+        host_start = time.monotonic()
+        serial.await_text(b"\r\nSDX86_CLOCK_END ", 60)
+        last = float(serial.await_text(b"\n", 60).strip())
+        host_elapsed = time.monotonic() - host_start
+        if last <= first:
+            raise RuntimeError("Guest monotonic uptime did not advance")
+        print(f"Five-second guest sleep: {last - first:.3f} guest s, {host_elapsed:.3f} host s", flush=True)
+
+
 def cold_boot(args, command, password, package, log, persisted, timeline=None):
     network_error = None
     boot_start = time.monotonic()
@@ -273,10 +299,16 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None):
                            ' && printf "ttyS0 device running timeout is %s\\n" "$actual"'
                            ' && test -n "$expected" && test "$actual" = "$expected"')
                 print(f"PASS ttyS0 device running timeout is {args.expect_serial_device_timeout} s", flush=True)
+            if args.expect_login_timeout is not None:
+                serial.run("test \"$(awk '$1 == \"LOGIN_TIMEOUT\" {print $2}' /etc/login.defs)\""
+                           f" = '{args.expect_login_timeout}'")
+                print(f"PASS guest login timeout is {args.expect_login_timeout} s", flush=True)
             if persisted:
                 serial.run("test \"$(cat /var/tmp/sdx86-persistence)\" = SDX86_STAGE2_DISK")
                 print("PASS filesystem marker survived cold boot", flush=True)
             else:
+                if args.measure_interactive:
+                    measure_interactive_shell(serial)
                 serial.run("printf '%s\\n' SDX86_STAGE2_DISK > /var/tmp/sdx86-persistence && sync")
                 compile_start = time.monotonic()
                 serial.run("printf '%s\\n' '#include <stdio.h>' 'int main(void){puts(\"SDX86_NATIVE_GCC\");return 0;}' > /tmp/sdx86.c && gcc /tmp/sdx86.c -o /tmp/sdx86 && test \"$(/tmp/sdx86)\" = SDX86_NATIVE_GCC")
@@ -353,12 +385,18 @@ def main():
                         help="Wall-clock seconds allowed for boot and serial authentication")
     parser.add_argument("--expect-serial-device-timeout", type=int, metavar="SECONDS",
                         help="Verify the running timeout of the guest ttyS0 device job after each login")
+    parser.add_argument("--expect-login-timeout", type=int, metavar="SECONDS",
+                        help="Verify the guest login.defs deadline after each login")
+    parser.add_argument("--measure-interactive", action="store_true",
+                        help="Measure serial shell responsiveness and guest sleep on the first boot")
     parser.add_argument("--retry-serial-login-once", action="store_true",
                         help="Retry the fixture login once if Debian presents a new login prompt")
     parser.add_argument("--reboot", action="store_true")
     args = parser.parse_args()
     if args.expect_serial_device_timeout is not None and args.expect_serial_device_timeout <= 0:
         parser.error("--expect-serial-device-timeout must be positive")
+    if args.expect_login_timeout is not None and args.expect_login_timeout <= 0:
+        parser.error("--expect-login-timeout must be positive")
     if args.ssh and not (args.tap or args.tap_windows):
         parser.error("--ssh requires an isolated TAP")
     if args.tap_windows and (not args.cli or os.name != "nt"):

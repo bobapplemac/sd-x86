@@ -77,6 +77,25 @@ The adjusted replay can use `--retry-serial-login-once` to send the same fixture
 
 Read-only inspection of the stock filesystem identifies yescrypt as the root credential's hash algorithm and `LOGIN_TIMEOUT` as 60 seconds. The initial adjusted Windows journal recorded a serial getty restart after the password prompt. The retry option exercises the existing guest login policy on a fresh prompt. [Adjusted qualification evidence](QualificationMatrix.md#timeout-adjusted-debian-real-time).
 
+### Turtel real-time configuration
+
+The permanent compatibility reference is the default image with its 90-second device job deadline and 60-second login deadline. The device-only derivative and its results are preserved separately. The Turtel real-time fixture is a new derivative of the default image with two configuration differences.
+
+| File | Setting | Purpose |
+|---|---|---|
+| `/etc/systemd/system/dev-ttyS0.device.d/90-serial-job-timeout.conf` | `JobRunningTimeoutSec=300s` | Gives udev time to discover the serial device. |
+| `/etc/login.defs` | `LOGIN_TIMEOUT 180` | Gives the stock console login and PAM authentication more time. |
+
+The fixture carries Debian `login` version `1:4.13+dfsg1-1+deb12u2` and systemd `252.39-1~deb12u2`. The serial-getty service binds to the tty device, starts after the device and user-sessions ordering dependencies, and invokes the usual login program through agetty. Debian's login process reads `LOGIN_TIMEOUT`, arms its alarm before initializing PAM, and cancels it after successful authentication. Its alarm handler reports the observed timeout and exits. Systemd then restarts the getty under its existing policy. The 180-second value is a finite allowance for the measured 65–66 host seconds before getty restarted in the device-only replays. It applies to programs using this fixture's stock `login(1)` configuration. [Debian login source](https://sources.debian.org/src/shadow/1%3A4.13%2Bdfsg1-1%2Bdeb12u2/src/login.c/), [Debian login.defs reference](https://manpages.debian.org/bookworm/login/login.defs.5.en.html), and [systemd serial-getty unit](https://github.com/systemd/systemd/blob/v252/units/serial-getty%40.service.in).
+
+Prepare the derivative offline under Linux or WSL2 with Python 3 and e2fsprogs. Supply the qualified stock disk and a fresh regular-file output path. The tool checks the stock digest, copies the embedded GRUB region, edits the extracted ext4 partition, checks it before and after editing, and verifies the existing password database, login executable, PAM files, serial-getty unit, kernel and initramfs byte for byte. The configured template stays offline. Each acceptance run uses a fresh writable copy. The first prepared template SHA-256 is `a0569d90a3738d3aea80892f8761fb2e18d39a9d310f8cfb6b5697e25b7bc9b9`. Independently prepared copies can have different ext4 metadata.
+
+```sh
+python3 tools/prepare-turtel-debian.py "$STOCK_DISK" "$TURTEL_TEMPLATE"
+```
+
+Use the same Debian acceptance command and native TAP setup with `--disk TURTEL_TEMPLATE --clock realtime --expect-serial-device-timeout 300 --expect-login-timeout 180 --measure-interactive --ssh --reboot`. The harness verifies both timeouts after each login. The first boot measures five serial shell round trips and compares guest uptime with host monotonic elapsed time across three five-second guest sleeps.
+
 ### Linux TAP
 
 Enter a private namespace with `unshare --user --map-root-user --net -- bash`. In that namespace create the TAP with the commands below, then add `--tap sdx86-tap --ssh` to the acceptance command. Closing the namespace removes the transient TAP.
