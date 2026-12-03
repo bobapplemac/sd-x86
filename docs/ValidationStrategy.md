@@ -24,3 +24,11 @@ Maintain fixture provenance and license records. Do not track guest images, thir
 Run each real-time acceptance test with a single emulated guest on its physical host. Start after other emulated guests on that host have exited, and keep the host free of competing guests until the acceptance run finishes. Treat native Windows and WSL2 on the same workstation as one host. Real-time guest deadlines advance with elapsed host time, while the interpreter executes at the host capacity available to it.
 
 Deterministic correctness checks can run concurrently when their fixtures and resources support it. Schedule them outside real-time acceptance runs on the same host. Record the run conditions with the qualification evidence. If another guest overlaps a real-time run, preserve the observation and repeat the acceptance run in isolation.
+
+## Qualification storage
+
+The Debian console harness copies its input disk into the host's temporary directory by default. Allow space there for one full disk image per run. Both cold boots in a persistence check use the same writable copy. The harness removes that copy when it exits normally or unwinds after a failure or an interrupt. The serial log and optional startup timeline remain at their requested paths.
+
+Pass `--copy PATH` to keep the writable disk for inspection. Choose a new path in a dedicated diagnostics directory under `local/`. Remove that copy once its evidence has been recorded and all processes using it have exited. After a forced termination, check for a leftover `sdx86-debian-check-*` directory in the host's temporary directory and confirm it belongs to the finished run before removing it.
+
+Keep packaged outputs under `artifacts/`, reusable build inputs under `.build/cache/`, and user-owned writable guests under `machines/`. Keep canonical historical fixtures and unresolved diagnostic evidence identifiable by checksum or provenance. A blanket cleanup of `local/` can remove those inputs and records.

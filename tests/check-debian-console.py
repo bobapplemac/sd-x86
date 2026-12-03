@@ -456,6 +456,26 @@ def positive_seconds(value):
     return seconds
 
 
+def run_acceptance(args, password, package):
+    with args.disk.open("rb") as source, args.copy.open("xb") as output:
+        shutil.copyfileobj(source, output)
+    command = guest_command(args)
+    with args.log.open("xb", buffering=0) as log:
+        timeline_file = args.startup_timeline.open("x", encoding="utf-8") if args.startup_timeline else nullcontext()
+        with timeline_file as timeline:
+            network_error, host_key = cold_boot(args, command, password, package, log, persisted=False, timeline=timeline)
+            if args.reboot or args.reboot_offline:
+                restart_args = args
+                if args.reboot_offline:
+                    restart_args = argparse.Namespace(**vars(args))
+                    restart_args.tap = None
+                    restart_args.tap_windows = None
+                cold_boot(restart_args, guest_command(restart_args), password, None, log, persisted=True, timeline=timeline,
+                          expected_host_key=host_key)
+            if network_error is not None:
+                raise network_error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dotnet", default="dotnet")
@@ -465,7 +485,8 @@ def main():
     engine.add_argument("--qemu", type=Path)
     parser.add_argument("--bios", required=True, type=Path)
     parser.add_argument("--disk", required=True, type=Path)
-    parser.add_argument("--copy", required=True, type=Path)
+    parser.add_argument("--copy", type=Path,
+                        help="Retain the writable guest disk at this new path; otherwise use a temporary copy")
     credentials = parser.add_mutually_exclusive_group(required=True)
     credentials.add_argument("--key", type=Path, help="Read the private qualification fixture credential")
     credentials.add_argument("--public-login", action="store_true", help="Use the official guest profile's public login")
@@ -522,23 +543,12 @@ def main():
     package = args.package.read_bytes() if args.package else None
     if package is not None and hashlib.sha256(package).hexdigest() != HELLO_SHA256:
         raise ValueError("Expected Debian hello 2.10-3 i386")
-    with args.disk.open("rb") as source, args.copy.open("xb") as output:
-        shutil.copyfileobj(source, output)
-    command = guest_command(args)
-    with args.log.open("xb", buffering=0) as log:
-        timeline_file = args.startup_timeline.open("x", encoding="utf-8") if args.startup_timeline else nullcontext()
-        with timeline_file as timeline:
-            network_error, host_key = cold_boot(args, command, password, package, log, persisted=False, timeline=timeline)
-            if args.reboot or args.reboot_offline:
-                restart_args = args
-                if args.reboot_offline:
-                    restart_args = argparse.Namespace(**vars(args))
-                    restart_args.tap = None
-                    restart_args.tap_windows = None
-                cold_boot(restart_args, guest_command(restart_args), password, None, log, persisted=True, timeline=timeline,
-                          expected_host_key=host_key)
-            if network_error is not None:
-                raise network_error
+    if args.copy is not None:
+        run_acceptance(args, password, package)
+    else:
+        with tempfile.TemporaryDirectory(prefix="sdx86-debian-check-") as directory:
+            args.copy = Path(directory) / "disk.img"
+            run_acceptance(args, password, package)
 
 
 if __name__ == "__main__":
