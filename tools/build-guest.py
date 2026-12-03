@@ -74,7 +74,9 @@ def main():
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix=f"{args.target}-") as output:
         stage = Path(output)
-        if args.target in ("debian-stock", "debian", "debian-fast"):
+        if args.target == "debian-fast":
+            run_container(args.docker, "debian-fast-inputs", stage, cache)
+        elif args.target in ("debian-stock", "debian"):
             run_container(args.docker, "debian-inputs", stage, cache)
         if args.target in ("debian", "debian-fast"):
             run_container(args.docker, args.target + "-kernel", stage, cache)

@@ -111,9 +111,23 @@ The `debian` serial transcript has SHA-256 `125979ad348e9b22c6114f80cab92344486e
 
 The stock image reached its first kernel message at 90.375 s and began initramfs userspace at 291.766 s. The `debian` and `debian-fast` kernels mount their root filesystem directly and reached the root userspace entry at 279.204 s and 22.500 s respectively. Getty provides the common end-to-end milestone across all three boot paths. The stock serial transcript has SHA-256 `cb6b38b27b6fd6890ba1bedbb93dfca9c332fc77438b4ea370aa1b7a5037b049`, and its timeline has SHA-256 `82d67c4cbab19796a1ae07c57c6dffbc602f1945eb1eb8675887bf968241f927`.
 
-### Windows real-time reference
+### Windows real-time references
 
-The offline `debian` reference reached getty in 688.375 s, authenticated in 78.563 s, and confirmed the 900/600 settings. It reported 245460 KiB total RAM and 223584 KiB available. Median serial round trip was 0.110 s. The C compile and run took 21.703 s, and installation and execution of Debian `hello` took 18.625 s. The median 32-process, gzip and SHA-256 workloads took 4.484 s, 34.906 s and 21.219 s. It completed normal shutdown. Its serial transcript has SHA-256 `f8623e6c28a3e0d99fb8c5b0363ff2aa2ba7533caaff260ca8eb39bbf93caaf4`, and its timeline has SHA-256 `d88a4b24c3d02009844f258898d5cb21cef28a1d0a26dc704d2796aef041ada0`.
+The two reference runs used fresh offline disks, the same published executable, and the same workloads. Each passed authenticated login, both timeout checks, C compilation, package installation and normal shutdown.
+
+| Measure | `debian-stock` | `debian` |
+|---|---:|---:|
+| Getty, host s | 880.828 | 688.375 |
+| Authentication, host s | 70.875 | 78.563 |
+| Median interactive serial round trip, host s | 0.125 | 0.110 |
+| C compile and run, host s | 23.469 | 21.703 |
+| Package install and run, host s | 23.719 | 18.625 |
+| Median 32-process launch workload, host s | 5.797 | 4.484 |
+| Median gzip workload, host s | 35.047 | 34.906 |
+| Median 4 MiB SHA-256 workload, host s | 21.344 | 21.219 |
+| MemTotal / MemAvailable, KiB | 243276 / 217472 | 245460 / 223584 |
+
+The `debian-stock` serial transcript has SHA-256 `00b9835c8280aec504c246a25c4de4eeea79b966a7afc06f9f9375407b68ed0f` and its timeline has SHA-256 `4d8e40ee005ccd968b225c60cc0f7f0146e23fc01c743f95713e070c206f5444`. The `debian` serial transcript has SHA-256 `f8623e6c28a3e0d99fb8c5b0363ff2aa2ba7533caaff260ca8eb39bbf93caaf4` and its timeline has SHA-256 `d88a4b24c3d02009844f258898d5cb21cef28a1d0a26dc704d2796aef041ada0`.
 
 ## Controlled configuration trials
 
@@ -149,3 +163,15 @@ The hardening group reached getty in 138.297 s, 5.093 s after the repeated contr
 The volatile-journal trial reached getty in 126.766 s, within the 124.469–133.204 s range of the two unchanged gzip controls. It authenticated, compiled and ran C, and shut down normally. The guest keeps Debian's normal journal configuration so logs remain available after a reboot. The volatile-journal transcript has SHA-256 `cc27376085eb656b3fb222197e34bb858c3f841673966f2fb22b585406350161`, and its timeline has SHA-256 `edfc0857343a0348668cdac45d96f642cab78a83d5f7312f49b2bb7cc3176709`.
 
 The single-worker udev trial reached getty in 132.500 s, also within the control range. The serial device appeared at 119.875 s with one worker and at 111.454 s in the repeated control. The trial passed authentication, the timeout checks, C compilation and shutdown. The guest keeps Debian's worker policy. The single-worker transcript has SHA-256 `8e8ed4bca7fda4b94913a7203750483774c091239c9a71f01278c3fc9cbcb3d8`, and its timeline has SHA-256 `20b8884d3fbdf2b17cfba009a771a940a0b583c078646358f7559826188aca08`.
+
+## Selected LZ4 image
+
+The official `make debian-fast` path built the selected LZ4 image with the pinned Docker toolchain and verified caches, with networking disabled. It reproduced the research kernel byte for byte. The image uses `6.1.175-sdx86-fast` and the same installed-package manifest as the recommended `debian` profile. All 12 entries in the output checksum manifest passed independent readback. The build log is `.build/debian-fast-research/selected1-build.log`.
+
+| Output | SHA-256 |
+|---|---|
+| `disk.img` | `352a5b21b4c8268c20e4a2e86d04fdd9f6fac0c971dd4addf5ea964660d99004` |
+| `bzImage` | `dfec37341e69f68ff5b68a667ad2573a95be7a36e64580c5786373a230ea4fe0` |
+| `linux.config` | `556f8c8b76a2524592e57f85f1e9e834a9f7b72071e272bb94b5505688c0d98a` |
+| `linux-config.delta` | `6c5671551409179ae0db938d104662fc55a367449ded20c6f0a3cb86bfb7b7c6` |
+| `installed-packages.txt` | `cb013ecdbb0d5367a877c533269e5d99beccb8f4102182136969f99e3401c19e` |

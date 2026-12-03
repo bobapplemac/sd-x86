@@ -109,7 +109,7 @@ The diagnostic transcripts under `.build/phase4/` have SHA-256 `43252a5316c0dbf4
 
 ## Performance-first Debian lab profile
 
-`debian-fast` builds the same pinned upstream Linux version from `i386_defconfig` with a separate fragment. Its artifact includes the resolved configuration and its delta from that upstream default. Keep the accepted `debian` image for everyday use. [Kernel fragment](../tools/guest-config/debian-fast-kernel.config) · [Reconstruction and measurements](DebianFastResearch.md)
+`debian-fast` builds the same pinned upstream Linux version from `i386_defconfig` with a separate fragment. GRUB loads its LZ4-compressed kernel, which mounts the ext4 root filesystem directly. The artifact includes the resolved configuration and its delta from the upstream default. Keep the accepted `debian` image for everyday use. [Kernel fragment](../tools/guest-config/debian-fast-kernel.config) · [Reconstruction and measurements](DebianFastResearch.md)
 
 The lab configuration disables AppArmor and Yama, kernel auditing, hardened usercopy and fortified kernel calls, the kernel stack protector, default zeroing of allocations, and kernel address randomization. These changes remove policy enforcement, forensic records and defenses against kernel bugs. The kernel still enforces process address spaces, Unix permissions and seccomp filters.
 
