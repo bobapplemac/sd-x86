@@ -179,6 +179,10 @@ The tailored offline restart of the same disk reached getty in 655.438 host seco
 
 The stock offline restart reached getty in 855.338 host seconds and authenticated in 70.490 seconds. Both guest timeout checks, offline operation, ext4 marker persistence and clean shutdown passed. A separate read-only ext4 inspection confirmed the same SSH public key from the first boot with SHA-256 fingerprint `459f9e6a2004bb874cf26b0e5094b9621ecb2644474c1c6f95c73b4dcfa3107c`. The serial transcript SHA-256 is `ec89c48b50e7cdd36470eb3e0c4976bcc3b119df46237e6e578dd21f4b714b7f`; the startup timeline SHA-256 is `315752699faed46a48d77051e504f3fdd4d54e6e3128d8dcf623949bd70e2e11`.
 
+### Deterministic offline acceptance
+
+The published Windows executable booted a fresh `debian` copy through BIOS and GRUB and reached getty in 403.390 host seconds. Serial authentication took 41.141 seconds. Both guest timeout checks, offline operation, the guest C build and run, and clean shutdown passed. Three `sleep 5` probes advanced guest uptime by 5.020, 5.020 and 5.030 seconds in 0.359, 0.750 and 0.344 host seconds respectively. The serial transcript SHA-256 is `ec1eabfd99b01d77dca7a6240930674f4a4461a587f37b373c5aed6bbd52b7ce`; the startup timeline SHA-256 is `8120d81702147e9245ccf7463f5039d1ce6ff5c84f9b3c6065f88145d1abefe0`. [Clock modes](ClockModes.md)
+
 ### Local packaging
 
 Native Windows GNU Make produced six local archives for both hosts, BIOS and all three guests. An independent archive read verified the outer and internal SHA-256 values, the Linux executable mode and inclusion of the profile guide. The historical Phase 3 archives were retained separately.
