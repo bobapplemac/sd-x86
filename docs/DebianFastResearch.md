@@ -30,3 +30,16 @@ The first [debian-fast fragment](../tools/guest-config/debian-fast-kernel.config
 | Serial getty | 172.578 | 124.469 |
 
 These observations measure the combined configuration. Of the 48.109 s saved to getty, 38.781 s occurred before the first userspace init message. Separate configuration trials are needed to attribute the effect of the timer frequency, compression or individual kernel facilities.
+
+| Windows deterministic workload | First reconstruction | First debian-fast build |
+|---|---:|---:|
+| Authentication, host s | 41.328 | 39.969 |
+| Median interactive serial round trip, host s | 0.063 | 0.062 |
+| C compile and run, host s | 11.766 | 11.516 |
+| Package install and run, host s | 8.719 | 8.469 |
+| Median 32-process launch workload, host s | 1.953 | 1.828 |
+| Median gzip workload, host s | 21.797 | 21.984 |
+| Median 4 MiB SHA-256 workload, host s | 12.844 | 12.937 |
+| MemTotal / MemAvailable, KiB | 243876 / 222568 | 249512 / 231160 |
+
+The first fast boot passed offline login, both guest timeout checks, C compilation, installation and execution of Debian `hello`, and normal shutdown. The serial transcript has SHA-256 `a7e8c0cfb4f947f1072b8fa63b202ca59829adb665cbb24f0d18d3e923c30147`, and its startup timeline has SHA-256 `9e1ab54846a7684548a80c10df08ba7d94aee72d6d110b15aa226516c9d2e9e3`. The CPU-bound application measurements differ by less than 1% in this screening pair. The boot gain and additional free guest memory are larger than the changes in sustained CPU work.
