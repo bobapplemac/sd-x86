@@ -25,6 +25,8 @@ The BusyBox disk loads a RAM filesystem. Use `--kernel` and `--initrd` with its 
 
 The [Bookworm i386 package reference](guest-profiles/debian-bookworm-packages.tsv) lists the 182 shared Debian packages and versions from the pinned 2026-11-23 snapshot. The `debian-stock` manifest adds `linux-image-6.1.0-47-686-pae-unsigned` version `6.1.170-3`. The packaged `installed-packages.txt` files carry the complete lists for each image. [Builder inputs and provenance](Build.md#container-builds)
 
+The first network-disabled BusyBox replay matched the kernel, configuration and license files. The initramfs and disk hashes differed. A comparison of the decompressed CPIO archives isolated the change to modification times on `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/inittab` and `/etc/rcS`. The profile builder now sets those times to the same `SOURCE_DATE_EPOCH` as the BusyBox executable and `/init`. Full replay verification is pending. [Initramfs builder](../tools/build-stage1-fixtures.sh)
+
 | Resolved configuration | SHA-256 |
 |---|---|
 | BusyBox profile Linux | `513fe28784fb4273c251a9a49846c799fbc3d8935e3cb0095dd87f56752d717f` |

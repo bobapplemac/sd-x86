@@ -129,6 +129,7 @@ if $profile; then
     cp "$profile_files"/{passwd,group,inittab,rcS} profile/
     hash=$(openssl passwd -6 -salt sdx86busybox turtel)
     printf 'root:%s:0:0:99999:7:::\n' "$hash" > profile/shadow
+    touch -d "@$SOURCE_DATE_EPOCH" profile/*
 fi
 
 cat > initramfs.list <<'MANIFEST'
