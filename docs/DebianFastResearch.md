@@ -2,6 +2,8 @@
 
 This work starts from the accepted Phase 4 revision `4767a64151ea7abcf725f07968cd07fd18b9b65a`. The comparisons use the published SD-x86 binaries and the existing 256 MiB guest setup. The benchmark harness takes host-monotonic times and creates a fresh writable disk for each boot. Run one guest at a time with build and packaging work stopped. Compare getty, authentication, shell response and guest memory separately from C compilation, package installation, process creation, gzip and SHA-256. The runtime samples each include the serial command round trip.
 
+The native screening workstation has a Ryzen 9 5950X with 16 cores and 32 logical processors, Windows build 26200, and WSL2 kernel `6.18.54.1-microsoft-standard-WSL2`. Both published executables carry .NET 10.0.12. Host timings describe this workstation and run conditions.
+
 ## Reconstructing the early kernel
 
 The initial Phase 4 disk with SHA-256 `2fe4ddc9a25165fc42431cbaf6ad104fbf7e48fd3fbe68662bb84fbadffb99f6` reached getty in 173.516 host seconds in deterministic mode. The preserved `.build/phase4/debian-build-retry.log` shows the use of upstream `i386_defconfig`, the options redefined by the fragment and the kernel objects compiled. The corresponding console log identifies Linux 6.1.175, the build timestamp, and the kernel command line. [Phase 4 result](GuestProfiles.md#tailored-debian-kernel)
@@ -108,6 +110,10 @@ The stock image reached its first kernel message at 90.375 s and began initramfs
 ## Controlled configuration trials
 
 The trials start from the first fast configuration. Kernel variants replace its fragment in the read-only source mount and assemble disposable images with the same Debian package cache. Userspace variants start from the same fast disk and change one configuration file in a copy. The pristine kernel and image remain available for the repeated control run.
+
+The unchanged gzip control reached getty in 124.469 s in the first batch and 133.204 s in the repeated batch. Its root userspace marker moved from 22.500 s to 23.704 host seconds and stayed at 2.836027 guest seconds. A difference of a few host seconds in a single end-to-end trial needs a paired repeat before it supports a configuration change.
+
+The repeated control authenticated in 41.766 s and compiled and ran C in 12.719 s. Its median times were 1.875 s for 32 process launches, 22.750 s for gzip and 13.485 s for SHA-256. It verified the guest timeouts and shut down normally. The serial transcript has SHA-256 `2df7ea3e4ab3d0b1840c10bdffab9fcfafb0616b3e97ae2d3e81fd41316f4444`, and its timeline has SHA-256 `b71f35b3e90c6152d23e355b6f106065c99bc6e1b223e468c8901cd1a63505b6`.
 
 | Trial | Change | Built kernel bytes |
 |---|---|---:|
