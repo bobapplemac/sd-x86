@@ -185,6 +185,8 @@ The published Windows executable booted a fresh `debian` copy through BIOS and G
 
 The Windows `debian-stock` check passed the same offline tests from a fresh disk. It reached getty in 525.610 host seconds and authenticated in 42.329 seconds. The three five-second probes each advanced guest uptime by 5.030 seconds. They took 0.656, 0.562 and 0.407 host seconds. The serial transcript SHA-256 is `023d27c2298589d12b1d39bb74b576ce91e2c02d4b49e46f9244ca0b5238e3aa`; the startup timeline SHA-256 is `dc829e77a264b269cdce7382b654ff3f81ea8f57e1bccb07ac94595d5b6a764d`.
 
+The published Linux executable passed the same offline `debian` checks on WSL2. It reached getty in 379.738 host seconds and authenticated in 38.140 seconds. Linux logged the transition to `init` at the same 49.079804 guest seconds on Windows and WSL2. The serial transcript SHA-256 is `8d7a816f746fcb23d4b1ad1a52d2fcfa69ae5ad258c2d06f49a474310a2f72df`; the startup timeline SHA-256 is `7d8dfc06f7819a7e547d9a1c9a42ea73eae1745d6913bcfc404bc77c6961e16a`.
+
 ### Local packaging
 
 Native Windows GNU Make produced six local archives for both hosts, BIOS and all three guests. An independent archive read verified the outer and internal SHA-256 values, the Linux executable mode and inclusion of the profile guide. The historical Phase 3 archives were retained separately.
