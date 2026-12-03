@@ -381,6 +381,17 @@ def check_signed_apt(serial, mirror):
     print(f"Host monotonic authenticated APT install and run {time.monotonic() - start:.3f} s", flush=True)
 
 
+def check_process_isolation(serial):
+    fixture = Path(__file__).parent / "fixtures" / "debian-process-isolation.c"
+    encoded = base64.b64encode(fixture.read_bytes()).decode("ascii")
+    serial.run('isolation=$(mktemp -d)'
+               f' && printf %s {encoded} | base64 -d > "$isolation/probe.c"'
+               ' && gcc -O2 -Wall -Wextra -Werror "$isolation/probe.c" -o "$isolation/probe"'
+               ' && "$isolation/probe"')
+    serial.run("""runuser -u nobody -- sh -c 'test "$(id -u)" -ne 0 && test ! -r /etc/shadow'""")
+    print("PASS private virtual memory across fork and unprivileged file permissions", flush=True)
+
+
 def cold_boot(args, command, password, package, log, persisted, timeline=None, expected_host_key=None):
     network_error = None
     boot_start = time.monotonic()
@@ -426,6 +437,8 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None, e
                 serial.run("printf '%s\\n' '#include <stdio.h>' 'int main(void){puts(\"SDX86_NATIVE_GCC\");return 0;}' > /tmp/sdx86.c && gcc /tmp/sdx86.c -o /tmp/sdx86 && test \"$(/tmp/sdx86)\" = SDX86_NATIVE_GCC")
                 print("PASS compiled and ran a C program inside Debian", flush=True)
                 print(f"Host monotonic guest C compile and run {time.monotonic() - compile_start:.3f} s", flush=True)
+                if args.check_process_isolation:
+                    check_process_isolation(serial)
                 if package is not None:
                     serial.run("stty -echo && : > /tmp/sdx86-package.b64")
                     encoded = base64.b64encode(package).decode("ascii")
@@ -448,7 +461,8 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None, e
                     try:
                         serial.run("(test -d /sys/class/net/eth0 || modprobe ne io=0x300 irq=5)"
                                    " && ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
-                        serial.run("ping -I eth0 -c 3 -W 10 192.0.2.1")
+                        if not args.host_initiated_network:
+                            serial.run("ping -I eth0 -c 3 -W 10 192.0.2.1")
                         if args.tap_windows:
                             ping = subprocess.check_output(
                                 ["ping", "-S", "192.0.2.1", "-n", "3", "-w", "10000", "192.0.2.2"],
@@ -460,7 +474,10 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None, e
                         else:
                             subprocess.run(["ping", "-I", args.tap, "-c", "3", "-W", "10", "192.0.2.2"],
                                            check=True, timeout=args.command_timeout)
-                        print("PASS ICMP reached the independent host and guest stacks", flush=True)
+                        if args.host_initiated_network:
+                            print("PASS host ICMP echo requests received guest replies", flush=True)
+                        else:
+                            print("PASS ICMP reached the independent host and guest stacks", flush=True)
                         if args.telnet:
                             check_telnet("192.0.2.2", password, args.auth_timeout)
                         if args.ssh:
@@ -533,6 +550,8 @@ def main():
     network = parser.add_mutually_exclusive_group()
     network.add_argument("--tap", help="Linux TAP interface in a private network namespace")
     network.add_argument("--tap-windows", help="Dedicated TAP-Windows6 GUID with the isolated fixture subnet")
+    parser.add_argument("--host-initiated-network", action="store_true",
+                        help="Use host-originated ICMP and client sessions on Windows TAP")
     parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     parser.add_argument("--ssh", action="store_true", help="Check SSH using the selected profile's authentication")
     parser.add_argument("--telnet", action="store_true", help="Check authenticated Telnet on an isolated TAP")
@@ -558,6 +577,8 @@ def main():
                         help="Measure serial shell responsiveness and guest sleep on the first boot")
     parser.add_argument("--measure-workloads", action="store_true",
                         help="Time fixed process launch, gzip, and SHA-256 workloads on the first boot")
+    parser.add_argument("--check-process-isolation", action="store_true",
+                        help="Verify private virtual memory across fork and unprivileged file permissions")
     parser.add_argument("--retry-serial-login-once", action="store_true",
                         help="Retry the fixture login once if Debian presents a new login prompt")
     restart = parser.add_mutually_exclusive_group()
@@ -571,6 +592,8 @@ def main():
         parser.error("--ssh requires an isolated TAP")
     if args.telnet and (not args.public_login or not (args.tap or args.tap_windows)):
         parser.error("--telnet requires a public guest profile and an isolated TAP")
+    if args.host_initiated_network and not args.tap_windows:
+        parser.error("--host-initiated-network requires --tap-windows")
     if args.reboot_offline and (not args.public_login or not (args.tap or args.tap_windows)):
         parser.error("--reboot-offline requires a public guest profile and an isolated TAP on the first boot")
     if args.tap_windows and (args.qemu or os.name != "nt"):
