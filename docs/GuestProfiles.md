@@ -79,7 +79,9 @@ The resolved Debian-based configuration keeps crypto self-tests enabled and reta
 
 The Debian-based candidate built from the verified caches with SHA-256 `d3445e31592ad1d87e428d8050b1dd4ca18ff4fd0db4098ab78c346fa51af9da` for the disk and `c8f8be5776a290325108726b0282cefee0295ba87520061ce9d6ed96bd107a0b` for `bzImage`.
 
-The tailored gzip kernel is 6,693,376 bytes. The official xz kernel is 5,755,392 bytes, and Linux reports freeing another 6,464 KiB of initrd pages after booting it. The tailored boot loads one compressed image and mounts the root filesystem directly. The kernel payload sizes characterize this configuration tradeoff. They do not isolate the contribution of compression to boot time. Both kernels use a 250 Hz tick configuration and enable the kernel crypto self-tests.
+The tailored gzip kernel is 6,693,376 bytes. The official xz kernel is 5,755,392 bytes, and Linux reports freeing another 6,464 KiB of initrd pages after booting it. The tailored boot loads one compressed image and mounts the root filesystem directly. Both kernels use a 250 Hz tick configuration and enable the kernel crypto self-tests.
+
+In the isolated Windows real-time TAP runs on the rebuilt images, GRUB became ready at about 3.27 host seconds in both cases. The first kernel message reached serial at 32.359 host seconds for `6.1.175-sdx86` and 152.672 host seconds for Debian `6.1.0-47-686-pae`. The difference covers GRUB disk reads, decompression and kernel startup before the first logged message.
 
 In the first isolated Windows real-time boot of the Debian-based image, Linux detected the ISA NE2000 at guest monotonic 18.490 s. The last EVM message arrived at 19.329 s, the kernel reported its random generator initialized at 79.681 s, and the next recorded kernel milestone was the unused-clock pass at 416.218 s. The direct ext4 mount followed at 416.344 s. This locates a remaining interval in late kernel initialization before the root mount. The serial timestamps alone cannot identify the work performed during that interval.
 
