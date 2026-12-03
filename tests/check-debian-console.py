@@ -348,6 +348,22 @@ def measure_interactive_shell(serial):
         print(f"Five-second guest sleep: {last - first:.3f} guest s, {host_elapsed:.3f} host s", flush=True)
 
 
+def measure_runtime_workloads(serial):
+    workloads = (
+        ("32 process launches", "for i in $(seq 32); do /bin/true || exit 1; done"),
+        ("gzip of Debian Bash", "set -o pipefail; gzip -n -c /bin/bash | gzip -t"),
+        ("SHA-256 of 4 MiB", "set -o pipefail; head -c 4194304 /dev/zero | sha256sum"),
+    )
+    for name, command in workloads:
+        samples = []
+        for _ in range(3):
+            start = time.monotonic()
+            serial.run(f"({command})")
+            samples.append(time.monotonic() - start)
+        print(f"Host monotonic {name}: median {statistics.median(samples):.3f} s, "
+              f"range {min(samples):.3f} to {max(samples):.3f} s", flush=True)
+
+
 def cold_boot(args, command, password, package, log, persisted, timeline=None, expected_host_key=None):
     network_error = None
     boot_start = time.monotonic()
@@ -407,6 +423,8 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None, e
                                " && test \"$(LC_ALL=C hello)\" = 'Hello, world!'")
                     print("PASS installed and ran Debian hello 2.10-3 i386", flush=True)
                     print(f"Host monotonic guest package install and run {time.monotonic() - install_start:.3f} s", flush=True)
+                if args.measure_workloads:
+                    measure_runtime_workloads(serial)
                 if args.tap or args.tap_windows:
                     try:
                         serial.run("(test -d /sys/class/net/eth0 || modprobe ne io=0x300 irq=5)"
@@ -516,6 +534,8 @@ def main():
                         help="Verify the guest login.defs deadline after each login")
     parser.add_argument("--measure-interactive", action="store_true",
                         help="Measure serial shell responsiveness and guest sleep on the first boot")
+    parser.add_argument("--measure-workloads", action="store_true",
+                        help="Time fixed process launch, gzip, and SHA-256 workloads on the first boot")
     parser.add_argument("--retry-serial-login-once", action="store_true",
                         help="Retry the fixture login once if Debian presents a new login prompt")
     restart = parser.add_mutually_exclusive_group()
