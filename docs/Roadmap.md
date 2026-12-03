@@ -90,7 +90,7 @@ artifacts/
 - [ ] Tailor optimized kernel to single CPU, minimal hardware, built-in required drivers; investigate no initramfs, compression, timer, memory, service startup, and expensive crypto initialization without weakening security.
 - [x] Preserve Debian userspace/package manager, authentication and general-purpose operation. No source patches without owner authorization. [Package manifests and configuration](GuestProfiles.md#build-and-boot) · [Windows acceptance comparison](GuestProfiles.md#windows-real-time-comparison)
 - [ ] Configure fixed credentials and remote access; verify boot offline in both clock modes.
-- [ ] Measure boot, login, shell, compile and memory against stock. No arbitrary speed threshold.
+- [x] Measure boot, login, shell, compile and memory against stock. No arbitrary speed threshold. [Windows results](GuestProfiles.md#windows-real-time-comparison) · [WSL2 results](GuestProfiles.md#wsl2-real-time-acceptance)
 Gate: three reproducible, qualified profiles on unchanged machine.
 
 ## Phase 5 — Networking

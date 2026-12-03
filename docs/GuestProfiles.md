@@ -183,6 +183,8 @@ The stock offline restart reached getty in 855.338 host seconds and authenticate
 
 The published Windows executable booted a fresh `debian` copy through BIOS and GRUB and reached getty in 403.390 host seconds. Serial authentication took 41.141 seconds. Both guest timeout checks, offline operation, the guest C build and run, and clean shutdown passed. Three `sleep 5` probes advanced guest uptime by 5.020, 5.020 and 5.030 seconds in 0.359, 0.750 and 0.344 host seconds respectively. The serial transcript SHA-256 is `ec1eabfd99b01d77dca7a6240930674f4a4461a587f37b373c5aed6bbd52b7ce`; the startup timeline SHA-256 is `8120d81702147e9245ccf7463f5039d1ce6ff5c84f9b3c6065f88145d1abefe0`. [Clock modes](ClockModes.md)
 
+The Windows `debian-stock` check passed the same offline tests from a fresh disk. It reached getty in 525.610 host seconds and authenticated in 42.329 seconds. The three five-second probes each advanced guest uptime by 5.030 seconds. They took 0.656, 0.562 and 0.407 host seconds. The serial transcript SHA-256 is `023d27c2298589d12b1d39bb74b576ce91e2c02d4b49e46f9244ca0b5238e3aa`; the startup timeline SHA-256 is `dc829e77a264b269cdce7382b654ff3f81ea8f57e1bccb07ac94595d5b6a764d`.
+
 ### Local packaging
 
 Native Windows GNU Make produced six local archives for both hosts, BIOS and all three guests. An independent archive read verified the outer and internal SHA-256 values, the Linux executable mode and inclusion of the profile guide. The historical Phase 3 archives were retained separately.
