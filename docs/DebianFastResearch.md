@@ -93,23 +93,25 @@ The first fast boot passed offline login, both guest timeout checks, C compilati
 
 ## Matched Windows comparisons
 
-All runs below used the published Windows executable, the same BIOS, the deterministic clock, fresh copies of the pristine images and the same post-login work. The first fast candidate reached getty 273.422 host seconds sooner than `debian` and 391.734 s sooner than `debian-stock`. Its C compile-and-run workload took 1.531 s less than `debian`, while their gzip and SHA-256 medians remained within 1%.
+All runs below used the published Windows executable, the same BIOS, the deterministic clock, fresh copies of the pristine images and the same post-login work. The selected LZ4 image reached getty 279.016 host seconds sooner than `debian` and 397.328 s sooner than `debian-stock`. It also completed the process launch workload faster, while its gzip and SHA-256 medians remained within 1% of `debian`.
 
-| Measure | `debian-stock` | `debian` | First `debian-fast` |
-|---|---:|---:|---:|
-| Getty, host s | 516.203 | 397.891 | 124.469 |
-| Authentication, host s | 40.922 | 40.625 | 39.969 |
-| Median interactive serial round trip, host s | 0.078 | 0.063 | 0.062 |
-| C compile and run, host s | 14.015 | 13.047 | 11.516 |
-| Package install and run, host s | 12.125 | 10.657 | 8.469 |
-| Median 32-process launch workload, host s | 3.032 | 2.641 | 1.828 |
-| Median gzip workload, host s | 22.250 | 21.844 | 21.984 |
-| Median 4 MiB SHA-256 workload, host s | 13.485 | 12.984 | 12.937 |
-| MemTotal / MemAvailable, KiB | 243628 / 217632 | 245316 / 223108 | 249512 / 231160 |
+| Measure | `debian-stock` | `debian` | First fast build, gzip | Selected `debian-fast`, LZ4 |
+|---|---:|---:|---:|---:|
+| Getty, host s | 516.203 | 397.891 | 124.469 | 118.875 |
+| Authentication, host s | 40.922 | 40.625 | 39.969 | 40.125 |
+| Median interactive serial round trip, host s | 0.078 | 0.063 | 0.062 | 0.063 |
+| C compile and run, host s | 14.015 | 13.047 | 11.516 | 11.578 |
+| Package install and run, host s | 12.125 | 10.657 | 8.469 | 8.422 |
+| Median 32-process launch workload, host s | 3.032 | 2.641 | 1.828 | 1.891 |
+| Median gzip workload, host s | 22.250 | 21.844 | 21.984 | 21.985 |
+| Median 4 MiB SHA-256 workload, host s | 13.485 | 12.984 | 12.937 | 12.891 |
+| MemTotal / MemAvailable, KiB | 243628 / 217632 | 245316 / 223108 | 249512 / 231160 | 249512 / 231068 |
 
 The `debian` serial transcript has SHA-256 `125979ad348e9b22c6114f80cab92344486e5ed810cf3aa8453915fa84464ebd`, and its startup timeline has SHA-256 `e36822a491908ca9de28cf325e60189785c59877d1690305b46a917fa1247245`.
 
 The stock image reached its first kernel message at 90.375 s and began initramfs userspace at 291.766 s. The `debian` and `debian-fast` kernels mount their root filesystem directly and reached the root userspace entry at 279.204 s and 22.500 s respectively. Getty provides the common end-to-end milestone across all three boot paths. The stock serial transcript has SHA-256 `cb6b38b27b6fd6890ba1bedbb93dfca9c332fc77438b4ea370aa1b7a5037b049`, and its timeline has SHA-256 `82d67c4cbab19796a1ae07c57c6dffbc602f1945eb1eb8675887bf968241f927`.
+
+The selected LZ4 disk passed serial authentication, offline operation, both timeout checks, compilation, package installation and shutdown. Its serial transcript has SHA-256 `97fcab9112f45e1f525ca2247d57d9236e65ba1c3002a164858d2fbed52882b6`, and its timeline has SHA-256 `582b69d3355c0b142ecac2f7df8a9099d17f508e682333613afd51ccde7b3cf0`.
 
 ### Windows real-time references
 
