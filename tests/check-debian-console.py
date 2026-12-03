@@ -246,6 +246,11 @@ def check_ssh(serial):
 def check_ssh_password(serial, password, timeout):
     import paramiko
 
+    def create_transport(socket, **options):
+        transport = paramiko.Transport(socket, **options)
+        transport.handshake_timeout = timeout
+        return transport
+
     _, encoded = public_key(serial.run("systemctl start ssh.service && cat /etc/ssh/ssh_host_ed25519_key.pub")).split()
     key_bytes = base64.b64decode(encoded)
     try:
@@ -253,7 +258,7 @@ def check_ssh_password(serial, password, timeout):
             client.get_host_keys().add("192.0.2.2", "ssh-ed25519", paramiko.Ed25519Key(data=key_bytes))
             client.connect("192.0.2.2", username="root", password=password.decode("ascii"),
                            allow_agent=False, look_for_keys=False, timeout=timeout,
-                           banner_timeout=timeout, auth_timeout=timeout)
+                           banner_timeout=timeout, auth_timeout=timeout, transport_factory=create_transport)
             _, output, _ = client.exec_command('test "$(id -u)" = 0 && echo SDX86_SSH_PASSWORD', timeout=timeout)
             if output.read().strip() != b"SDX86_SSH_PASSWORD" or output.channel.recv_exit_status():
                 raise RuntimeError("The SSH password session did not execute the root identity check")
@@ -456,7 +461,7 @@ def main():
     parser.add_argument("--boot-timeout", type=positive_seconds, metavar="SECONDS",
                         help="Host seconds from launch to each login prompt (default: 5400)")
     parser.add_argument("--auth-timeout", type=positive_seconds, metavar="SECONDS",
-                        help="Host seconds per password-prompt or authenticated-shell wait (default: 900)")
+                        help="Host seconds per login wait, including SSH key exchange (default: 900)")
     parser.add_argument("--timeout", type=positive_seconds, metavar="SECONDS",
                         help="Legacy host deadline for both boot and authentication unless set separately")
     parser.add_argument("--command-timeout", type=positive_seconds, default=1800, metavar="SECONDS",
