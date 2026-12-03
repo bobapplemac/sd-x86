@@ -129,9 +129,11 @@ Both serial logs show about 26 guest seconds between the early integrity initial
 
 The rebuilt stock image's Windows real-time boot reported `Problem loading in-kernel X.509 certificate (-110)` 60.076 guest seconds after starting to load the compiled-in certificates. It later loaded `scsi_common` and logged a module-verification taint under the official kernel's permissive signature policy. Historical Windows and WSL2 real-time traces report the same sequence. The deterministic official PAE comparison successfully loaded the certificate in 4.720 guest seconds. Linux's crypto API waits up to 60 seconds for an algorithm lookup, which is consistent with the observed timeout. The serial messages leave the exact timed-out lookup unconfirmed. [Historical Debian configuration](DebianFixture.md#turtel-real-time-configuration) · [Linux crypto lookup](https://github.com/torvalds/linux/blob/v6.1/crypto/api.c#L192-L220) · [Linux module signature policy](https://docs.kernel.org/6.1/admin-guide/module-signing.html#non-valid-signatures-and-unsigned-modules)
 
-## Profile acceptance in progress
+## Profile acceptance
 
 Native Windows x64 build `10.0.26200.0` and Ubuntu 24.04 under WSL2 kernel `6.18.54.1-microsoft-standard-WSL2` share this workstation. The published executable and BIOS bytes matched their artifact manifests. The production tree also matches the Phase 3 baseline. [Published artifacts and host setup](Build.md#standalone-execution)
+
+All three profiles passed real-time and deterministic offline acceptance on both hosts. Isolated real-time TAP runs verified Telnet on all profiles and password SSH on both Debian profiles. The Debian runs also verified C compilation, package installation, ext4 persistence, SSH host-key reuse and clean shutdown.
 
 | Qualification executable or ROM | SHA-256 |
 |---|---|
@@ -164,10 +166,11 @@ The first Windows offline real-time run of the normalized disk authenticated, ve
 | `busybox-linux-realtime-serial.log` | `bbcf43181be921fe4444612aef589a1f772b21d855718bb475e852b338713fc4` |
 | `busybox-linux-realtime-tap-serial.log` | `f5d5d8126414a02254724a44eead17531d51d580f731d3a5a5a047bbe23e181d` |
 
-The normalized Windows TAP and WSL2 TAP runs passed serial login, authenticated Telnet and shutdown. The normalized WSL2 offline run passed serial login, the no-Ethernet check and shutdown. All three read back a RAM file.
+The normalized Windows TAP and WSL2 TAP runs passed serial login, authenticated Telnet and shutdown. The normalized WSL2 offline run and Windows offline retry passed serial login, the no-Ethernet check and shutdown. All four read back a RAM file.
 
 | Normalized BusyBox real-time serial transcript in `.build/phase4/` | Authenticated serial prompt (host s) | SHA-256 |
 |---|---:|---|
+| `busybox-win-realtime-normalized-retry-serial.log` | 126.360 | `e09f23aac6967df2fd5ba1230f6935ab05db77a4d9276d3bf3cfc1ba1143517a` |
 | `busybox-win-realtime-tap-normalized-serial.log` | 130.500 | `f2a710dbff61ecbe09c82b3f9e7792f3875307da73fe937884aa3c4fa174b0e8` |
 | `busybox-linux-realtime-normalized-serial.log` | 109.654 | `ace1bee608dfa6eaf3a56200b92c80f9b6df54c9c50c1acab9184df3486abcbe` |
 | `busybox-linux-realtime-tap-normalized-serial.log` | 123.810 | `a9611c03311a1460cc975533d045bc9ba0c05a1f2b0188927ca5d6dddaa1178a` |

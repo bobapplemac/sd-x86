@@ -89,9 +89,9 @@ artifacts/
 - [x] Measure official non-PAE kernel independently. [Matched comparison](GuestProfiles.md#official-debian-kernel-comparison)
 - [x] Tailor optimized kernel to single CPU, minimal hardware, built-in required drivers; investigate no initramfs, compression, timer, memory, service startup, and expensive crypto initialization without weakening security. [Kernel configuration](GuestProfiles.md#tailored-debian-kernel) · [Initialization traces](GuestProfiles.md#kernel-initialization-diagnostics)
 - [x] Preserve Debian userspace/package manager, authentication and general-purpose operation. No source patches without owner authorization. [Package manifests and configuration](GuestProfiles.md#build-and-boot) · [Windows acceptance comparison](GuestProfiles.md#windows-real-time-comparison)
-- [ ] Configure fixed credentials and remote access; verify boot offline in both clock modes.
+- [x] Configure fixed credentials and remote access; verify boot offline in both clock modes. [Profile acceptance](GuestProfiles.md#profile-acceptance)
 - [x] Measure boot, login, shell, compile and memory against stock. No arbitrary speed threshold. [Windows results](GuestProfiles.md#windows-real-time-comparison) · [WSL2 results](GuestProfiles.md#wsl2-real-time-acceptance)
-Gate: three reproducible, qualified profiles on unchanged machine.
+Gate met on Windows x64 and Ubuntu WSL2 with three reproducible profiles on the Phase 3 machine. [Build and qualification evidence](GuestProfiles.md)
 
 ## Phase 5 — Networking
 - [ ] `none` default (NIC absent); disconnected NIC if straightforward.
