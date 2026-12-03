@@ -67,7 +67,9 @@ python3 tests/check-stage1-fixture.py artifacts/busybox --app artifacts/linux-x6
   --public-login --clock deterministic --log .build/profile-checks/busybox.log
 ```
 
-Select `artifacts/debian-stock/disk.img` to exercise the official kernel. For Windows, use `artifacts/win-x64/sd-x86.exe` and replace `--tap sdx86-tap` with `--tap-windows GUID`. For BusyBox direct boot, omit `--bios` and `--boot-disk`. [Windows TAP configuration](DebianFixture.md#native-windows-tap)
+Select `artifacts/debian-stock/disk.img` to exercise the official kernel. For deterministic offline Debian, use `--clock deterministic` and omit `--tap`, `--telnet`, `--ssh` and `--reboot-offline`. For Windows, use `artifacts/win-x64/sd-x86.exe` and replace the Debian harness's `--tap sdx86-tap` with `--tap-windows GUID`. [Windows TAP configuration](DebianFixture.md#native-windows-tap)
+
+For BusyBox real-time acceptance, use `--clock realtime --timeout 600`. Run once offline, then in the private TAP namespace with `--network tap:sdx86-tap` to check authenticated Telnet. On Windows, use `--network tap-windows:GUID` for the TAP check. For the offline direct boot check, omit `--bios` and `--boot-disk`.
 
 ## Tailored Debian kernel
 
