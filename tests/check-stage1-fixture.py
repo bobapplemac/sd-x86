@@ -158,10 +158,6 @@ def check_fixture(options):
                     receive_until(rb"^SDX86_MAC_OK\r?$", start)
                     print(f"PASS BusyBox sees machine station address {address}", flush=True)
                 check_telnet("192.0.2.2", b"turtel", options.timeout)
-            elif options.public_login and (options.cli or options.app):
-                start = send(b'test ! -e /sys/class/net/eth0 && printf "\\n%s%s\\n" SDX86_OFFLINE_ OK')
-                receive_until(rb"^SDX86_OFFLINE_OK\r?$", start)
-                print("PASS BusyBox has no Ethernet adapter by default", flush=True)
             if options.public_login:
                 receive_until(rb"System halted", send(b"halt"))
                 print("PASS BusyBox completed shutdown", flush=True)

@@ -43,6 +43,8 @@ The checked-in Release profiles produce self-contained x64 executables with embe
 
 Use `sd-x86.exe` on Windows. The BIOS, BusyBox and Debian test harnesses accept `--app` for standalone verification. [BIOS entry and boot path](Stage2Contracts.md#sdx86-bios-and-boot) · [Qualification scheduling](ValidationStrategy.md#scheduling-qualification-runs)
 
+For optional networking, use a dedicated host link and a separate MAC file for each machine. [Network setup and remote access](Networking.md)
+
 ## Container builds
 
 The [Dockerfile](../tools/containers/Dockerfile) pins the Debian base by digest and uses signed archive snapshots. The builders bind-mount the repository read-only plus separate download cache and output directories. Debian needs Linux i386 executable support for its chroot. Its image assembly runs offline and adds `SYS_ADMIN` for a private `/proc` mount. `SDX86_DOCKER_MOUNT_PROFILE=apparmor=PROFILE` can select a profile with that mount permission. BIOS assembly and the Linux and BusyBox compilation stages drop Linux capabilities. An isolated build daemon can select its outbound build network with `SDX86_DOCKER_FETCH_NETWORK`.

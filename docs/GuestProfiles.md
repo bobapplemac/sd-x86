@@ -39,6 +39,8 @@ Two independent builds after that change used the pinned Docker toolchain and ca
 
 ## Login and networking
 
+Use the [networking guide](Networking.md) to set up and inspect a dedicated host link, choose a persistent machine MAC, and review the exposure acknowledgement for bridged and NAT modes.
+
 The profiles use the public lab account `root` with password `turtel`. The BIOS boot command above leaves the machine offline. Attach a dedicated host-only adapter with `--network tap:INTERFACE` on Linux or `--network tap-windows:GUID` on Windows. Configure the guest interface with `ip link set eth0 up` and `ip addr add 192.0.2.2/30 dev eth0`. Use `telnet 192.0.2.2` on any profile or `ssh root@192.0.2.2` on a Debian profile. Telnet sends passwords and session contents in cleartext. Keep these public-credential images on an isolated lab network. External exposure would let any reachable party try the published root password, and `debian-fast` provides fewer defenses if guest software is compromised. Keep it offline or use a trusted, isolated lab network. [Linux TAP configuration](DebianFixture.md#linux-tap) · [Windows TAP configuration](DebianFixture.md#native-windows-tap)
 
 Each Debian disk creates an OpenSSH Ed25519 host key the first time it boots with Ethernet enabled. OpenSSH reuses that key on subsequent boots of the same disk. Start new machines from the pristine image to create separate identities. Clients need Ed25519 host-key support. OpenSSH still supports additional host keys through `HostKey` configuration. [OpenSSH key generation](https://manpages.debian.org/bookworm/openssh-client/ssh-keygen.1.en.html) · [OpenSSH host-key configuration](https://manpages.debian.org/bookworm/openssh-server/sshd_config.5.en.html#HostKey)
