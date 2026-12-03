@@ -189,6 +189,15 @@ The published Linux executable passed the same offline `debian` checks on WSL2. 
 
 The WSL2 `debian-stock` run passed the same checks. It reached getty in 499.704 host seconds and authenticated in 39.690 seconds. The official kernel logged its transition to `init` at 37.513151 guest seconds on both hosts. The serial transcript SHA-256 is `1f517c8cba747a48d77795bd11dff9309a87dd2e793b8f11248cce114b1c035f`; the startup timeline SHA-256 is `f162deb37146d838ffdab4e8f6cb1c0482352a3bc99b5ebbef2bff17882daaac`.
 
+BusyBox passed deterministic BIOS/GRUB boot from the disk and direct boot from `bzImage` and `initramfs.cpio.gz` on both published executables. Every run authenticated on serial, confirmed offline operation, reported `i686`, read back a file it created in RAM and halted cleanly.
+
+| BusyBox deterministic serial transcript in `.build/phase4/` | SHA-256 |
+|---|---|
+| `busybox-win-deterministic-final-serial.log` | `a4b27f401838e2cc3a341fbdcc0a98d6df50b103a219baea4b60fc419dc06bcf` |
+| `busybox-win-direct-serial.log` | `aa0598d5469fc02d1a2d2c3f653dda907ed31b41883938b875a031ed3fce927b` |
+| `busybox-linux-deterministic-final-serial.log` | `8ca31984d802d9e660efc1e5cc656228ddee9687286fdee465c257b8f4e59999` |
+| `busybox-linux-direct-serial.log` | `376b33aded36bfb31c1b3ff916d772fc49afcc2fbf87a71ba215c25514a8d74e` |
+
 ### Local packaging
 
 Native Windows GNU Make produced six local archives for both hosts, BIOS and all three guests. An independent archive read verified the outer and internal SHA-256 values, the Linux executable mode and inclusion of the profile guide. The historical Phase 3 archives were retained separately.
