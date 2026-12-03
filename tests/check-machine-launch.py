@@ -127,6 +127,10 @@ def boot(package, args, serial_api, log, persist, network="none", saved_key=None
                         output = serial.run("cat /etc/ssh/ssh_host_ed25519_key.pub")
                         if serial_api["public_key"](output).split()[1] != saved_key:
                             raise RuntimeError("The SSH host key changed across launcher starts")
+                elif network == "nat":
+                    serial.run("ip link set eth0 up && ip addr add 192.168.247.2/24 dev eth0"
+                               " && ip route add default via 192.168.247.1 && ping -c 2 -W 5 198.51.100.2")
+                    print("PASS launcher NAT reached the controlled uplink peer", flush=True)
             else:
                 serial.run('test ! -e /sys/class/net/eth0')
             if persist == "write":
@@ -241,6 +245,7 @@ def main():
     network_options = parser.add_mutually_exclusive_group()
     network_options.add_argument("--host-only", metavar="LINK", help="Exercise a prepared TAP and persistent SSH identity")
     network_options.add_argument("--disconnected", action="store_true", help="Check the MAC with a NIC and no host backend")
+    network_options.add_argument("--nat", metavar="LINK", help="Check NAT in a lab with the controlled peer at 198.51.100.2")
     parser.add_argument("--terminal-exit", action="store_true", help="Exercise Linux BusyBox halt and Ctrl+] on a terminal")
     options = parser.parse_args()
     if options.reopen and options.profile == "busybox":
@@ -278,10 +283,20 @@ def main():
         assert checksum(package.disk) == template_before
 
         label = ("windows" if WINDOWS else "linux") + "-" + options.profile
-        mode = "host-only" if options.host_only else "disconnected" if options.disconnected else "none"
-        network = package.option("network", mode) if mode != "none" else []
+        mode = "none"
         if options.host_only:
+            mode = "host-only"
+            network = package.option("network", mode)
             network += package.option("link", options.host_only)
+        elif options.nat:
+            mode = "nat"
+            network = package.option("network", mode) + package.option("link", options.nat)
+            network += package.option("acknowledge-exposure")
+        elif options.disconnected:
+            mode = "disconnected"
+            network = package.option("network", mode)
+        else:
+            network = []
         first = network if options.realtime or network else package.option("clock", "deterministic")
         saved_key = boot(package, first, serial_api, options.logs / f"{label}-first.log",
                          "write" if options.reopen else None, mode)

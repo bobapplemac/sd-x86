@@ -121,8 +121,8 @@ Gate: offline usage and supported network modes independently usable, no acciden
 Qualification is complete for the tested Phase 5 configurations. Physical LAN bridging, native Windows WinNAT traffic and bare-metal Linux remain outside the qualified matrix. Final acceptance remains with the owner.
 
 ## Phase 6 — End-user tooling
-- [ ] Bash/PowerShell launch scripts for the guest profiles; clear CLI help/diagnostics.
-- [ ] Safe writable disk creation from pristine artifacts; graceful shutdown and host exit documentation.
+- [x] Bash/PowerShell launch scripts for the guest profiles; clear CLI help/diagnostics. [Packaged launch commands](QuickStart.md)
+- [x] Safe writable disk creation from pristine artifacts; graceful shutdown and host exit documentation. [Lifecycle qualification](Phase6Qualification.md)
 - [ ] Test actual standalone executables outside source tree and without SDK/WSL/Docker/TAP/elevation for offline usage.
 Gate: new user extracts release and logs in using instructions alone.
 

@@ -36,3 +36,11 @@ Keep packaged outputs under `artifacts/`, reusable build inputs under `.build/ca
 ## Phase 5 networking
 
 Cover `busybox`, `debian-stock`, `debian` and `debian-fast` in the [Phase 5 host and network checks](Roadmap.md#phase-5--networking). For `debian-fast`, exercise offline and isolated trusted-lab operation. Verify that a request for external connectivity without explicit acknowledgement is rejected before exposing the guest or changing host networking. Exercise the acknowledged path in a controlled test network. Apply the scheduling and storage policies above.
+
+## Phase 6 launcher and lifecycle checks
+
+Run `tests/check-machine-launch.py --archives ARCHIVE_DIRECTORY --logs NEW_LOG_DIRECTORY --profile PROFILE` with native Windows Python or Linux Python. The harness extracts the host, BIOS and guest archives into a disposable directory outside the repository, launches the installed script from a different working directory, and removes its writable storage afterward. It restricts the child PATH to system directories and checks that `dotnet` is absent. Python is only needed by the test harness.
+
+Use `--realtime` for a default-clock boot and `--reopen` on Debian for a second boot that verifies a marker in the same writable disk. The first boot also tries to open that disk from a second launcher and checks for refusal. Linux BusyBox supports `--terminal-exit` for a terminal replay that verifies the guest halt leaves the console open and Ctrl+] exits it cleanly. The ordinary pipe-based check waits for the guest halt and then closes the host, with a bounded process cleanup when needed.
+
+Use `--host-only LINK --reopen` from an isolated, prepared Phase 5 link to verify the saved MAC and Debian SSH identity across launches. `--nat LINK` uses a private routed test with a controlled peer at `198.51.100.2`. Neither option prepares or removes the host link. Use the [network tooling](Networking.md) and the real-time scheduling convention above. Keep the baseline artifact checks and distinguish actual host traffic from launcher argument tests or simulations.
