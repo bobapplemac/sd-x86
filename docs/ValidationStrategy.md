@@ -43,4 +43,6 @@ Run `tests/check-machine-launch.py --archives ARCHIVE_DIRECTORY --logs NEW_LOG_D
 
 Use `--realtime` for a default-clock boot and `--reopen` on Debian for a second boot that verifies a marker in the same writable disk. The first boot also tries to open that disk from a second launcher and checks for refusal. Linux BusyBox supports `--terminal-exit` for a terminal replay that verifies the guest halt leaves the console open and Ctrl+] exits it cleanly. The ordinary pipe-based check waits for the guest halt and then closes the host, with a bounded process cleanup when needed.
 
+The harness waits up to 1,800 host seconds for a Linux login prompt and 900 host seconds for serial authentication or SSH. `--host-timeout SECONDS` sets a per-wait allowance for guest responses on a slower host. Debian's own device and login timeouts still apply inside the guest.
+
 Use `--host-only LINK --reopen` from an isolated, prepared Phase 5 link to verify the saved MAC and Debian SSH identity across launches. `--nat LINK` uses a private routed test with a controlled peer at `198.51.100.2`. Neither option prepares or removes the host link. Use the [network tooling](Networking.md) and the real-time scheduling convention above. Keep the baseline artifact checks and distinguish actual host traffic from launcher argument tests or simulations.

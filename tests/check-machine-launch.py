@@ -97,21 +97,21 @@ class Package:
         return output
 
 
-def boot(package, args, serial_api, log, persist, network="none", saved_key=None):
+def boot(package, args, serial_api, log, persist, host_timeout, network="none", saved_key=None):
     password = b"turtel"
     busybox = package.profile == "busybox"
     with package.launch("start", "lab1", *args) as proc, log.open("xb", buffering=0) as transcript:
-        serial = serial_api["Serial"](proc, transcript, password, 300)
+        serial = serial_api["Serial"](proc, transcript, password, host_timeout or 300)
         try:
-            serial.await_text(b"SDx86-BIOS", 30)
-            serial.await_text(b" login:", 1800)
+            serial.await_text(b"SDx86-BIOS", host_timeout or 30)
+            serial.await_text(b" login:", host_timeout or 1800)
             serial.send(b"root")
-            serial.await_text(b"Password:", 300)
+            serial.await_text(b"Password:", host_timeout or 300)
             serial.authenticating = True
             serial.send(password)
             time.sleep(0.1)
             # Avoid matching boot text or the echoed command as proof of a shell.
-            serial.await_text(b"# ", 900)
+            serial.await_text(b"# ", host_timeout or 900)
             serial.authenticating = False
             serial.run('test "$(id -u)" = 0')
             if network != "none":
@@ -122,7 +122,7 @@ def boot(package, args, serial_api, log, persist, network="none", saved_key=None
                 if network == "host-only":
                     if saved_key is None:
                         serial.run("ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
-                        saved_key = serial_api["check_ssh_password"](serial, password, 900)
+                        saved_key = serial_api["check_ssh_password"](serial, password, host_timeout or 900)
                     else:
                         output = serial.run("cat /etc/ssh/ssh_host_ed25519_key.pub")
                         if serial_api["public_key"](output).split()[1] != saved_key:
@@ -140,7 +140,7 @@ def boot(package, args, serial_api, log, persist, network="none", saved_key=None
             elif persist == "read":
                 serial.run('test "$(cat /root/phase6-marker)" = phase6')
             serial.send(b"halt" if busybox else b"systemctl halt")
-            serial.await_text(b"System halted", 600)
+            serial.await_text(b"System halted", host_timeout or 600)
             if proc.poll() is None:
                 proc.stdin.close()
                 try:
@@ -176,7 +176,7 @@ def check_creation_race(package, template_hash, expected_config):
     print("PASS concurrent creates left exactly one complete machine at the requested name", flush=True)
 
 
-def terminal_exit(package, log):
+def terminal_exit(package, log, host_timeout):
     import errno
     import pty
     import select
@@ -191,7 +191,7 @@ def terminal_exit(package, log):
     transcript = bytearray()
 
     def expect(marker, start=0):
-        deadline = time.monotonic() + 600
+        deadline = time.monotonic() + (host_timeout or 600)
         while marker not in transcript[start:]:
             if not select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]:
                 raise RuntimeError(f"Terminal timed out awaiting {marker!r}")
@@ -236,10 +236,13 @@ def terminal_exit(package, log):
 
 
 def main():
+    serial_api = runpy.run_path(str(ROOT / "tests/check-debian-console.py"))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, required=True)
     parser.add_argument("--logs", type=Path, required=True)
     parser.add_argument("--profile", choices=PROFILES, required=True)
+    parser.add_argument("--host-timeout", type=serial_api["positive_seconds"], metavar="SECONDS",
+                        help="Override each host-side wait for a guest response; defaults vary by stage")
     parser.add_argument("--realtime", action="store_true", help="Exercise the default interactive clock on the first boot")
     parser.add_argument("--reopen", action="store_true", help="Write a Debian marker, then check it on a second boot")
     network_options = parser.add_mutually_exclusive_group()
@@ -255,7 +258,6 @@ def main():
     if options.terminal_exit and (WINDOWS or options.profile != "busybox"):
         parser.error("The terminal replay uses BusyBox on Linux")
     options.logs.mkdir(parents=True, exist_ok=True)
-    serial_api = runpy.run_path(str(ROOT / "tests/check-debian-console.py"))
     with tempfile.TemporaryDirectory(prefix="sdx86-launch check ") as temporary:
         root = Path(temporary).resolve() / "unpacked host"
         if root.is_relative_to(ROOT):
@@ -299,7 +301,7 @@ def main():
             network = []
         first = network if options.realtime or network else package.option("clock", "deterministic")
         saved_key = boot(package, first, serial_api, options.logs / f"{label}-first.log",
-                         "write" if options.reopen else None, mode)
+                         "write" if options.reopen else None, options.host_timeout, mode)
         if network:
             mac = (package.machine / "machine.mac").read_bytes()
             print(f"PASS {label} launcher {mode} login and MAC", flush=True)
@@ -307,10 +309,10 @@ def main():
             print(f"PASS {label} packaged offline login and guest shutdown", flush=True)
         if options.reopen:
             boot(package, network + package.option("clock", "deterministic"), serial_api,
-                 options.logs / f"{label}-reopen.log", "read", mode, saved_key)
+                 options.logs / f"{label}-reopen.log", "read", options.host_timeout, mode, saved_key)
             print(f"PASS {label} reopened the same writable disk and read back the marker", flush=True)
         if options.terminal_exit:
-            terminal_exit(package, options.logs / f"{label}-terminal.log")
+            terminal_exit(package, options.logs / f"{label}-terminal.log", options.host_timeout)
         assert config.read_text() == expected_config
         if network:
             assert (package.machine / "machine.mac").read_bytes() == mac

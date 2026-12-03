@@ -123,7 +123,7 @@ Qualification is complete for the tested Phase 5 configurations. Physical LAN br
 ## Phase 6 — End-user tooling
 - [x] Bash/PowerShell launch scripts for the guest profiles; clear CLI help/diagnostics. [Packaged launch commands](QuickStart.md)
 - [x] Safe writable disk creation from pristine artifacts; graceful shutdown and host exit documentation. [Lifecycle qualification](Phase6Qualification.md)
-- [ ] Test actual standalone executables outside source tree and without SDK/WSL/Docker/TAP/elevation for offline usage.
+- [x] Test actual standalone executables outside the source tree with no SDK or optional network tools in the launch environment. [Platform coverage and limitations](Phase6Qualification.md)
 Gate: new user extracts release and logs in using instructions alone.
 
 ## Phase 7 — Public documentation
