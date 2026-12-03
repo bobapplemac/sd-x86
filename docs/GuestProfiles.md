@@ -156,4 +156,10 @@ The tailored image reached getty 372.110 host seconds sooner in this pair and re
 
 Each run also measured three `sleep 5` commands against guest `/proc/uptime` and host monotonic time. The observed guest/host pairs in seconds were 5.350/5.359, 5.490/5.500 and 5.270/5.266 for `debian-stock`, and 5.250/5.266, 5.220/5.219 and 5.230/5.235 for `debian`. The measurement includes the guest shell work needed to read uptime and write the serial markers. [Clock modes](ClockModes.md)
 
+### WSL2 real-time acceptance
+
+The tailored `debian` first boot in a private TAP namespace reached getty in 666.808 host seconds and authenticated in 89.246 seconds. Median serial shell response was 0.124 seconds. The guest reported 245380 KiB total and 222540 KiB available. The C build and run took 23.354 seconds, and the `hello` package install and run took 20.711 seconds after transfer. Both guest timeout checks, bidirectional ICMP, authenticated Telnet, password SSH and clean shutdown passed. The independently verified SSH host-key SHA-256 fingerprint was `6583f27a1f7b3a2d651df929e119a10ad918bb5ce44f10f3db95a208b1d659fb`.
+
+### Local packaging
+
 Native Windows GNU Make produced six local archives for both hosts, BIOS and all three guests. An independent archive read verified the outer and internal SHA-256 values, the Linux executable mode and inclusion of the profile guide. The historical Phase 3 archives were retained separately.
