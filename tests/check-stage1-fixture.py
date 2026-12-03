@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 
+from guest_network import expected_guest_mac
 from guest_telnet import check_telnet
 
 DEFAULT_COMMAND_LINE = "console=ttyS0,115200 loglevel=4 panic=-1"
@@ -28,6 +29,8 @@ def boot_command(options):
             command.extend(["--kernel", kernel, "--initrd", initrd, "--append", options.command_line])
         if options.network:
             command.extend(["--network", options.network])
+        if options.mac_file:
+            command.extend(["--mac-file", options.mac_file])
         return command
 
     command = [
@@ -141,10 +144,24 @@ def check_fixture(options):
                 end = receive_until(rb"^(?:tsc|tsc-early|pit|jiffies|refined-jiffies)\r?$", start)
                 selected = re.findall(rb"^(tsc|tsc-early|pit|jiffies|refined-jiffies)\r?$", data[start:end], re.M)
                 print(f"Clocksource after watchdog observation: {selected[-1].decode('ascii')}", flush=True)
-            if options.network:
+            if options.network == "disconnected":
+                start = send(b'test -e /sys/class/net/eth0/address && printf "\\n%s%s\\n" SDX86_NIC_ OK')
+                receive_until(rb"^SDX86_NIC_OK\r?$", start)
+                print("PASS BusyBox sees a disconnected NIC", flush=True)
+            elif options.network:
                 start = send(b"ip addr add 192.0.2.2/30 dev eth0 && printf '\\n%s%s\\n' SDX86_NET_ OK")
                 receive_until(rb"^SDX86_NET_OK\r?$", start)
+                if options.mac_file:
+                    address = expected_guest_mac(options.mac_file)
+                    start = send(f'test "$(cat /sys/class/net/eth0/address)" = {address} && '
+                                 'printf "\\n%s%s\\n" SDX86_MAC_ OK'.encode("ascii"))
+                    receive_until(rb"^SDX86_MAC_OK\r?$", start)
+                    print(f"PASS BusyBox sees machine station address {address}", flush=True)
                 check_telnet("192.0.2.2", b"turtel", options.timeout)
+            elif options.public_login and (options.cli or options.app):
+                start = send(b'test ! -e /sys/class/net/eth0 && printf "\\n%s%s\\n" SDX86_OFFLINE_ OK')
+                receive_until(rb"^SDX86_OFFLINE_OK\r?$", start)
+                print("PASS BusyBox has no Ethernet adapter by default", flush=True)
             if options.public_login:
                 receive_until(rb"System halted", send(b"halt"))
                 print("PASS BusyBox completed shutdown", flush=True)
@@ -173,7 +190,8 @@ def main():
     parser.add_argument("--bios")
     parser.add_argument("--boot-disk", type=pathlib.Path, help="Cold boot from a disposable copy of this disk")
     parser.add_argument("--public-login", action="store_true", help="Check the official BusyBox profile login")
-    parser.add_argument("--network", help="Check Telnet through the named isolated TAP backend")
+    parser.add_argument("--network", help="Check disconnected NIC presence or Telnet on the specified isolated TAP")
+    parser.add_argument("--mac-file", type=pathlib.Path, help="Check the guest MAC against this host machine identity file")
     launcher = parser.add_mutually_exclusive_group()
     launcher.add_argument("--cli", type=pathlib.Path, help="Use the built sd-x86.dll instead of QEMU")
     launcher.add_argument("--app", type=pathlib.Path, help="Run the published standalone executable")
@@ -196,8 +214,10 @@ def main():
     if options.measure_sleep and options.initrd is None:
         parser.error("--measure-sleep requires a validation archive built with --with-sleep")
     if options.network and (not options.public_login or not (options.cli or options.app)
-                            or not options.network.startswith(("tap:", "tap-windows:"))):
-        parser.error("--network requires the public profile and a named isolated TAP backend")
+                            or (options.network != "disconnected" and not options.network.startswith(("tap:", "tap-windows:")))):
+        parser.error("--network requires the public profile and disconnected or a named isolated TAP backend")
+    if options.mac_file and options.network in (None, "disconnected"):
+        parser.error("--mac-file requires an isolated TAP")
     if options.boot_disk:
         if not options.bios or not (options.cli or options.app):
             parser.error("--boot-disk requires --bios and a managed host executable")

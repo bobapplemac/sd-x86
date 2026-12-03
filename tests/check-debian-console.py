@@ -19,6 +19,7 @@ import threading
 import time
 import uuid
 
+from guest_network import expected_guest_mac
 from guest_telnet import check_telnet
 
 
@@ -41,6 +42,8 @@ def guest_command(args):
         command = [*launcher, "--bios", args.bios, "--disk", args.copy, "--clock", args.clock]
         if args.tap_windows:
             command += ["--network", "tap-windows:" + args.tap_windows]
+        if args.mac_file:
+            command += ["--mac-file", args.mac_file]
     if args.tap and not args.qemu:
         command += ["--network", "tap:" + args.tap]
     return command
@@ -406,6 +409,10 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None, e
             authenticate_serial(serial, password, args.auth_timeout, args.retry_serial_login_once)
             serial.run("test \"$(id -u)\" = 0 && test \"$(cat /etc/debian_version | cut -d. -f1)\" = 12")
             print("PASS authenticated Debian serial login", flush=True)
+            if args.mac_file:
+                address = expected_guest_mac(args.mac_file)
+                serial.run(f'test "$(cat /sys/class/net/eth0/address)" = {address}')
+                print(f"PASS Debian sees machine station address {address}", flush=True)
             if args.public_login and not (args.tap or args.tap_windows):
                 serial.run("test ! -d /sys/class/net/eth0 && ! systemctl is-active --quiet ssh.service"
                            " && ! systemctl is-active --quiet sdx86-telnet.socket")
@@ -524,6 +531,7 @@ def run_acceptance(args, password, package):
                     restart_args = argparse.Namespace(**vars(args))
                     restart_args.tap = None
                     restart_args.tap_windows = None
+                    restart_args.mac_file = None
                 cold_boot(restart_args, guest_command(restart_args), password, None, log, persisted=True, timeline=timeline,
                           expected_host_key=host_key)
             if network_error is not None:
@@ -550,6 +558,7 @@ def main():
     network = parser.add_mutually_exclusive_group()
     network.add_argument("--tap", help="Linux TAP interface in a private network namespace")
     network.add_argument("--tap-windows", help="Dedicated TAP-Windows6 GUID with the isolated fixture subnet")
+    parser.add_argument("--mac-file", type=Path, help="Check the guest MAC against this host machine identity file")
     parser.add_argument("--host-initiated-network", action="store_true",
                         help="Use host-originated ICMP and client sessions on Windows TAP")
     parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
@@ -598,6 +607,8 @@ def main():
         parser.error("--reboot-offline requires a public guest profile and an isolated TAP on the first boot")
     if args.tap_windows and (args.qemu or os.name != "nt"):
         parser.error("--tap-windows requires the native Windows CLI")
+    if args.mac_file and (args.qemu or not (args.tap or args.tap_windows)):
+        parser.error("--mac-file requires the managed CLI and an isolated TAP")
     if args.qemu and args.clock != "deterministic":
         parser.error("--clock realtime applies only to the managed CLI")
     if args.signed_apt_mirror is not None and not re.fullmatch(r"/[a-zA-Z0-9_./-]+", args.signed_apt_mirror):

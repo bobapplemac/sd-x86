@@ -114,6 +114,8 @@ The owner accepted the supplement at `37cc5d64cdb7abdee1472f601d653b2005e6f6be` 
 
 Continue to use [temporary-disk cleanup](ValidationStrategy.md#qualification-storage) and [one emulated guest per physical host for real-time acceptance](ValidationStrategy.md#scheduling-qualification-runs).
 
+See [network setup and operating instructions](Networking.md) for native host tooling and guest configuration.
+
 Gate: offline usage and supported network modes independently usable, no accidental exposure or unrelated host changes.
 
 ## Phase 6 — End-user tooling
