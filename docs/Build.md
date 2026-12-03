@@ -23,7 +23,7 @@ Run the commands from the repository root with GNU Make, Python 3.9 or newer and
 | `make package` | Validates and archives built products under `artifacts/release/`. |
 | `make clean` | Cleans this host's managed build and publish intermediates. |
 
-To package both host platforms, run `make publish-win publish-linux`, `make images` and `make package`. The packages are local release candidates for owner review. [Guest profiles](GuestProfiles.md)
+To package both host platforms, run `make publish-win publish-linux`, `make images` and `make package`. The `debian-fast` package is `artifacts/release/sd-x86-debian-fast.tar.gz`. Verify the archives against `artifacts/release/SHA256SUMS`. The packages are local release candidates for owner review. [Guest profiles](GuestProfiles.md)
 
 ## Files and clean builds
 

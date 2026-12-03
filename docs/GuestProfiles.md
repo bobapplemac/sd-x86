@@ -117,6 +117,8 @@ The lab kernel also skips the kernel crypto API's startup self-tests. Userspace 
 
 Built-in ISA ATA, ext4, serial, IPv4, IPv6 and optional ISA NE2000 remain available. This kernel omits packet filtering, VPN facilities provided by IPsec, and network filesystems. Those features and the additional kernel defenses are available through the existing Debian profiles.
 
+The selected image passed authenticated serial, Telnet and password SSH checks on native Windows x64 and Ubuntu WSL2 in both clock modes. Each isolated TAP run was followed by an offline cold boot that checked disk persistence and retained the same SSH host identity. An offline Windows real-time test also verified the signed Bookworm index and installed and ran a Debian package through APT. The guest uses a 900-second serial-device allowance and a 600-second login allowance. [Selected-image qualification](DebianFastResearch.md#selected-image-qualification)
+
 ## Official Debian kernel comparison
 
 The first comparison uses the two official i386 `6.1.170-3` kernel packages with the same Bookworm package inputs, guest timeout settings, RAM configuration, BIOS and published host executable. The Debian kernel flavors have configuration differences beyond paging. The comparison measures the effect of switching official flavors as shipped.
