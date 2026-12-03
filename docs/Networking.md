@@ -66,6 +66,8 @@ $tap = [guid]'<dedicated TAP GUID>'
 
 Use the same guest-side `ip` commands as on Linux. Run `ping -S 192.0.2.1 192.0.2.2`, a Telnet client, or `ssh root@192.0.2.2` from the Windows host. After shutting down the guest, run `./tools/network-windows.ps1 teardown lab1` in elevated PowerShell. Review existing firewall policy if host-to-guest traffic works and traffic initiated by the guest does not. [Windows TAP qualification notes](DebianFixture.md#native-windows-tap)
 
+On a disconnected lab TAP already configured with `192.0.2.1/30`, run `./tests/check-windows-host-only.ps1 -TapGuid $tap` in elevated PowerShell to replay adoption, inspection and teardown. The check verifies the actual machine registry record, repeat setup and teardown, and preservation of the static TAP address.
+
 ## Bridging to a wired lab LAN
 
 Use a spare wired adapter dedicated to the guest LAN. Keep its host addresses, default route and sharing disabled. Keep the dedicated ports and bridge outside any automatic host network configuration. Bridging can interrupt connectivity on an adapter used for host traffic. Wi-Fi adapters can reject frames with guest source MAC addresses, so the setup tools require wired Ethernet. Choose the physical interface or GUID explicitly and leave existing bridges under their current owner.
