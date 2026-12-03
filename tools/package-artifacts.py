@@ -12,6 +12,10 @@ from artifact_files import DOTNET_NOTICES, GUEST_FILES, HOST_EXECUTABLES, sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
+HOST_SCRIPTS = {
+    "win-x64": ("sd-x86.ps1", "tools/network-windows.ps1"),
+    "linux-x64": ("sd-x86.sh", "tools/network-linux.sh"),
+}
 
 
 def package_files(target, expected):
@@ -26,6 +30,11 @@ def package_files(target, expected):
     paths = {name: directory / name for name in (*files, "SHA256SUMS")}
     paths["SD-x86-LICENSE.txt"] = ROOT / "LICENSE"
     paths["Build.md"] = ROOT / "docs/Build.md"
+    if target in HOST_SCRIPTS:
+        paths["QuickStart.md"] = ROOT / "docs/QuickStart.md"
+        paths["Networking.md"] = ROOT / "docs/Networking.md"
+        paths["GuestProfiles.md"] = ROOT / "docs/GuestProfiles.md"
+        paths.update({name: ROOT / name for name in HOST_SCRIPTS[target]})
     if target in GUEST_FILES and target != "bios":
         paths["GuestProfiles.md"] = ROOT / "docs/GuestProfiles.md"
     return paths
@@ -46,7 +55,7 @@ def write_tar(destination, paths):
             for name, path in paths.items():
                 entry = tarfile.TarInfo(name)
                 entry.size = path.stat().st_size
-                entry.mode = 0o755 if name == "sd-x86" else 0o644
+                entry.mode = 0o755 if name == "sd-x86" or name.endswith(".sh") else 0o644
                 with path.open("rb") as source:
                     archive.addfile(entry, source)
 

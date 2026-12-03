@@ -15,6 +15,8 @@ The original stock qualification disk, the historical 300/180-second derivative 
 
 `make images` builds all four guest disks and the BIOS. Copy `artifacts/PROFILE/disk.img` to a new writable disk for each machine. For example, run the commands below on Linux after building `debian-stock`. Use `artifacts/win-x64/sd-x86.exe` as the executable on Windows.
 
+For packaged use, the [native launcher](QuickStart.md) creates and reopens the writable copy and keeps the machine's settings and MAC with its disk.
+
 ```sh
 mkdir -p machines
 cp --no-clobber artifacts/debian-stock/disk.img machines/debian-stock.img

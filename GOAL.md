@@ -1,4 +1,8 @@
-# Current assignment — SD-x86 Phase 5 networking
+# Current assignment — SD-x86 Phase 6 end-user tooling
+
+Add and qualify native launchers, named persistent machines, and packaged operating instructions from the Phase 5 baseline `86e3b6e`. Use existing BIOS and guest images and the current self-contained host executables. Carry forward the network lifecycle, exposure safeguards and qualification limits. Preserve the host CLI's architectural behavior, the earlier artifacts and qualification evidence, and user-owned disks. Final acceptance and release publication remain with the owner. [Phase 6 roadmap](docs/Roadmap.md#phase-6--end-user-tooling)
+
+## Completed Phase 5 assignment
 
 Implement and qualify the [approved Phase 5 networking requirements](docs/Roadmap.md#phase-5--networking) from `e3bfaec`. Provide offline, disconnected, host-only and bridged operation, plus NAT where practical. Reuse the existing TAP backends and support all four profiles. Preserve the accepted guest configurations, timeout allowances, default-offline workflow and historical evidence. Require acknowledgement before allowing external exposure. Qualify Windows and Linux, serialize real-time runs and preserve disposable-disk cleanup. Record host and physical-network limits. Final acceptance remains with the owner.
 

@@ -25,6 +25,8 @@ Run the commands from the repository root with GNU Make, Python 3.9 or newer and
 
 To package both host platforms, run `make publish-win publish-linux`, `make images` and `make package`. The `debian-fast` package is `artifacts/release/sd-x86-debian-fast.tar.gz`. Verify the archives against `artifacts/release/SHA256SUMS`. The packages are local release candidates for owner review. [Guest profiles](GuestProfiles.md)
 
+The Windows and Linux host archives include their native machine launcher, optional networking script, and the launch and networking guides. The BIOS and guest archives supply the images that the launcher uses as templates. [Extract and run the archives](QuickStart.md)
+
 ## Files and clean builds
 
 - `src/` contains the production projects and independently assembled BIOS. `tests/` holds regression code and fixtures. `tools/` holds build and qualification tools.
