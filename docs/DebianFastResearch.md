@@ -113,23 +113,27 @@ The stock image reached its first kernel message at 90.375 s and began initramfs
 
 The selected LZ4 disk passed serial authentication, offline operation, both timeout checks, compilation, package installation and shutdown. Its serial transcript has SHA-256 `97fcab9112f45e1f525ca2247d57d9236e65ba1c3002a164858d2fbed52882b6`, and its timeline has SHA-256 `582b69d3355c0b142ecac2f7df8a9099d17f508e682333613afd51ccde7b3cf0`.
 
-### Windows real-time references
+### Windows real-time comparison
 
-The two reference runs used fresh offline disks, the same published executable, and the same workloads. Each passed authenticated login, both timeout checks, C compilation, package installation and normal shutdown.
+All three runs used fresh offline disks, the same published executable, and the same workloads. Each passed authenticated login, both timeout checks, C compilation, package installation and normal shutdown.
 
-| Measure | `debian-stock` | `debian` |
-|---|---:|---:|
-| Getty, host s | 880.828 | 688.375 |
-| Authentication, host s | 70.875 | 78.563 |
-| Median interactive serial round trip, host s | 0.125 | 0.110 |
-| C compile and run, host s | 23.469 | 21.703 |
-| Package install and run, host s | 23.719 | 18.625 |
-| Median 32-process launch workload, host s | 5.797 | 4.484 |
-| Median gzip workload, host s | 35.047 | 34.906 |
-| Median 4 MiB SHA-256 workload, host s | 21.344 | 21.219 |
-| MemTotal / MemAvailable, KiB | 243276 / 217472 | 245460 / 223584 |
+| Measure | `debian-stock` | `debian` | Selected `debian-fast` |
+|---|---:|---:|---:|
+| Getty, host s | 880.828 | 688.375 | 176.343 |
+| Authentication, host s | 70.875 | 78.563 | 65.500 |
+| Median interactive serial round trip, host s | 0.125 | 0.110 | 0.141 |
+| C compile and run, host s | 23.469 | 21.703 | 18.297 |
+| Package install and run, host s | 23.719 | 18.625 | 13.204 |
+| Median 32-process launch workload, host s | 5.797 | 4.484 | 2.906 |
+| Median gzip workload, host s | 35.047 | 34.906 | 34.000 |
+| Median 4 MiB SHA-256 workload, host s | 21.344 | 21.219 | 19.954 |
+| MemTotal / MemAvailable, KiB | 243276 / 217472 | 245460 / 223584 | 249512 / 231680 |
+
+The fast disk reached getty 512.032 s sooner than `debian` and 704.485 s sooner than stock. Its 32-process workload improved substantially in this batch. Its median serial round trip was slower, and its sustained gzip and SHA-256 times improved by much smaller proportions than boot or process launches. The three measured five-second sleeps advanced guest uptime by 5.140–5.160 s and took 5.140–5.172 host seconds.
 
 The `debian-stock` serial transcript has SHA-256 `00b9835c8280aec504c246a25c4de4eeea79b966a7afc06f9f9375407b68ed0f` and its timeline has SHA-256 `4d8e40ee005ccd968b225c60cc0f7f0146e23fc01c743f95713e070c206f5444`. The `debian` serial transcript has SHA-256 `f8623e6c28a3e0d99fb8c5b0363ff2aa2ba7533caaff260ca8eb39bbf93caaf4` and its timeline has SHA-256 `d88a4b24c3d02009844f258898d5cb21cef28a1d0a26dc704d2796aef041ada0`.
+
+The `debian-fast` serial transcript has SHA-256 `96bb888e6103228ea2a36d9d9996ca9801c664492fcc9fcca010f006b08433e3`, and its timeline has SHA-256 `2cfb1f577b29a883779a5ffafd7a6a04689b0e9871daa951310128ef9b07b0f1`.
 
 ## Controlled configuration trials
 

@@ -96,7 +96,7 @@ Gate met on Windows x64 and Ubuntu WSL2 with three reproducible profiles on the 
 ## Phase 4 supplement — debian-fast
 
 - [x] Reconstruct the 173.516-second `i386_defconfig` starting point and measure isolated kernel and startup changes on native Windows.
-- [ ] Compare boot, authentication, interactive response, package installation, memory and application work with the other Debian profiles under matched conditions.
+- [x] Compare boot, authentication, interactive response, package installation, memory and application work with the other Debian profiles under matched conditions.
 - [ ] Build and package `debian-fast` with its full configuration, delta, pinned inputs, provenance and lab security trade-offs.
 - [ ] Qualify both clocks on published Windows x64 and Ubuntu WSL2, including offline use, authenticated serial, signed Debian packages, isolated Telnet and SSH, persistent unique host keys and clean restart.
 
