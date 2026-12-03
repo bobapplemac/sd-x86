@@ -32,3 +32,7 @@ The Debian console harness copies its input disk into the host's temporary direc
 Pass `--copy PATH` to keep the writable disk for inspection. Choose a new path in a dedicated diagnostics directory under `local/`. Remove that copy once its evidence has been recorded and all processes using it have exited. After a forced termination, check for a leftover `sdx86-debian-check-*` directory in the host's temporary directory and confirm it belongs to the finished run before removing it.
 
 Keep packaged outputs under `artifacts/`, reusable build inputs under `.build/cache/`, and user-owned writable guests under `machines/`. Keep canonical historical fixtures and unresolved diagnostic evidence identifiable by checksum or provenance. A blanket cleanup of `local/` can remove those inputs and records.
+
+## Phase 5 networking
+
+Cover `busybox`, `debian-stock`, `debian` and `debian-fast` in the [Phase 5 host and network checks](Roadmap.md#phase-5--networking). For `debian-fast`, exercise offline and isolated trusted-lab operation. Verify that a request for external connectivity without explicit acknowledgement is rejected before exposing the guest or changing host networking. Exercise the acknowledged path in a controlled test network. Apply the scheduling and storage policies above.

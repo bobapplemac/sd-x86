@@ -100,15 +100,20 @@ Gate met on Windows x64 and Ubuntu WSL2 with three reproducible profiles on the 
 - [x] Build and package `debian-fast` with its full configuration, delta, pinned inputs, provenance and lab security trade-offs. [Build and package evidence](DebianFastResearch.md#local-release-candidate)
 - [x] Qualify both clocks on published Windows x64 and Ubuntu WSL2, including offline use, authenticated serial, signed Debian packages, isolated Telnet and SSH, persistent unique host keys and clean restart. [Acceptance evidence](DebianFastResearch.md#selected-image-qualification)
 
-Preserve the accepted Phase 4 baseline at `4767a64`. Guest configuration is the scope of this supplement. Release publication remains an owner decision.
+The owner accepted the supplement at `37cc5d64cdb7abdee1472f601d653b2005e6f6be` on 3 December 2026. Preserve the accepted Phase 4 baseline at `4767a64` and the accepted supplemental profile. Release publication remains an owner decision.
 
 ## Phase 5 — Networking
+- [ ] Support and qualify all four official guest profiles: `busybox`, `debian-stock`, `debian` and `debian-fast`.
 - [ ] `none` default (NIC absent); disconnected NIC if straightforward.
 - [ ] Native Windows TAP-Windows6 and Linux TUN/TAP host-only setup.
 - [ ] Bridged mode on supported interfaces; explicit physical adapter selection; document Wi-Fi limitations and possible host connectivity interruption.
 - [ ] NAT desired where practical; investigate Windows supported facilities and Linux routing/NAT without mandatory WSL/Hyper-V runtime.
 - [ ] Safe idempotent setup/teardown, track only owned resources; unique per-machine MAC and SSH host keys.
 - [ ] Verify serial, ICMP, Telnet and password SSH as applicable; explicit network exposure warnings.
+- [ ] Preserve the documented reduced-hardening configuration of `debian-fast`. Keep it offline by default and intended for isolated, trusted labs. Require an explicit acknowledgement of its reduced hardening before enabling any configuration that reaches beyond the isolated lab network.
+
+Continue to use [temporary-disk cleanup](ValidationStrategy.md#qualification-storage) and [one emulated guest per physical host for real-time acceptance](ValidationStrategy.md#scheduling-qualification-runs).
+
 Gate: offline usage and supported network modes independently usable, no accidental exposure or unrelated host changes.
 
 ## Phase 6 — End-user tooling

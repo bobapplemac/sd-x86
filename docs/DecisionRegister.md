@@ -19,6 +19,10 @@ All D01–D14 approved by owner. Detailed engineering selections within these bo
 | D13 | One repository; independent processor library, motherboard, host and firmware boundaries. |
 | D14 | Option B: autonomous planning, provisional gates, both stages, incremental validated commits and pushes to verified GitHub origin; owner reserves final source acceptance, releases and material scope changes. |
 
+## Phase 5 carry-forward decision
+
+On 3 December 2026, the owner accepted the Phase 4 `debian-fast` supplement at `37cc5d6` and confirmed all four official profiles for Phase 5. The reduced-hardening profile is intended for offline and isolated trusted-lab use. External exposure requires explicit acknowledgement of its reduced hardening. Qualification carries forward automatic temporary-disk cleanup and serialized real-time runs on each physical host. [Phase 5 requirements](Roadmap.md#phase-5--networking) · [Qualification checks](ValidationStrategy.md#phase-5-networking)
+
 ## Delegated initial investigations
 
 The initial investigations cover the architectural feature inventory and CPUID vendor handling, optional facilities, virtual timing, the memory map and reset alias, kernel package and configuration verification, NIC and host backend selection, x87 contracts, the firmware ABI and toolchain, and independent validation. Subsequent delegated choices and their evidence are recorded in the [engineering log](EngineeringLog.md) and [qualification matrix](QualificationMatrix.md).
