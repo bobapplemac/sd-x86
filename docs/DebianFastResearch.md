@@ -12,11 +12,52 @@ The same run authenticated in 41.328 s. It reported 243876 KiB total RAM and 222
 
 Comparing the lists of compiled C and assembler objects showed five paths present only in the historical build and 43 paths present only in the first reconstruction. The historical build included the 32-bit high-memory support and crash-dump objects. The first reconstruction added FUSE, socket diagnostics and nftables. The [closer reconstruction fragment](guest-profiles/debian-fast-reconstruction.config) restores the upstream high-memory choice and removes those added selections. The earlier build log records redefinitions for the timer and supported hardware. The closer fragment keeps those settings.
 
+The corrected reconstruction built successfully after removing the explicit TCP-diagnostic selection, which requires the omitted socket-diagnostic parent. All 1,828 compiled C and assembler object paths matched the historical log. The reconstruction produced config SHA-256 `7d1b4b5a6abe5d4bc1608302d1c851b78603da78387a2f5860f09ccaf8e4224c`, kernel SHA-256 `b9538b18c2418aeca8102ad4c991451666bb2c4161cdae5e1887c69b02830cef` and disk SHA-256 `03ebb98f277660b62b65b8e92bd2890767a0b585c5bb8b8910c136139755a93e`. The original kernel binary and resolved configuration are unavailable for a byte comparison.
+
+To rebuild the closer reconstruction, first populate the verified cache with `make debian-fast`. Run the commands below from a Linux or WSL2 checkout with access to the same Docker engine. The bind mount substitutes the research Kconfig fragment inside the container. The reconstruction keeps the earlier kernel release suffix, so its disk is assembled by the `debian` image task into the separate scratch directory.
+
+```bash
+work=$(mktemp -d "$PWD/.build/debian-reconstruction.XXXXXX")
+inputs=(--rm --platform linux/amd64 --pull never --network none
+    --security-opt no-new-privileges
+    --mount "type=bind,source=$PWD,target=/src,readonly"
+    --mount "type=bind,source=$PWD/.build/cache/debian-fast,target=/cache,readonly"
+    --mount "type=bind,source=$work,target=/out")
+docker run "${inputs[@]}" --cap-drop ALL \
+    --mount "type=bind,source=$PWD/docs/guest-profiles/debian-fast-reconstruction.config,target=/src/tools/guest-config/debian-fast-kernel.config,readonly" \
+    sdx86-build:bookworm-20261123 bash tools/containers/build-artifact.sh debian-fast-kernel
+docker run "${inputs[@]}" --cap-add SYS_ADMIN \
+    sdx86-build:bookworm-20261123 bash tools/containers/build-artifact.sh debian
+sha256sum "$work"/{linux.config,bzImage,disk.img}
+```
+
 ## Benchmark procedure
 
 Use the same published executable, BIOS and clock mode for each profile. The native Windows executable and the Ubuntu WSL2 executable are distinct comparison hosts for reporting, but share the same physical host for scheduling. For each disk, run the Debian harness with `--public-login --measure-interactive --measure-workloads --expect-serial-device-timeout 900 --expect-login-timeout 600 --package PATH_TO_HELLO_DEB`. Set a distinct `--log` and `--startup-timeline` path for every run. The harness validates the same Debian `hello` package and records results without reserving a writable disk beyond the run.
 
 The kernel self-test toggle controls tests of the in-kernel crypto API during initialization. The APT signature chain uses the Debian archive keys and the signed package indexes. Test both properties separately. [Linux crypto configuration](https://github.com/torvalds/linux/blob/v6.1/crypto/Kconfig) · [Debian APT archive authentication](https://manpages.debian.org/bookworm/apt/apt-secure.8.en.html)
+
+For authenticated APT qualification, stage the signed index from the verified builder cache on a new test disk under Linux or WSL2. The fixture builder needs `debugfs` and `e2fsck` from e2fsprogs. The pristine disk remains available for the regular offline and isolated TAP runs.
+
+```sh
+index_sha=900739f3ad35b689d23f4a97ee2dc7943bebb3763c7c41f9a03072d639444e4d
+curl --fail --location \
+    "https://snapshot.debian.org/archive/debian/20261123T000000Z/dists/bookworm/main/binary-i386/by-hash/SHA256/$index_sha" \
+    --output .build/bookworm-Packages.xz
+python3 tests/fixtures/prepare-signed-bookworm-mirror.py \
+    artifacts/debian-fast/disk.img .build/debian-fast-apt.img \
+    .build/cache/debian-fast/bookworm-i386-profiles.tar.gz \
+    .build/bookworm-Packages.xz /path/to/hello_2.10-3_i386.deb
+python3 tests/check-debian-console.py --app artifacts/linux-x64/sd-x86 \
+    --bios artifacts/bios/sd-x86-bios.bin --disk .build/debian-fast-apt.img \
+    --public-login --clock realtime --log .build/debian-fast-apt.log \
+    --signed-apt-mirror /var/tmp/sdx86-mirror \
+    --expect-serial-device-timeout 900 --expect-login-timeout 600
+```
+
+APT uses a fresh list directory and a single local `file:` source verified with the guest's Debian archive keyring. The source contains the original signed Bookworm `InRelease`, the original i386 `Packages.xz` covered by that signature, and the official `hello` package. The fixture builder verifies the downloaded index's SHA-256 before staging it. Use the real-time clock so the guest RTC can check the archive date. Deterministic runs use the fixed board epoch and can install the pinned `hello` package with `--package`. The harness requires the index update, package installation and execution to succeed. Remove the prepared test disk after preserving the log.
+
+The first QEMU reference run authenticated `InRelease` and rejected the index fetch because the fixture contained only the uncompressed index. The serial transcript has SHA-256 `79604cbec5ed105e68a59250569dc5780e46ac30c49aaf009b44352c03f52584`. With the exact snapshot `Packages.xz`, the fixture passed `e2fsck -fn`, and Debian APT accepted the archive in the offline toolchain container. The corrected QEMU run authenticated on serial, verified 900/600, installed and ran `hello` through APT, and shut down. Its serial transcript has SHA-256 `d882b39ccc6f25bfc55f3d59eaeb04ba6bc9ec7879bf9a48160beae5cc0df1ca`, and its startup timeline has SHA-256 `24ebedfff199371fabecda82a918b6f057e402f9e6e660bea06027f8ac87a432`.
 
 ## First debian-fast build
 
@@ -43,3 +84,23 @@ These observations measure the combined configuration. Of the 48.109 s saved to 
 | MemTotal / MemAvailable, KiB | 243876 / 222568 | 249512 / 231160 |
 
 The first fast boot passed offline login, both guest timeout checks, C compilation, installation and execution of Debian `hello`, and normal shutdown. The serial transcript has SHA-256 `a7e8c0cfb4f947f1072b8fa63b202ca59829adb665cbb24f0d18d3e923c30147`, and its startup timeline has SHA-256 `9e1ab54846a7684548a80c10df08ba7d94aee72d6d110b15aa226516c9d2e9e3`. The CPU-bound application measurements differ by less than 1% in this screening pair. The boot gain and additional free guest memory are larger than the changes in sustained CPU work.
+
+## Matched Windows comparisons
+
+All runs below used the published Windows executable, the same BIOS, the deterministic clock, fresh copies of the pristine images and the same post-login work. The first fast candidate reached getty 273.422 host seconds sooner than `debian` and 391.734 s sooner than `debian-stock`. Its C compile-and-run workload took 1.531 s less than `debian`, while their gzip and SHA-256 medians remained within 1%.
+
+| Measure | `debian-stock` | `debian` | First `debian-fast` |
+|---|---:|---:|---:|
+| Getty, host s | 516.203 | 397.891 | 124.469 |
+| Authentication, host s | 40.922 | 40.625 | 39.969 |
+| Median interactive serial round trip, host s | 0.078 | 0.063 | 0.062 |
+| C compile and run, host s | 14.015 | 13.047 | 11.516 |
+| Package install and run, host s | 12.125 | 10.657 | 8.469 |
+| Median 32-process launch workload, host s | 3.032 | 2.641 | 1.828 |
+| Median gzip workload, host s | 22.250 | 21.844 | 21.984 |
+| Median 4 MiB SHA-256 workload, host s | 13.485 | 12.984 | 12.937 |
+| MemTotal / MemAvailable, KiB | 243628 / 217632 | 245316 / 223108 | 249512 / 231160 |
+
+The `debian` serial transcript has SHA-256 `125979ad348e9b22c6114f80cab92344486e5ed810cf3aa8453915fa84464ebd`, and its startup timeline has SHA-256 `e36822a491908ca9de28cf325e60189785c59877d1690305b46a917fa1247245`.
+
+The stock image reached its first kernel message at 90.375 s and began initramfs userspace at 291.766 s. The `debian` and `debian-fast` kernels mount their root filesystem directly and reached the root userspace entry at 279.204 s and 22.500 s respectively. Getty provides the common end-to-end milestone across all three boot paths. The stock serial transcript has SHA-256 `cb6b38b27b6fd6890ba1bedbb93dfca9c332fc77438b4ea370aa1b7a5037b049`, and its timeline has SHA-256 `82d67c4cbab19796a1ae07c57c6dffbc602f1945eb1eb8675887bf968241f927`.
