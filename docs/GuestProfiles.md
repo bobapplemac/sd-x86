@@ -152,7 +152,7 @@ Native Windows x64 build `10.0.26200.0` and Ubuntu 24.04 under WSL2 kernel `6.18
 
 The first Windows offline real-time run of the normalized disk authenticated, verified offline operation and read back a RAM file. The host test then waited 600 seconds for the halt marker. The guest accepted `halt`, ran the shutdown unmount command and reported sending SIGTERM. The BusyBox source places a filesystem sync and a one-second sleep before the next process-termination step. The trace leaves the exact point of the stall unresolved. The failed transcript `busybox-win-realtime-normalized-serial.log` has SHA-256 `9d8932c548713fcbb9f3100ac0bb1c7fefda6ca246c2ef547203e9f94b3f5b81`. [BusyBox shutdown source](https://github.com/mirror/busybox/blob/1_36_1/init/init.c#L718-L735)
 
-| BusyBox real-time on one physical host, one guest per run | Offline authenticated shell (host s) | TAP authenticated serial shell (host s) | Telnet |
+| BusyBox real-time before timestamp normalization | Offline authenticated shell (host s) | TAP authenticated serial shell (host s) | Telnet |
 |---|---:|---:|---|
 | Windows x64 | 128.297 | 118.500 | Passed |
 | Ubuntu 24.04 WSL2 x64 | 110.008 | 120.209 | Passed |
@@ -163,6 +163,14 @@ The first Windows offline real-time run of the normalized disk authenticated, ve
 | `busybox-win-realtime-tap-serial.log` | `221349f9f23493cfa9d94205d93d86cafdfdb1c343dc1f1db2baa94bcd63b65e` |
 | `busybox-linux-realtime-serial.log` | `bbcf43181be921fe4444612aef589a1f772b21d855718bb475e852b338713fc4` |
 | `busybox-linux-realtime-tap-serial.log` | `f5d5d8126414a02254724a44eead17531d51d580f731d3a5a5a047bbe23e181d` |
+
+The normalized Windows TAP and WSL2 TAP runs passed serial login, authenticated Telnet and shutdown. The normalized WSL2 offline run passed serial login, the no-Ethernet check and shutdown. All three read back a RAM file.
+
+| Normalized BusyBox real-time serial transcript in `.build/phase4/` | Authenticated serial prompt (host s) | SHA-256 |
+|---|---:|---|
+| `busybox-win-realtime-tap-normalized-serial.log` | 130.500 | `f2a710dbff61ecbe09c82b3f9e7792f3875307da73fe937884aa3c4fa174b0e8` |
+| `busybox-linux-realtime-normalized-serial.log` | 109.654 | `ace1bee608dfa6eaf3a56200b92c80f9b6df54c9c50c1acab9184df3486abcbe` |
+| `busybox-linux-realtime-tap-normalized-serial.log` | 123.810 | `a9611c03311a1460cc975533d045bc9ba0c05a1f2b0188927ca5d6dddaa1178a` |
 
 ### Windows real-time comparison
 
