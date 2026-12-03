@@ -110,6 +110,14 @@ The rebuilt stock image's Windows real-time boot reported `Problem loading in-ke
 
 ## Profile acceptance in progress
 
+Native Windows x64 build `10.0.26200.0` and Ubuntu 24.04 under WSL2 kernel `6.18.54.1-microsoft-standard-WSL2` share this workstation. The published executable and BIOS bytes matched their artifact manifests. The production tree also matches the Phase 3 baseline. [Published artifacts and host setup](Build.md#standalone-execution)
+
+| Qualification executable or ROM | SHA-256 |
+|---|---|
+| Windows x64 `sd-x86.exe` | `ab81c73161fec2dcacf537532af103508cb928612d1a82e3557a2004bda5f502` |
+| Linux x64 `sd-x86` | `9c35fb9f9b1e43f8dfac2d19b0d59339b9ac37371beea5d25ed06b92dcf75a2c` |
+| `sd-x86-bios.bin` | `0024377e978b6b7b2ac4a7114db3628e4937bb6307b14e71a35d62320198572a` |
+
 - `debian-stock` disk `0b5439fe16ce7a906dd7fb28a37212250aac27de8f0c25a2a01481cd3f453087` passed Windows deterministic BIOS/GRUB boot, offline serial authentication, both guest timeout checks, C compilation, installation and execution of Debian `hello 2.10-3`, and clean shutdown. A separate deterministic BusyBox correctness check overlapped part of the boot, so this observation is excluded from the isolated timing comparison.
 - The first isolated Windows real-time `debian` TAP run reached serial getty in 693.032 host seconds and authenticated in 164.641 host seconds. It verified both guest timeout settings and reported 245508 KiB total and 222936 KiB available. Median serial shell round trip was 0.203 host seconds, and the C compile and run took 52.532 host seconds. Debian `hello 2.10-3` installed and ran. Bidirectional ICMP and authenticated Telnet passed on the dedicated TAP.
 - In that run, an authenticated Telnet probe found `ssh-keygen -A` still running at 978 guest seconds elapsed and 8 min 45 s of guest CPU time. No host public keys had been written, and `ssh.service` remained inactive. The OpenSSH implementation starts with RSA, using 3072 bits by default. The disposable run was stopped before SSH or the cold restart completed. The revised overlay generates and serves an Ed25519 host key. It publishes the private key last so an interruption before that rename leaves generation eligible to retry. The guest authenticates users with packaged OpenSSH and PAM. [OpenSSH generation order](https://github.com/openssh/openssh-portable/blob/V_9_2_P1/ssh-keygen.c#L983-L1050) · [OpenSSH key defaults](https://manpages.debian.org/bookworm/openssh-client/ssh-keygen.1.en.html)
