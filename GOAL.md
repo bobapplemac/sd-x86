@@ -1,4 +1,8 @@
-# Current assignment — SD-x86 Phase 4
+# Current assignment — SD-x86 Phase 4 supplement
+
+Research, build and qualify `debian-fast` as the fourth guest profile for trusted educational labs. Preserve the Phase 4 baseline `4767a64151ea7abcf725f07968cd07fd18b9b65a`, the other profiles, production source and prior evidence. Start from the earlier `i386_defconfig` experiment. Compare boot and application workloads on native Windows under equivalent conditions. Evaluate guest configuration only and document security and functionality trade-offs. Qualify on the published Windows x64 and Ubuntu WSL2 executables in both clock modes, including authenticated serial, Telnet and SSH, signed Debian packages, persistent storage and clean restart. Keep offline defaults, the 900/600 guest deadlines and ordinary process isolation. The owner retains final acceptance and release publication. [Roadmap](docs/Roadmap.md#phase-4-supplement--debian-fast)
+
+## Completed Phase 4 assignment
 
 Build and qualify the official `busybox`, `debian-stock` and optimized `debian` guest profiles under the [approved Phase 4 roadmap](docs/Roadmap.md#phase-4--guest-profiles). Start with a controlled comparison of the matching official PAE and non-PAE Debian kernels, then measure tailored kernel and guest configuration changes. Preserve the production machine and the Phase 3 build and qualification baseline `0cbe7af`. Validate the profiles using the published Windows and Linux executables. Compare emulated guests serially for performance and run real-time acceptance with one guest per physical host.
 

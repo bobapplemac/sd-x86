@@ -11,7 +11,7 @@ Baseline: production `f6fd9c5d2060d22527d23e9d60794b1ef32ef63b`; reported handof
 - MIT original C#/.NET 10 functional i686 educational implementation; actual guest-executed NASM SDx86-BIOS.
 - Correctness, exceptional human readability, simplicity and educational value. No further optimization unless separately authorized; correct demonstrated defects.
 - Windows and Linux x64 first-class. Offline runtime needs no SDK/runtime installation, Docker, WSL, Make, TAP setup or elevation; normal OS libraries may be required.
-- Three guest profiles: `busybox` minimal Linux/BusyBox; `debian-stock` official Debian 12 i386 kernel with required timeout tweaks; `debian` recommended optimized Debian 12 with tailored kernel/configuration. Keep original unmodified-timeout fixture internally.
+- Four guest profiles. `busybox` is minimal Linux/BusyBox. `debian-stock` uses the official Debian 12 i386 kernel with the supported timeout settings. `debian` is the recommended everyday Debian profile with a tailored kernel. `debian-fast` trades optional kernel hardening and facilities for performance in trusted educational labs. Keep the original unmodified-timeout fixture internally.
 - Fixed educational credentials `root` / `turtel`; no mandatory SSH keys. Serial and Telnet on all profiles; SSH on Debian, BusyBox SSH optional. Unique SSH host keys per installed machine. Offline default; documented cleartext/default credential risks. Require deliberate acknowledgement for LAN exposure; consider requiring changed password before bridged operation (owner decision).
 - GNU Make build frontend, default help. Docker canonical guest/BIOS build environment, no native Windows image-builder requirement. Native Bash and PowerShell launch/network scripts. No large binary blobs in Git; binary release artifacts permitted with upstream licensing and corresponding-source compliance.
 - Self-contained single-file host Release builds, embedded first-party managed PDBs. Preserve JIT, disable trimming/AOT/R2R initially. Native runtime extraction may occur.
@@ -42,7 +42,7 @@ src/
 tests/SDx86.Checks/
 ```
 
-Consolidate the existing direct Linux loader into the host project; keep it as an optional engineering/diagnostic capability, accessible to regression tests. Retain CPU, machine and host boundaries. Prefer conventional reset-vector firmware boot for all three public profiles, including BusyBox (recommendation to confirm during profile work; retain existing direct-boot qualification). Update namespaces, project references, scripts, firmware banner, current documentation and expected outputs; preserve historical records. Handle Windows case-only renames and verify Linux case sensitivity. No new architecture or framework is required.
+Consolidate the existing direct Linux loader into the host project; keep it as an optional engineering/diagnostic capability, accessible to regression tests. Retain CPU, machine and host boundaries. Prefer conventional reset-vector firmware boot for all public profiles, including BusyBox (recommendation to confirm during profile work; retain existing direct-boot qualification). Update namespaces, project references, scripts, firmware banner, current documentation and expected outputs; preserve historical records. Handle Windows case-only renames and verify Linux case sensitivity. No new architecture or framework is required.
 
 ## Phase 1 — Independent audit
 - [ ] Review CPU, MMU/TLB, x87, peripheral timing, BIOS, host integration, test evidence, readability.
@@ -93,6 +93,15 @@ artifacts/
 - [x] Measure boot, login, shell, compile and memory against stock. No arbitrary speed threshold. [Windows results](GuestProfiles.md#windows-real-time-comparison) · [WSL2 results](GuestProfiles.md#wsl2-real-time-acceptance)
 Gate met on Windows x64 and Ubuntu WSL2 with three reproducible profiles on the Phase 3 machine. [Build and qualification evidence](GuestProfiles.md)
 
+## Phase 4 supplement — debian-fast
+
+- [ ] Reconstruct the 173.516-second `i386_defconfig` starting point and measure isolated kernel and startup changes on native Windows.
+- [ ] Compare boot, authentication, interactive response, package installation, memory and application work with the other Debian profiles under matched conditions.
+- [ ] Build and package `debian-fast` with its full configuration, delta, pinned inputs, provenance and lab security trade-offs.
+- [ ] Qualify both clocks on published Windows x64 and Ubuntu WSL2, including offline use, authenticated serial, signed Debian packages, isolated Telnet and SSH, persistent unique host keys and clean restart.
+
+Preserve the accepted Phase 4 baseline at `4767a64`. Guest configuration is the scope of this supplement. Release publication remains an owner decision.
+
 ## Phase 5 — Networking
 - [ ] `none` default (NIC absent); disconnected NIC if straightforward.
 - [ ] Native Windows TAP-Windows6 and Linux TUN/TAP host-only setup.
@@ -103,7 +112,7 @@ Gate met on Windows x64 and Ubuntu WSL2 with three reproducible profiles on the 
 Gate: offline usage and supported network modes independently usable, no accidental exposure or unrelated host changes.
 
 ## Phase 6 — End-user tooling
-- [ ] Bash/PowerShell launch scripts for three profiles; clear CLI help/diagnostics.
+- [ ] Bash/PowerShell launch scripts for the guest profiles; clear CLI help/diagnostics.
 - [ ] Safe writable disk creation from pristine artifacts; graceful shutdown and host exit documentation.
 - [ ] Test actual standalone executables outside source tree and without SDK/WSL/Docker/TAP/elevation for offline usage.
 Gate: new user extracts release and logs in using instructions alone.
@@ -123,7 +132,7 @@ Gate: verified documentation for actual commands and current scope.
 Gate: owner accepts exact revision/artifacts.
 
 ## Phase 9 — v1.0
-- [ ] Prepare win-x64 and linux-x64 host archives, separate BIOS and three compressed guest artifacts.
+- [ ] Prepare win-x64 and linux-x64 host archives, separate BIOS and four compressed guest artifacts.
 - [ ] SHA256SUMS, manifests, provenance, applicable source/licensing materials; verify archives.
 - [ ] Owner explicitly approves tag and GitHub release; no large binaries in Git history.
 

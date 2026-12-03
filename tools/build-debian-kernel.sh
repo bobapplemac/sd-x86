@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+profile=debian
+if [[ ${1:-} == --fast ]]; then
+    profile=debian-fast
+    shift
+fi
 if [[ $# != 2 ]]; then
-    echo "Usage: $0 OFFICIAL_KERNEL_DEB OUTPUT_DIRECTORY" >&2
+    echo "Usage: $0 [--fast] OFFICIAL_KERNEL_DEB OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 
@@ -38,11 +43,21 @@ tar -xf "$cache/$archive" -C source
 source=$output/source/linux-$version
 kernel_make=(make -C "$source" O="$output/kernel" ARCH=x86 CROSS_COMPILE="$cross")
 
-# Retain Debian's userspace-facing features and hardening as the starting point.
-dpkg-deb --fsys-tarfile "$baseline" | tar -xOf - "$baseline_config" > kernel/debian-stock.config
-# Kconfig promotes m to y when modules are disabled. Select built-ins explicitly.
-sed -E 's/^(CONFIG_[[:alnum:]_]+)=m$/# \1 is not set/' kernel/debian-stock.config > kernel/debian-base.config
-ARCH=x86 "$source/scripts/kconfig/merge_config.sh" -m -O kernel kernel/debian-base.config "$fragment"
+if [[ $profile == debian-fast ]]; then
+    "${kernel_make[@]}" i386_defconfig
+    cp kernel/.config kernel/i386-defconfig.config
+    reference=kernel/i386-defconfig.config
+    base=$reference
+    fragment=${fragment%/*}/debian-fast-kernel.config
+else
+    # Retain Debian's userspace-facing features and hardening as the starting point.
+    dpkg-deb --fsys-tarfile "$baseline" | tar -xOf - "$baseline_config" > kernel/debian-stock.config
+    reference=kernel/debian-stock.config
+    base=kernel/debian-base.config
+    # Kconfig promotes m to y when modules are disabled. Select built-ins explicitly.
+    sed -E 's/^(CONFIG_[[:alnum:]_]+)=m$/# \1 is not set/' "$reference" > "$base"
+fi
+ARCH=x86 "$source/scripts/kconfig/merge_config.sh" -m -O kernel "$base" "$fragment"
 "${kernel_make[@]}" olddefconfig
 
 while IFS= read -r setting; do
@@ -68,7 +83,7 @@ done < "$fragment"
 "${kernel_make[@]}" -s kernelrelease > kernel.release
 cp kernel/arch/x86/boot/bzImage bzImage
 cp kernel/.config linux.config
-"$source/scripts/diffconfig" kernel/debian-stock.config linux.config > linux-config.delta
+"$source/scripts/diffconfig" "$reference" linux.config > linux-config.delta
 cp "$source/COPYING" linux-COPYING.txt
 cp "$source/LICENSES/preferred/GPL-2.0" linux-GPL-2.0.txt
 cp "$source/LICENSES/exceptions/Linux-syscall-note" linux-syscall-note.txt
@@ -76,6 +91,10 @@ cp "$source/LICENSES/exceptions/Linux-syscall-note" linux-syscall-note.txt
     "${cross}gcc" --version
     "${cross}ld" --version
     (cd "$cache"; sha256sum "$archive")
-    sha256sum "$baseline" kernel/debian-stock.config
+    if [[ $profile == debian-fast ]]; then
+        sha256sum "$reference" "$fragment"
+    else
+        sha256sum "$baseline" "$reference"
+    fi
     sha256sum bzImage linux.config linux-config.delta kernel.release
 } > kernel-provenance.txt

@@ -5,14 +5,14 @@ set -euo pipefail
 profile=
 if [[ ${1:-} == --profile ]]; then
     case ${2:-} in
-        debian-stock|debian) ;;
-        *) echo "Expected --profile debian-stock or debian" >&2; exit 2 ;;
+        debian-stock|debian|debian-fast) ;;
+        *) echo "Expected --profile debian-stock, debian or debian-fast" >&2; exit 2 ;;
     esac
     profile=$2
     shift 2
 fi
 kernel_variant=official-pae
-if [[ $profile == debian ]]; then
+if [[ $profile == debian || $profile == debian-fast ]]; then
     kernel_variant=tailored
 elif [[ ${1:-} == --kernel-variant ]]; then
     if [[ ${2:-} != official-686 ]]; then
@@ -28,7 +28,7 @@ if [[ ${1:-} == --distribution ]]; then
     shift
 fi
 if (( $# != 6 )); then
-    echo "Usage $0 [--profile debian-stock|debian] [--kernel-variant official-686] [--distribution] DEBOOTSTRAP_SYSROOT PACKAGE_TARBALL KERNEL_DEB_OR_BUILD_DIRECTORY GRUB_MODULES GRUB_MKIMAGE OUTPUT_DIRECTORY" >&2
+    echo "Usage $0 [--profile debian-stock|debian|debian-fast] [--kernel-variant official-686] [--distribution] DEBOOTSTRAP_SYSROOT PACKAGE_TARBALL KERNEL_DEB_OR_BUILD_DIRECTORY GRUB_MODULES GRUB_MKIMAGE OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 bootstrap=$(realpath -e -- "$1")
@@ -53,7 +53,11 @@ if [[ $kernel_variant == official-686 ]]; then
 fi
 if [[ $kernel_variant == tailored ]]; then
     version=$(<"$kernel/kernel.release")
-    if [[ ! $version =~ ^6\.1\.[0-9]+-sdx86$ || ! -s $kernel/bzImage || ! -s $kernel/linux.config ]]; then
+    suffix=-sdx86
+    if [[ $profile == debian-fast ]]; then
+        suffix=-sdx86-fast
+    fi
+    if [[ ! $version =~ ^6\.1\.[0-9]+$suffix$ || ! -s $kernel/bzImage || ! -s $kernel/linux.config ]]; then
         echo "Expected the outputs of tools/build-debian-kernel.sh" >&2
         exit 2
     fi

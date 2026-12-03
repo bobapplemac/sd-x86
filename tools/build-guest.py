@@ -23,7 +23,7 @@ def run_container(docker, task, output, cache):
     command = [docker, "run", "--rm", "--platform", "linux/amd64", "--pull", "never",
                "--security-opt", "no-new-privileges"]
     fetch_network = os.environ.get("SDX86_DOCKER_FETCH_NETWORK")
-    debian_image = task in ("debian-stock", "debian")
+    debian_image = task in ("debian-stock", "debian", "debian-fast")
     if task == "bios" or debian_image:
         command += ["--network", "none"]
     elif fetch_network:
@@ -33,7 +33,7 @@ def run_container(docker, task, output, cache):
         command += ["--cap-add", "SYS_ADMIN"]
         if os.environ.get("SDX86_DOCKER_MOUNT_PROFILE"):
             command += ["--security-opt", os.environ["SDX86_DOCKER_MOUNT_PROFILE"]]
-    elif task in ("bios", "busybox", "debian-kernel"):
+    elif task in ("bios", "busybox", "debian-kernel", "debian-fast-kernel"):
         command += ["--cap-drop", "ALL"]
         if hasattr(os, "getuid"):
             command += ["--user", f"{os.getuid()}:{os.getgid()}"]
@@ -74,10 +74,10 @@ def main():
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix=f"{args.target}-") as output:
         stage = Path(output)
-        if args.target in ("debian-stock", "debian"):
+        if args.target in ("debian-stock", "debian", "debian-fast"):
             run_container(args.docker, "debian-inputs", stage, cache)
-        if args.target == "debian":
-            run_container(args.docker, "debian-kernel", stage, cache)
+        if args.target in ("debian", "debian-fast"):
+            run_container(args.docker, args.target + "-kernel", stage, cache)
         run_container(args.docker, args.target, stage, cache)
         install(args.docker, args.target, stage)
 

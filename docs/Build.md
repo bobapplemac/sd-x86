@@ -17,7 +17,8 @@ Run the commands from the repository root with GNU Make, Python 3.9 or newer and
 | `make busybox` | Builds `artifacts/busybox/disk.img` and the direct-boot kernel and initramfs. |
 | `make debian-stock` | Builds `artifacts/debian-stock/disk.img`. |
 | `make debian` | Builds `artifacts/debian/disk.img` with the tailored Linux kernel. |
-| `make images` | Builds the BIOS and all three guest profiles. |
+| `make debian-fast` | Builds `artifacts/debian-fast/disk.img` with the performance-first lab kernel. |
+| `make images` | Builds the BIOS and all four guest profiles. |
 | `make all` | Tests, publishes for the native host and builds the images. |
 | `make package` | Validates and archives built products under `artifacts/release/`. |
 | `make clean` | Cleans this host's managed build and publish intermediates. |
@@ -48,7 +49,7 @@ The [Dockerfile](../tools/containers/Dockerfile) pins the Debian base by digest 
 
 - BIOS provenance includes NASM version, source hashes and the ROM checksum.
 - The BusyBox builder pins Linux 6.1.175 and BusyBox 1.36.1 by SHA-256 and uses a fixed build epoch. The outputs include both configs, the Linux config delta and compiler versions. Set `JOBS` in the environment to adjust compiler parallelism.
-- Both Debian profiles use debootstrap signature verification against the same pinned Bookworm archive and record installed packages. `debian-stock` verifies the official 6.1.0-47-686-pae kernel package by SHA-256 and records the initramfs contents. `debian` builds the pinned upstream Linux with a checked-in configuration fragment and records the expanded configuration and compiler versions. The build procedure reproduces the inputs and configuration. Debian disk bytes may vary because the installed password salt and filesystem metadata are created during assembly. [Guest profile configuration](GuestProfiles.md)
+- All Debian profiles use debootstrap signature verification against the same pinned Bookworm archive and record installed packages. `debian-stock` verifies the official 6.1.0-47-686-pae kernel package by SHA-256 and records the initramfs contents. `debian` and `debian-fast` build the pinned upstream Linux with checked-in configuration fragments and record the expanded configurations, deltas and compiler versions. Debian disk bytes may vary because the installed password salt and filesystem metadata are created during assembly. [Guest profile configuration](GuestProfiles.md)
 
 ## Qualification records
 

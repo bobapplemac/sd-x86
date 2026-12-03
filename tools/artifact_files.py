@@ -5,14 +5,16 @@ import hashlib
 
 HOST_EXECUTABLES = {"win-x64": "sd-x86.exe", "linux-x64": "sd-x86"}
 DOTNET_NOTICES = ("dotnet-LICENSE.txt", "dotnet-THIRD-PARTY-NOTICES.txt")
+TAILORED_DEBIAN_FILES = ("disk.img", "fixture-inputs.txt", "installed-packages.txt", "bzImage", "linux.config",
+                        "linux-config.delta", "kernel.release", "kernel-provenance.txt", "linux-COPYING.txt",
+                        "linux-GPL-2.0.txt", "linux-syscall-note.txt")
 GUEST_FILES = {
     "bios": ("sd-x86-bios.bin",),
     "busybox": ("disk.img", "bzImage", "initramfs.cpio.gz", "linux.config", "busybox.config", "linux-config.delta",
                 "linux-COPYING.txt", "linux-GPL-2.0.txt", "linux-syscall-note.txt", "busybox-LICENSE.txt"),
     "debian-stock": ("disk.img", "fixture-inputs.txt", "installed-packages.txt", "initramfs-files.txt"),
-    "debian": ("disk.img", "fixture-inputs.txt", "installed-packages.txt", "bzImage", "linux.config",
-               "linux-config.delta", "kernel.release", "kernel-provenance.txt", "linux-COPYING.txt",
-               "linux-GPL-2.0.txt", "linux-syscall-note.txt"),
+    "debian": TAILORED_DEBIAN_FILES,
+    "debian-fast": TAILORED_DEBIAN_FILES,
 }
 
 

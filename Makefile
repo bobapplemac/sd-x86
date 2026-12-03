@@ -10,7 +10,7 @@ DOCKER ?= docker
 HOST_BUILD = $(PYTHON) tools/build-host.py --dotnet "$(DOTNET)"
 GUEST_BUILD = $(PYTHON) tools/build-guest.py --docker "$(DOCKER)"
 
-.PHONY: help all build test publish publish-win publish-linux container bios busybox debian-stock debian images package clean
+.PHONY: help all build test publish publish-win publish-linux container bios busybox debian-stock debian debian-fast images package clean
 
 help:
 	@echo SD-x86 build targets
@@ -25,6 +25,7 @@ help:
 	@echo   busybox        Build the Linux and BusyBox guest profile with Docker
 	@echo   debian-stock   Build the stock Debian guest image with Docker
 	@echo   debian         Build Debian with the tailored SD-x86 kernel
+	@echo   debian-fast    Build the less-hardened Debian profile for trusted labs
 	@echo   images         Build all BIOS and guest artifacts
 	@echo   package        Package the finished Windows, Linux and guest artifacts
 	@echo   clean          Clean managed build products in .build
@@ -49,10 +50,10 @@ publish-linux:
 container:
 	$(GUEST_BUILD) container
 
-bios busybox debian-stock debian: container
+bios busybox debian-stock debian debian-fast: container
 	$(GUEST_BUILD) $@
 
-images: bios busybox debian-stock debian
+images: bios busybox debian-stock debian debian-fast
 
 package:
 	$(PYTHON) tools/package-artifacts.py

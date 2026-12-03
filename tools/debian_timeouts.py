@@ -10,7 +10,7 @@ DROP_IN = UNIT_DIR + "/90-serial-job-timeout.conf"
 LOGIN_DEFS = "/etc/login.defs"
 DISTRIBUTION_TIMEOUTS = (900, 600)
 PROFILE_TIMEOUTS = {"turtel-realtime": (300, 180), "debian-stock": DISTRIBUTION_TIMEOUTS,
-                    "debian": DISTRIBUTION_TIMEOUTS}
+                    "debian": DISTRIBUTION_TIMEOUTS, "debian-fast": DISTRIBUTION_TIMEOUTS}
 
 
 def login_defs_with_timeout(contents, seconds):

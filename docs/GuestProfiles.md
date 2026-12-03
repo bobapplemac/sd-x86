@@ -10,9 +10,10 @@ The original stock qualification disk, the historical 300/180-second derivative 
 |---|---|---|
 | `busybox` | `make busybox` | Linux 6.1.175 and BusyBox 1.36.1 in RAM, with serial and Telnet login. |
 | `debian-stock` | `make debian-stock` | Debian 12 i386 with the official 686 PAE kernel, ext4, GCC and apt/dpkg, with serial, Telnet and SSH login. |
-| `debian` | `make debian` | The same Debian userspace with Linux 6.1.175 configured for the SD-x86 motherboard. |
+| `debian` | `make debian` | Recommended for everyday use. The same Debian userspace with Linux 6.1.175 configured for the SD-x86 motherboard. |
+| `debian-fast` | `make debian-fast` | Performance-first Linux 6.1.175 and Debian 12 for trusted lab use, with deliberately reduced kernel hardening. |
 
-`make images` builds all three guest disks and the BIOS. Copy `artifacts/PROFILE/disk.img` to a new writable disk for each machine. For example, run the commands below on Linux after building `debian-stock`. Use `artifacts/win-x64/sd-x86.exe` as the executable on Windows.
+`make images` builds all four guest disks and the BIOS. Copy `artifacts/PROFILE/disk.img` to a new writable disk for each machine. For example, run the commands below on Linux after building `debian-stock`. Use `artifacts/win-x64/sd-x86.exe` as the executable on Windows.
 
 ```sh
 mkdir -p machines
@@ -38,7 +39,7 @@ Two independent builds after that change used the pinned Docker toolchain and ca
 
 ## Login and networking
 
-The profiles use the public lab account `root` with password `turtel`. The BIOS boot command above leaves the machine offline. Attach a dedicated host-only adapter with `--network tap:INTERFACE` on Linux or `--network tap-windows:GUID` on Windows. Configure the guest interface with `ip link set eth0 up` and `ip addr add 192.0.2.2/30 dev eth0`. Use `telnet 192.0.2.2` for all three profiles or `ssh root@192.0.2.2` for either Debian profile. Telnet sends passwords and session contents in cleartext. Keep these public-credential images on an isolated lab network. [Linux TAP configuration](DebianFixture.md#linux-tap) · [Windows TAP configuration](DebianFixture.md#native-windows-tap)
+The profiles use the public lab account `root` with password `turtel`. The BIOS boot command above leaves the machine offline. Attach a dedicated host-only adapter with `--network tap:INTERFACE` on Linux or `--network tap-windows:GUID` on Windows. Configure the guest interface with `ip link set eth0 up` and `ip addr add 192.0.2.2/30 dev eth0`. Use `telnet 192.0.2.2` on any profile or `ssh root@192.0.2.2` on a Debian profile. Telnet sends passwords and session contents in cleartext. Keep these public-credential images on an isolated lab network. External exposure would let any reachable party try the published root password, and `debian-fast` provides fewer defenses if guest software is compromised. Keep it offline or use a trusted, isolated lab network. [Linux TAP configuration](DebianFixture.md#linux-tap) · [Windows TAP configuration](DebianFixture.md#native-windows-tap)
 
 Each Debian disk creates an OpenSSH Ed25519 host key the first time it boots with Ethernet enabled. OpenSSH reuses that key on subsequent boots of the same disk. Start new machines from the pristine image to create separate identities. Clients need Ed25519 host-key support. OpenSSH still supports additional host keys through `HostKey` configuration. [OpenSSH key generation](https://manpages.debian.org/bookworm/openssh-client/ssh-keygen.1.en.html) · [OpenSSH host-key configuration](https://manpages.debian.org/bookworm/openssh-server/sshd_config.5.en.html#HostKey)
 
@@ -46,7 +47,7 @@ Use `--clock realtime` for the first network-enabled boot of a new disk. Fresh d
 
 ## Guest timeouts and host deadlines
 
-Both Debian profiles give `dev-ttyS0.device` a `JobRunningTimeoutSec=900s` systemd drop-in and set `LOGIN_TIMEOUT=600` in `/etc/login.defs`. These guest settings allow time for device discovery and normal login on slower or busy hosts. Qualification records boot and login duration descriptively. Earlier qualification used separate unmodified and 300/180-second fixtures. [Stock fixture and timeout evidence](DebianFixture.md#debian-stock-profile)
+All Debian profiles give `dev-ttyS0.device` a `JobRunningTimeoutSec=900s` systemd drop-in and set `LOGIN_TIMEOUT=600` in `/etc/login.defs`. These guest settings allow time for device discovery and normal login on slower or busy hosts. Qualification records boot and login duration descriptively. Earlier qualification used separate unmodified and 300/180-second fixtures. [Stock fixture and timeout evidence](DebianFixture.md#debian-stock-profile)
 
 `tests/check-debian-console.py` has separate host-monotonic deadlines for boot (5,400 seconds), authentication (900 seconds per wait, including SSH key exchange), command response (1,800 seconds, including the SSH command and its exit status), and shutdown (1,800 seconds). Override them with `--boot-timeout`, `--auth-timeout`, `--command-timeout` and `--shutdown-timeout`. `--expect-serial-device-timeout 900 --expect-login-timeout 600` checks settings inside the guest. For a distribution image, use `--public-login` and a fresh `--copy` path. [Acceptance commands](DebianFixture.md#acceptance-checks)
 
@@ -106,6 +107,16 @@ The stock kernel loaded its build-time X.509 signing certificate in this diagnos
 
 The diagnostic transcripts under `.build/phase4/` have SHA-256 `43252a5316c0dbf4a6ef1192f1909ef6ce90ba9a9c49bfbc06690b7f00871b48` for `debian-stock-win-deterministic-initcall.log` and `33df21eb980f55ccd4d82a0d85c852944be8ea655b1866cf4459aa8c3cb9776a` for `debian-win-deterministic-initcall.log`.
 
+## Performance-first Debian lab profile
+
+`debian-fast` builds the same pinned upstream Linux version from `i386_defconfig` with a separate fragment. Its artifact includes the resolved configuration and its delta from that upstream default. Keep the accepted `debian` image for everyday use. [Kernel fragment](../tools/guest-config/debian-fast-kernel.config) · [Reconstruction and measurements](DebianFastResearch.md)
+
+The lab configuration disables AppArmor and Yama, kernel auditing, hardened usercopy and fortified kernel calls, the kernel stack protector, default zeroing of allocations, and kernel address randomization. These changes remove policy enforcement, forensic records and defenses against kernel bugs. The kernel still enforces process address spaces, Unix permissions and seccomp filters.
+
+The lab kernel also skips the kernel crypto API's startup self-tests. Userspace SSH and APT still use their normal cryptography and authentication. The shared Debian userspace, console password checking and SSH host-key generation use the existing profile mechanisms. [Linux security configuration](https://github.com/torvalds/linux/blob/v6.1/security/Kconfig) · [Debian archive authentication](https://manpages.debian.org/bookworm/apt/apt-secure.8.en.html)
+
+Built-in ISA ATA, ext4, serial, IPv4, IPv6 and optional ISA NE2000 remain available. This kernel omits packet filtering, VPN facilities provided by IPsec, and network filesystems. Those features and the additional kernel defenses are available through the existing Debian profiles.
+
 ## Official Debian kernel comparison
 
 The first comparison uses the two official i386 `6.1.170-3` kernel packages with the same Bookworm package inputs, guest timeout settings, RAM configuration, BIOS and published host executable. The Debian kernel flavors have configuration differences beyond paging. The comparison measures the effect of switching official flavors as shipped.
@@ -133,7 +144,7 @@ The rebuilt stock image's Windows real-time boot reported `Problem loading in-ke
 
 Native Windows x64 build `10.0.26200.0` and Ubuntu 24.04 under WSL2 kernel `6.18.54.1-microsoft-standard-WSL2` share this workstation. The published executable and BIOS bytes matched their artifact manifests. The production tree also matches the Phase 3 baseline. [Published artifacts and host setup](Build.md#standalone-execution)
 
-All three profiles passed real-time and deterministic offline acceptance on both hosts. Isolated real-time TAP runs verified Telnet on all profiles and password SSH on both Debian profiles. The Debian runs also verified C compilation, package installation, ext4 persistence, SSH host-key reuse and clean shutdown.
+The three original Phase 4 profiles passed real-time and deterministic offline acceptance on both hosts. Isolated real-time TAP runs verified Telnet on those profiles and password SSH on the two Debian profiles. The Debian runs also verified C compilation, package installation, ext4 persistence, SSH host-key reuse and clean shutdown.
 
 | Qualification executable or ROM | SHA-256 |
 |---|---|

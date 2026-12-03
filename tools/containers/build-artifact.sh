@@ -52,15 +52,19 @@ case $1 in
         sha256sum --check "$packages.sha256"
         exit 0
         ;;
-    debian-kernel)
-        DOWNLOAD_CACHE=/cache bash tools/build-debian-kernel.sh "/cache/$kernel" /tmp/debian-kernel
+    debian-kernel|debian-fast-kernel)
+        kernel_options=()
+        if [[ $1 == debian-fast-kernel ]]; then
+            kernel_options+=(--fast)
+        fi
+        DOWNLOAD_CACHE=/cache bash tools/build-debian-kernel.sh "${kernel_options[@]}" "/cache/$kernel" /tmp/debian-kernel
         cp /tmp/debian-kernel/{bzImage,linux.config,linux-config.delta,kernel.release,kernel-provenance.txt,linux-*.txt} /out/
         exit 0
         ;;
-    debian-stock|debian)
+    debian-stock|debian|debian-fast)
         (cd /cache; sha256sum --check "$packages.sha256")
         input="/cache/$kernel"
-        if [[ $1 == debian ]]; then
+        if [[ $1 != debian-stock ]]; then
             input=/out
         fi
         DEBIAN_MIRROR=$DEBIAN_SNAPSHOT bash tools/build-debian-disk.sh --profile "$1" --distribution \
