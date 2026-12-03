@@ -258,7 +258,11 @@ def check_ssh_password(serial, password, timeout):
             if output.read().strip() != b"SDX86_SSH_PASSWORD" or output.channel.recv_exit_status():
                 raise RuntimeError("The SSH password session did not execute the root identity check")
     except paramiko.SSHException as error:
-        raise RuntimeError("The SSH password check did not establish the expected session") from error
+        try:
+            serial.run("journalctl --unit ssh.service --lines 25 --no-pager --output short-monotonic")
+        except (RuntimeError, OSError) as journal_error:
+            print(f"Could not read the guest SSH journal: {journal_error}", file=sys.stderr, flush=True)
+        raise RuntimeError(f"SSH password check failed ({type(error).__name__}): {error}") from error
     print("PASS SSH authenticated root by password and matched the serially read host key", flush=True)
     print(f"Guest SSH host key SHA-256 {hashlib.sha256(key_bytes).hexdigest()}", flush=True)
     return encoded

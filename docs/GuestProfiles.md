@@ -160,7 +160,18 @@ Each run also measured three `sleep 5` commands against guest `/proc/uptime` and
 
 ### WSL2 real-time acceptance
 
-The tailored `debian` first boot in a private TAP namespace reached getty in 666.808 host seconds and authenticated in 89.246 seconds. Median serial shell response was 0.124 seconds. The guest reported 245380 KiB total and 222540 KiB available. The C build and run took 23.354 seconds, and the `hello` package install and run took 20.711 seconds after transfer. Both guest timeout checks, bidirectional ICMP, authenticated Telnet, password SSH and clean shutdown passed. The independently verified SSH host-key SHA-256 fingerprint was `6583f27a1f7b3a2d651df929e119a10ad918bb5ce44f10f3db95a208b1d659fb`.
+Both first boots used the published Linux executable and a private TAP namespace. Each ran alone from a fresh writable copy. Package timings begin after transfer.
+
+| Rebuilt profile | Getty (host s) | Authentication (host s) | Median shell round trip (host s) | C build and run (host s) | Package install and run (host s) | Guest total / available memory (KiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| `debian-stock` | 900.174 | 81.321 | 0.132 | 25.445 | 23.475 | 243596 / 216568 |
+| `debian` | 666.808 | 89.246 | 0.124 | 23.354 | 20.711 | 245380 / 222540 |
+
+In this pair, tailored Debian reached getty 233.366 host seconds sooner and reported 5972 KiB more available memory. Its measured serial authentication took 7.925 seconds longer.
+
+Both guest timeout checks, bidirectional ICMP, authenticated Telnet, password SSH and clean shutdown passed on the tailored first boot. The independently verified SSH host-key SHA-256 fingerprint was `6583f27a1f7b3a2d651df929e119a10ad918bb5ce44f10f3db95a208b1d659fb`.
+
+The stock first boot passed both timeout checks, bidirectional ICMP and authenticated Telnet. The password SSH check failed after the harness started `ssh.service` and read the Ed25519 host public key over serial. The network case remains open pending client and guest service diagnostics.
 
 The tailored offline restart of the same disk reached getty in 655.438 host seconds and authenticated in 77.985 seconds. Both guest timeout checks passed, Ethernet and remote login services stayed inactive, and the ext4 marker and SSH host key survived the restart. The second shutdown completed. The serial transcript SHA-256 is `57ffc522a444b3c728e97bb4ccca1951ffea56f7aa8368d73bd930ee2599f15f`; the startup timeline SHA-256 is `7fee2eea6dee98cbca3d5aade6a4bd85bd232cd7888bf13e8982532dec4c321b`.
 
