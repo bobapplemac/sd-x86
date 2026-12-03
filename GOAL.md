@@ -1,4 +1,8 @@
-# Accepted assignment — SD-x86 Phase 4 supplement
+# Current assignment — SD-x86 Phase 5 networking
+
+Implement and qualify the [approved Phase 5 networking requirements](docs/Roadmap.md#phase-5--networking) from `e3bfaec`. Provide offline, disconnected, host-only and bridged operation, plus NAT where practical. Reuse the existing TAP backends and support all four profiles. Preserve the accepted guest configurations, timeout allowances, default-offline workflow and historical evidence. Require acknowledgement before allowing external exposure. Qualify Windows and Linux, serialize real-time runs and preserve disposable-disk cleanup. Record host and physical-network limits. Final acceptance remains with the owner.
+
+## Accepted assignment — SD-x86 Phase 4 supplement
 
 The owner accepted the supplemental `debian-fast` assignment at `37cc5d64cdb7abdee1472f601d653b2005e6f6be` on 3 December 2026. The approved [Phase 5 networking requirements](docs/Roadmap.md#phase-5--networking) carry forward all four guest profiles.
 

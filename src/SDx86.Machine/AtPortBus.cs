@@ -17,7 +17,8 @@ public sealed class AtPortBus : IPortBus
     private bool serialIrq;
     private bool floatingPointError;
 
-    public AtPortBus(BoardMemory memory, DateTime? utcEpoch = null, IAtaDisk? disk = null, bool enableEthernet = false)
+    public AtPortBus(BoardMemory memory, DateTime? utcEpoch = null, IAtaDisk? disk = null,
+        bool enableEthernet = false, ReadOnlySpan<byte> ethernetAddress = default)
     {
         ArgumentNullException.ThrowIfNull(memory);
         this.memory = memory;
@@ -33,7 +34,7 @@ public sealed class AtPortBus : IPortBus
         if (disk is not null)
             ata = new AtaPioChannel(disk, asserted => Pic.SetIrq(14, asserted));
         if (enableEthernet)
-            ethernet = new Ne2000(asserted => Pic.SetIrq(Ne2000.InterruptRequest, asserted));
+            ethernet = new Ne2000(asserted => Pic.SetIrq(Ne2000.InterruptRequest, asserted), ethernetAddress);
     }
 
     private void WriteCmosWord(int index, ushort value)

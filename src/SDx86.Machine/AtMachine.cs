@@ -15,11 +15,12 @@ public sealed class AtMachine
     private bool nmiPending;
 
     public AtMachine(int ramMiB = BoardMemory.DefaultRamMiB, ReadOnlySpan<byte> systemRom = default,
-        DateTime? utcEpoch = null, IAtaDisk? disk = null, bool enableEthernet = false, bool realtime = false)
+        DateTime? utcEpoch = null, IAtaDisk? disk = null, bool enableEthernet = false, bool realtime = false,
+        ReadOnlySpan<byte> ethernetAddress = default)
     {
         this.realtime = realtime;
         Memory = new BoardMemory(ramMiB, systemRom);
-        Ports = new AtPortBus(Memory, utcEpoch, disk, enableEthernet);
+        Ports = new AtPortBus(Memory, utcEpoch, disk, enableEthernet, ethernetAddress);
         Processor = new Processor(Memory, Ports);
     }
 

@@ -5,6 +5,31 @@ internal static class Ne2000Checks
     private const ushort Base = 0x300;
     private const ushort Data = Base + 0x10;
 
+    public static void ConfiguredStationAddressSurvivesReset()
+    {
+        byte[] firstAddress = [0x02, 0x12, 0x34, 0x56, 0x78, 0x9a];
+        byte[] secondAddress = [0x06, 0x12, 0x34, 0x56, 0x78, 0x9b];
+        AtPortBus first = new AtMachine(2, enableEthernet: true, ethernetAddress: firstAddress).Ports;
+        AtPortBus second = new AtMachine(2, enableEthernet: true, ethernetAddress: secondAddress).Ports;
+
+        first.Write(Base, 1, 0x61); // Stop, page 1.
+        first.Write(Base + 1, 1, 0x10); // Driver-programmable address is separate from the PROM.
+        Equal(0x10, first.Read(Base + 1, 1));
+        VerifyStationAddress(first, firstAddress);
+        VerifyStationAddress(second, secondAddress);
+    }
+
+    private static void VerifyStationAddress(AtPortBus ports, byte[] address)
+    {
+        ports.Read(Base + 0x1f, 1);
+        ports.Write(Base, 1, 0x61);
+        for (int index = 0; index < address.Length; index++)
+            Equal(address[index], ports.Read((ushort)(Base + 1 + index), 1));
+        BeginDma(ports, 0, 12, read: true);
+        foreach (byte value in address)
+            Equal((uint)(value | value << 8), ports.Read(Data, 2));
+    }
+
     public static void StationPromAndRemoteDma()
     {
         Equal(0xff, new AtPortBus(new BoardMemory(2)).Read(Base, 1));

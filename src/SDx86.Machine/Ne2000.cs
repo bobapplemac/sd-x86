@@ -55,10 +55,13 @@ internal sealed class Ne2000
     private ushort remoteAddress;
     private ushort remoteCount;
 
-    public Ne2000(Action<bool> interruptLine)
+    public Ne2000(Action<bool> interruptLine, ReadOnlySpan<byte> address)
     {
         this.interruptLine = interruptLine;
-        ReadOnlySpan<byte> address = [0x02, 0x53, 0x44, 0x58, 0x38, 0x36];
+        if (address.IsEmpty)
+            address = [0x02, 0x53, 0x44, 0x58, 0x38, 0x36]; // Historical fixture address.
+        if (address.Length != 6 || (address[0] & 3) != 2)
+            throw new ArgumentException("The station address must be a locally administered unicast MAC address.", nameof(address));
         for (int index = 0; index < address.Length; index++)
             stationProm[index * 2] = stationProm[index * 2 + 1] = address[index];
         stationProm.AsSpan(28).Fill(0x57);

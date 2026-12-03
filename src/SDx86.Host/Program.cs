@@ -10,7 +10,9 @@ if (args is ["--help"] || args.Length == 0)
 {
     Console.WriteLine("sd-x86 [--memory 256M] --kernel bzImage [--initrd rootfs.cpio.gz] [--append COMMAND_LINE]");
     Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin [--disk raw.img] [--network BACKEND]");
+    Console.WriteLine("Network defaults to none. Use disconnected for an NE2000 without a host link.");
     Console.WriteLine("Network backends are tap:INTERFACE on Linux and tap-windows:GUID on Windows.");
+    Console.WriteLine("Use --mac 02:00:00:00:00:01 or --mac-file PATH with a NIC. A new MAC file requires --clock realtime.");
     Console.WriteLine("Use loopback:LOCAL_PORT:PEER_PORT for an isolated Ethernet peer on this host.");
     Console.WriteLine("Use --clock deterministic (default) or --clock realtime.");
     Console.WriteLine("Use --steps N to bound interpreter execution. Press Ctrl+] to exit an interactive console.");
@@ -22,10 +24,11 @@ try
     LaunchOptions options = ParseArguments(args);
     byte[] rom = options.Bios is null ? [] : File.ReadAllBytes(options.Bios);
     using RawDiskImage? disk = options.Disk is null ? null : RawDiskImage.Open(options.Disk);
-    await using HostEthernet? ethernet = options.Network is null ? null : HostEthernet.Open(options.Network);
+    await using HostEthernet? ethernet = options.Network is "none" or "disconnected" ? null : HostEthernet.Open(options.Network);
+    byte[]? ethernetAddress = options.MacFile is null ? options.Mac : MachineMac.ReadOrCreate(options.MacFile, options.Realtime);
     RealtimeClock? clock = options.Realtime ? new RealtimeClock() : null;
     var machine = new AtMachine(options.MemoryMiB, rom, utcEpoch: clock?.UtcEpoch,
-        disk: disk, enableEthernet: ethernet is not null, realtime: options.Realtime);
+        disk: disk, enableEthernet: options.Network != "none", realtime: options.Realtime, ethernetAddress: ethernetAddress);
     if (options.Kernel is not null)
     {
         byte[] kernel = File.ReadAllBytes(options.Kernel);
@@ -49,7 +52,9 @@ static LaunchOptions ParseArguments(string[] args)
     string? initrd = null;
     string? bios = null;
     string? disk = null;
-    string? network = null;
+    string network = "none";
+    byte[]? mac = null;
+    string? macFile = null;
     string commandLine = "console=ttyS0,115200";
     ulong? steps = null;
     bool realtime = false;
@@ -70,6 +75,8 @@ static LaunchOptions ParseArguments(string[] args)
             case "--bios": bios = value; break;
             case "--disk": disk = value; break;
             case "--network": network = value; break;
+            case "--mac": mac = MachineMac.Parse(value); break;
+            case "--mac-file": macFile = value; break;
             case "--append": commandLine = value; break;
             case "--clock":
                 realtime = value switch
@@ -95,7 +102,11 @@ static LaunchOptions ParseArguments(string[] args)
         throw new ArgumentException("--initrd requires --kernel.");
     if (disk is not null && bios is null)
         throw new ArgumentException("--disk requires --bios.");
-    return new LaunchOptions(memory, kernel, initrd, bios, disk, network, commandLine, steps, realtime);
+    if (mac is not null && macFile is not null)
+        throw new ArgumentException("Choose either --mac or --mac-file.");
+    if (network == "none" && (mac is not null || macFile is not null))
+        throw new ArgumentException("--mac and --mac-file require a NIC.");
+    return new LaunchOptions(memory, kernel, initrd, bios, disk, network, mac, macFile, commandLine, steps, realtime);
 }
 
 static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, HostEthernet? ethernet,
@@ -301,4 +312,4 @@ static byte[] EncodeKey(ConsoleKeyInfo key) => key.Key switch
 };
 
 internal sealed record LaunchOptions(int MemoryMiB, string? Kernel, string? Initrd,
-    string? Bios, string? Disk, string? Network, string CommandLine, ulong? Steps, bool Realtime);
+    string? Bios, string? Disk, string Network, byte[]? Mac, string? MacFile, string CommandLine, ulong? Steps, bool Realtime);

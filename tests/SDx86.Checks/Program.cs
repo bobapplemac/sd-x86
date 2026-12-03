@@ -142,6 +142,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(AtaChecks.InvalidAddressAndHostFailure), AtaChecks.InvalidAddressAndHostFailure),
     (nameof(AtaChecks.SecondSectorReadFailureKeepsTaskFile), AtaChecks.SecondSectorReadFailureKeepsTaskFile),
     (nameof(Ne2000Checks.StationPromAndRemoteDma), Ne2000Checks.StationPromAndRemoteDma),
+    (nameof(Ne2000Checks.ConfiguredStationAddressSurvivesReset), Ne2000Checks.ConfiguredStationAddressSurvivesReset),
     (nameof(Ne2000Checks.RingWrapFilteringAndOverrun), Ne2000Checks.RingWrapFilteringAndOverrun),
     (nameof(Ne2000Checks.ReceivesAfterBoundaryWrap), Ne2000Checks.ReceivesAfterBoundaryWrap),
     (nameof(Ne2000Checks.TransmitAndInternalLoopback), Ne2000Checks.TransmitAndInternalLoopback),
