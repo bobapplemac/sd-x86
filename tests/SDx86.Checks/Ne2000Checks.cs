@@ -17,6 +17,22 @@ internal static class Ne2000Checks
         Equal(0x10, first.Read(Base + 1, 1));
         VerifyStationAddress(first, firstAddress);
         VerifyStationAddress(second, secondAddress);
+
+        SetRing(first, first: 0x46, limit: 0x4a, boundary: 0x46, cursor: 0x47);
+        SetRing(second, first: 0x46, limit: 0x4a, boundary: 0x46, cursor: 0x47);
+        byte[] frame = new byte[60];
+        firstAddress.CopyTo(frame, 0);
+        second.ReceiveEthernetFrame(frame);
+        first.ReceiveEthernetFrame(frame);
+        Equal(1, first.Read(Base + 7, 1) & 1);
+        Equal(0, second.Read(Base + 7, 1) & 1);
+
+        first.Write(Base + 7, 1, 1); // Acknowledge the first NIC's receive status.
+        secondAddress.CopyTo(frame, 0);
+        first.ReceiveEthernetFrame(frame);
+        second.ReceiveEthernetFrame(frame);
+        Equal(0, first.Read(Base + 7, 1) & 1);
+        Equal(1, second.Read(Base + 7, 1) & 1);
     }
 
     private static void VerifyStationAddress(AtPortBus ports, byte[] address)

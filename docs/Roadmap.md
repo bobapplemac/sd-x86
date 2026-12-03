@@ -103,18 +103,18 @@ Gate met on Windows x64 and Ubuntu WSL2 with three reproducible profiles on the 
 The owner accepted the supplement at `37cc5d64cdb7abdee1472f601d653b2005e6f6be` on 3 December 2026. Preserve the accepted Phase 4 baseline at `4767a64` and the accepted supplemental profile. Release publication remains an owner decision.
 
 ## Phase 5 — Networking
-- [ ] Support and qualify all four official guest profiles: `busybox`, `debian-stock`, `debian` and `debian-fast`.
-- [ ] `none` default (NIC absent); disconnected NIC if straightforward.
+- [x] Support and qualify all four official guest profiles: `busybox`, `debian-stock`, `debian` and `debian-fast`. [Host-only qualification on both hosts](Networking.md#qualification-record)
+- [x] `none` default (NIC absent); disconnected NIC.
 - [ ] Native Windows TAP-Windows6 and Linux TUN/TAP host-only setup.
 - [ ] Bridged mode on supported interfaces; explicit physical adapter selection; document Wi-Fi limitations and possible host connectivity interruption.
-- [ ] NAT desired where practical; investigate Windows supported facilities and Linux routing/NAT without mandatory WSL/Hyper-V runtime.
+- [x] NAT desired where practical; investigate Windows supported facilities and Linux routing/NAT without mandatory WSL/Hyper-V runtime. [NAT results and platform limits](Networking.md#qualification-record)
 - [ ] Safe idempotent setup/teardown, track only owned resources; unique per-machine MAC and SSH host keys.
-- [ ] Verify serial, ICMP, Telnet and password SSH as applicable; explicit network exposure warnings.
-- [ ] Preserve the documented reduced-hardening configuration of `debian-fast`. Keep it offline by default and intended for isolated, trusted labs. Require an explicit acknowledgement of its reduced hardening before enabling any configuration that reaches beyond the isolated lab network.
+- [x] Verify serial, ICMP, Telnet and password SSH as applicable; explicit network exposure warnings.
+- [x] Preserve the documented reduced-hardening configuration of `debian-fast`. Keep it offline by default and intended for isolated, trusted labs. Require an explicit acknowledgement of its reduced hardening before enabling any configuration that reaches beyond the isolated lab network.
 
 Continue to use [temporary-disk cleanup](ValidationStrategy.md#qualification-storage) and [one emulated guest per physical host for real-time acceptance](ValidationStrategy.md#scheduling-qualification-runs).
 
-See [network setup and operating instructions](Networking.md) for native host tooling and guest configuration.
+See [network setup and operating instructions](Networking.md) for native host tooling and guest configuration and the [qualification record](Networking.md#qualification-record) for passes and untested configurations.
 
 Gate: offline usage and supported network modes independently usable, no accidental exposure or unrelated host changes.
 
