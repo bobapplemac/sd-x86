@@ -243,6 +243,29 @@ def check_ssh(serial):
                     peer.kill()
 
 
+def check_ssh_identity(client, timeout):
+    result = queue.Queue()
+
+    def run():
+        try:
+            _, output, _ = client.exec_command('test "$(id -u)" = 0 && echo SDX86_SSH_PASSWORD', timeout=timeout)
+            if output.read().strip() != b"SDX86_SSH_PASSWORD" or output.channel.recv_exit_status():
+                raise RuntimeError("The SSH password session did not execute the root identity check")
+        except Exception as error:
+            result.put(error)
+        else:
+            result.put(None)
+
+    # Paramiko's exec request and exit status waits can outlast the channel read timeout.
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        error = result.get(timeout=timeout)
+    except queue.Empty:
+        raise RuntimeError(f"Host deadline of {timeout} s expired awaiting the guest SSH command") from None
+    if error is not None:
+        raise error
+
+
 def check_ssh_password(serial, password, timeout):
     import paramiko
 
@@ -259,10 +282,8 @@ def check_ssh_password(serial, password, timeout):
             client.connect("192.0.2.2", username="root", password=password.decode("ascii"),
                            allow_agent=False, look_for_keys=False, timeout=timeout,
                            banner_timeout=timeout, auth_timeout=timeout, transport_factory=create_transport)
-            _, output, _ = client.exec_command('test "$(id -u)" = 0 && echo SDX86_SSH_PASSWORD', timeout=timeout)
-            if output.read().strip() != b"SDX86_SSH_PASSWORD" or output.channel.recv_exit_status():
-                raise RuntimeError("The SSH password session did not execute the root identity check")
-    except paramiko.SSHException as error:
+            check_ssh_identity(client, serial.command_timeout)
+    except (paramiko.SSHException, EOFError, OSError) as error:
         try:
             serial.run("journalctl --unit ssh.service --lines 25 --no-pager --output short-monotonic")
         except (RuntimeError, OSError) as journal_error:
