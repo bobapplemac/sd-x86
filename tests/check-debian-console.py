@@ -364,6 +364,23 @@ def measure_runtime_workloads(serial):
               f"range {min(samples):.3f} to {max(samples):.3f} s", flush=True)
 
 
+def check_signed_apt(serial, mirror):
+    source = shlex.quote("deb [arch=i386 by-hash=no signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] "
+                         f"file:{mirror} bookworm main")
+    serial.run('apt_fixture=$(mktemp -d) && chmod 0755 "$apt_fixture"'
+               ' && mkdir "$apt_fixture/lists"'
+               f' && printf "%s\\n" {source} > "$apt_fixture/sources.list"')
+    apt = ('apt-get -o Dir::Etc::sourcelist="$apt_fixture/sources.list" -o Dir::Etc::sourceparts=-'
+           ' -o Dir::State::lists="$apt_fixture/lists" -o Acquire::Languages=none')
+    serial.run(f"{apt} -o APT::Update::Error-Mode=any update")
+    start = time.monotonic()
+    serial.run(f"{apt} -y --no-install-recommends install hello=2.10-3"
+               ' && test "$(dpkg-query -W hello | cut -f2)" = 2.10-3'
+               ' && test "$(LC_ALL=C hello)" = "Hello, world!"')
+    print("PASS APT authenticated the Debian archive and installed hello 2.10-3 i386", flush=True)
+    print(f"Host monotonic authenticated APT install and run {time.monotonic() - start:.3f} s", flush=True)
+
+
 def cold_boot(args, command, password, package, log, persisted, timeline=None, expected_host_key=None):
     network_error = None
     boot_start = time.monotonic()
@@ -423,6 +440,8 @@ def cold_boot(args, command, password, package, log, persisted, timeline=None, e
                                " && test \"$(LC_ALL=C hello)\" = 'Hello, world!'")
                     print("PASS installed and ran Debian hello 2.10-3 i386", flush=True)
                     print(f"Host monotonic guest package install and run {time.monotonic() - install_start:.3f} s", flush=True)
+                if args.signed_apt_mirror is not None:
+                    check_signed_apt(serial, args.signed_apt_mirror)
                 if args.measure_workloads:
                     measure_runtime_workloads(serial)
                 if args.tap or args.tap_windows:
@@ -517,7 +536,10 @@ def main():
     parser.add_argument("--clock", choices=("deterministic", "realtime"), default="deterministic")
     parser.add_argument("--ssh", action="store_true", help="Check SSH using the selected profile's authentication")
     parser.add_argument("--telnet", action="store_true", help="Check authenticated Telnet on an isolated TAP")
-    parser.add_argument("--package", type=Path)
+    package_source = parser.add_mutually_exclusive_group()
+    package_source.add_argument("--package", type=Path)
+    package_source.add_argument("--signed-apt-mirror", metavar="GUEST_PATH",
+                                help="Install hello from the staged signed Bookworm mirror (use the real-time clock)")
     parser.add_argument("--boot-timeout", type=positive_seconds, metavar="SECONDS",
                         help="Host seconds from launch to each login prompt (default: 5400)")
     parser.add_argument("--auth-timeout", type=positive_seconds, metavar="SECONDS",
@@ -555,6 +577,8 @@ def main():
         parser.error("--tap-windows requires the native Windows CLI")
     if args.qemu and args.clock != "deterministic":
         parser.error("--clock realtime applies only to the managed CLI")
+    if args.signed_apt_mirror is not None and not re.fullmatch(r"/[a-zA-Z0-9_./-]+", args.signed_apt_mirror):
+        parser.error("--signed-apt-mirror expects an absolute guest path without spaces")
     if args.cli and shutil.which(args.dotnet) is None:
         parser.error("Could not find the requested .NET executable")
     password = b"turtel" if args.public_login else args.key.read_bytes().strip()
