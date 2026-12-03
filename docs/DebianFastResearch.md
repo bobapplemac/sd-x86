@@ -111,6 +111,10 @@ The `debian` serial transcript has SHA-256 `125979ad348e9b22c6114f80cab92344486e
 
 The stock image reached its first kernel message at 90.375 s and began initramfs userspace at 291.766 s. The `debian` and `debian-fast` kernels mount their root filesystem directly and reached the root userspace entry at 279.204 s and 22.500 s respectively. Getty provides the common end-to-end milestone across all three boot paths. The stock serial transcript has SHA-256 `cb6b38b27b6fd6890ba1bedbb93dfca9c332fc77438b4ea370aa1b7a5037b049`, and its timeline has SHA-256 `82d67c4cbab19796a1ae07c57c6dffbc602f1945eb1eb8675887bf968241f927`.
 
+### Windows real-time reference
+
+The offline `debian` reference reached getty in 688.375 s, authenticated in 78.563 s, and confirmed the 900/600 settings. It reported 245460 KiB total RAM and 223584 KiB available. Median serial round trip was 0.110 s. The C compile and run took 21.703 s, and installation and execution of Debian `hello` took 18.625 s. The median 32-process, gzip and SHA-256 workloads took 4.484 s, 34.906 s and 21.219 s. It completed normal shutdown. Its serial transcript has SHA-256 `f8623e6c28a3e0d99fb8c5b0363ff2aa2ba7533caaff260ca8eb39bbf93caaf4`, and its timeline has SHA-256 `d88a4b24c3d02009844f258898d5cb21cef28a1d0a26dc704d2796aef041ada0`.
+
 ## Controlled configuration trials
 
 The trials start from the first fast configuration. Kernel variants replace its fragment in the read-only source mount and assemble disposable images with the same Debian package cache. Userspace variants start from the same fast disk and change one configuration file in a copy. The pristine kernel and image remain available for the repeated control run.
