@@ -79,7 +79,7 @@ The standard guest's 256 MiB of RAM fits in the tailored kernel's directly mappe
 
 An initial `i386_defconfig` bring-up disk at `2fe4ddc9a25165fc42431cbaf6ad104fbf7e48fd3fbe68662bb84fbadffb99f6` reached getty in 173.516 host seconds on native Windows in deterministic mode. Authentication took 41.750 seconds, median shell response took 0.063 seconds, and C compilation and execution took 12.016 seconds. It reported 244096 KiB total and 222544 KiB available. BIOS/GRUB boot, offline serial authentication, the guest timeout settings, Debian `hello` package installation, and clean shutdown passed. This build inherited upstream defaults that disabled crypto self-tests, AppArmor, hardened usercopy and allocation initialization. The Debian-based build supersedes it for qualification.
 
-The resolved Debian-based configuration keeps crypto self-tests enabled and retains AppArmor, Yama, compiler hardening and allocation initialization. Linux page-table isolation depends on PAE for 32-bit x86, so that mitigation is unavailable in the conventional paging configuration. The guest still uses x86 privilege levels and page permissions for process isolation. The stock and tailored package manifests match except for the official stock kernel package. [Linux page-table isolation configuration](https://github.com/torvalds/linux/blob/v6.1/arch/x86/Kconfig#L2268)
+The resolved Debian-based configuration keeps crypto self-tests enabled and retains AppArmor, Yama, compiler hardening and allocation initialization. Linux page-table isolation depends on PAE for 32-bit x86, so that mitigation is unavailable in the conventional paging configuration. The guest uses x86 privilege levels and page permissions for process isolation. Workloads that require optional Debian kernel modules such as generic ECDH or GCM use `debian-stock`. The stock and tailored userspace package manifests match. [Linux page-table isolation configuration](https://github.com/torvalds/linux/blob/v6.1/arch/x86/Kconfig#L2268)
 
 The Debian-based candidate built from the verified caches with SHA-256 `d3445e31592ad1d87e428d8050b1dd4ca18ff4fd0db4098ab78c346fa51af9da` for the disk and `c8f8be5776a290325108726b0282cefee0295ba87520061ce9d6ed96bd107a0b` for `bzImage`.
 
@@ -89,7 +89,18 @@ In the isolated Windows real-time TAP runs on the rebuilt images, GRUB became re
 
 In the first isolated Windows real-time boot of the Debian-based image, Linux detected the ISA NE2000 at guest monotonic 18.490 s. The last EVM message arrived at 19.329 s, the kernel reported its random generator initialized at 79.681 s, and the next recorded kernel milestone was the unused-clock pass at 416.218 s. The direct ext4 mount followed at 416.344 s. This locates a remaining interval in late kernel initialization before the root mount. The serial timestamps alone cannot identify the work performed during that interval.
 
-A separate Windows deterministic diagnostic enabled `initcall_debug` and `loglevel=8` in GRUB on a disposable copy of `debian`. It kept the same kernel and root filesystem. `crypto_algapi_init` returned successfully after 45.028280 guest seconds. The kernel entered `/sbin/init` at 53.104203 guest seconds. In the pinned Linux 6.1.175 source, this initcall starts and waits for built-in cryptographic self-tests. The elapsed time covers the entire call, so the trace cannot assign the time among individual algorithms. The diagnostic transcript `.build/phase4/debian-win-deterministic-initcall.log` has SHA-256 `33df21eb980f55ccd4d82a0d85c852944be8ea655b1866cf4459aa8c3cb9776a`. [Linux crypto initialization](https://github.com/torvalds/linux/blob/v6.1/crypto/algapi.c#L1163-L1216)
+### Kernel initialization diagnostics
+
+Two Windows deterministic diagnostic boots enabled `initcall_debug` and `loglevel=8` in GRUB on disposable copies. Each kept its published kernel and root filesystem. In the pinned Linux 6.1.175 source, `crypto_algapi_init` starts and waits for built-in cryptographic self-tests. Its recorded duration covers the whole call and leaves individual algorithm costs unresolved. [Linux crypto initialization](https://github.com/torvalds/linux/blob/v6.1/crypto/algapi.c#L1163-L1216)
+
+| Kernel | Certificate loading (guest s) | Crypto self-test initialization (guest s) | First userspace (guest s) |
+|---|---:|---:|---|
+| `debian-stock` | 4.722820 | 26.431039 | 42.712877, initramfs `/init` |
+| `debian` | 0.004864 | 45.028280 | 53.104203, root filesystem `/sbin/init` |
+
+The stock kernel loaded its build-time X.509 signing certificate in this diagnostic. The tailored kernel has no additional built-in trust keys configured. The two userspace markers represent different boot stages. The getty measurements below compare the full paths to a login prompt.
+
+The diagnostic transcripts under `.build/phase4/` have SHA-256 `43252a5316c0dbf4a6ef1192f1909ef6ce90ba9a9c49bfbc06690b7f00871b48` for `debian-stock-win-deterministic-initcall.log` and `33df21eb980f55ccd4d82a0d85c852944be8ea655b1866cf4459aa8c3cb9776a` for `debian-win-deterministic-initcall.log`.
 
 ## Official Debian kernel comparison
 
@@ -202,4 +213,4 @@ BusyBox passed deterministic BIOS/GRUB boot from the disk and direct boot from `
 
 ### Local packaging
 
-Native Windows GNU Make produced six local archives for both hosts, BIOS and all three guests. An independent archive read verified the outer and internal SHA-256 values, the Linux executable mode and inclusion of the profile guide. The historical Phase 3 archives were retained separately.
+Native Windows GNU Make produced six local archives for both hosts, BIOS and all three guests, including the Ed25519 Debian disks. An independent archive read verified the outer and internal SHA-256 values, the Linux executable mode and inclusion of the profile guide. The historical Phase 3 archives were retained separately.

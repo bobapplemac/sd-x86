@@ -87,7 +87,7 @@ artifacts/
 - [x] Consolidate existing BusyBox and official-kernel Debian image builders, preserving provenance. [Profile builds](GuestProfiles.md#build-and-boot)
 - [x] Carry the stock profile's 900-second serial-device and 600-second console login allowances into the optimized `debian` profile. Revisit them only if subsequent operating evidence justifies a change. [Timeout settings](GuestProfiles.md#guest-timeouts-and-host-deadlines)
 - [x] Measure official non-PAE kernel independently. [Matched comparison](GuestProfiles.md#official-debian-kernel-comparison)
-- [ ] Tailor optimized kernel to single CPU, minimal hardware, built-in required drivers; investigate no initramfs, compression, timer, memory, service startup, and expensive crypto initialization without weakening security.
+- [x] Tailor optimized kernel to single CPU, minimal hardware, built-in required drivers; investigate no initramfs, compression, timer, memory, service startup, and expensive crypto initialization without weakening security. [Kernel configuration](GuestProfiles.md#tailored-debian-kernel) · [Initialization traces](GuestProfiles.md#kernel-initialization-diagnostics)
 - [x] Preserve Debian userspace/package manager, authentication and general-purpose operation. No source patches without owner authorization. [Package manifests and configuration](GuestProfiles.md#build-and-boot) · [Windows acceptance comparison](GuestProfiles.md#windows-real-time-comparison)
 - [ ] Configure fixed credentials and remote access; verify boot offline in both clock modes.
 - [x] Measure boot, login, shell, compile and memory against stock. No arbitrary speed threshold. [Windows results](GuestProfiles.md#windows-real-time-comparison) · [WSL2 results](GuestProfiles.md#wsl2-real-time-acceptance)
