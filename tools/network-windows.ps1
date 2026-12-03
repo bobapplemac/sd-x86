@@ -48,6 +48,10 @@ function Find-Tap([guid]$Id) {
     return $adapters[0]
 }
 
+function Assert-IdleTap($Adapter) {
+    if ($Adapter.MediaConnectionState -ne 'Disconnected') { throw 'Close the emulator and verify the dedicated TAP is disconnected.' }
+}
+
 function Read-BridgeAdapters {
     $rows = @(netsh bridge show adapter)
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect Windows Network Bridge membership.' }
@@ -223,7 +227,7 @@ try {
             if ($Action -eq 'teardown') {
                 $physical = Find-WiredUplink $configuration.UplinkGuid
                 Assert-PreparedUplink $physical
-                if ($adapter.MediaConnectionState -eq 'Connected') { throw 'Close the emulator before tearing down the bridge.' }
+                Assert-IdleTap $adapter
                 netsh bridge destroy "bridge=$(([guid]$configuration.BridgeGuid).ToString('B'))"
                 if ($LASTEXITCODE -ne 0) { throw 'Windows did not remove the owned bridge.' }
                 Remove-Item -LiteralPath $statePath
@@ -242,7 +246,7 @@ try {
             if ($nat -and $nat.InternalIPInterfaceAddressPrefix -ne $configuration.NatPrefix) { throw 'The recorded WinNAT instance has been changed.' }
         }
         if ($Action -eq 'teardown') {
-            if ($adapter.MediaConnectionState -eq 'Connected') { throw 'Close the emulator before tearing down this TAP.' }
+            Assert-IdleTap $adapter
             if ($configuration.Mode -eq 'nat' -and $nat) { Remove-NetNat -Name $natName -Confirm:$false }
             if ($configuration.OwnsAddress -and $address) { $address | Remove-NetIPAddress -Confirm:$false }
             Remove-Item -LiteralPath $statePath
@@ -263,7 +267,7 @@ try {
         }
     }
     $adapter = Find-Tap $TapGuid
-    if ($adapter.MediaConnectionState -eq 'Connected') { throw 'Close the emulator before configuring this TAP.' }
+    Assert-IdleTap $adapter
     Assert-IsolatedTap $adapter
     if ($Mode -eq 'bridged') { Set-UpBridge $adapter; return }
     $ipv4 = Get-NetIPInterface -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4

@@ -73,6 +73,10 @@ link_index() { cat "/sys/class/net/$1/ifindex"; }
 namespace_identity() { stat -Lc '%d:%i' "$namespace_path"; }
 current_namespace() { stat -Lc '%d:%i' /proc/self/ns/net; }
 link_exists() { ip link show dev "$1" >/dev/null 2>&1; }
+disable_host_ipv6() {
+    local setting="/proc/sys/net/ipv6/conf/$1/disable_ipv6"
+    if [[ -e $setting ]]; then printf '1\n' > "$setting"; fi
+}
 
 # Refuse to manage a dedicated port already configured for host traffic or another bridge.
 check_uplink() {
@@ -229,6 +233,8 @@ elif [[ $mode == bridged ]]; then
     ip link add name "$bridge" type bridge
     created_bridge=yes
     ip link set dev "$bridge" alias "$tag"
+    disable_host_ipv6 "$bridge"
+    disable_host_ipv6 "$tap"
     ip link set dev "$tap" master "$bridge"
     ip link set dev "$bridge" up
     ip link set dev "$tap" up
@@ -239,6 +245,7 @@ else
     ip tuntap add dev "$tap" mode tap user "$owner"
     created_tap=yes
     ip link set dev "$tap" alias "$tag"
+    disable_host_ipv6 "$tap"
     nft -f - <<EOF
 create table inet $firewall { comment "$tag"; }
 add chain inet $firewall forward { type filter hook forward priority filter; policy accept; }
