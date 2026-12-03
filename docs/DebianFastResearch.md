@@ -104,3 +104,20 @@ All runs below used the published Windows executable, the same BIOS, the determi
 The `debian` serial transcript has SHA-256 `125979ad348e9b22c6114f80cab92344486e5ed810cf3aa8453915fa84464ebd`, and its startup timeline has SHA-256 `e36822a491908ca9de28cf325e60189785c59877d1690305b46a917fa1247245`.
 
 The stock image reached its first kernel message at 90.375 s and began initramfs userspace at 291.766 s. The `debian` and `debian-fast` kernels mount their root filesystem directly and reached the root userspace entry at 279.204 s and 22.500 s respectively. Getty provides the common end-to-end milestone across all three boot paths. The stock serial transcript has SHA-256 `cb6b38b27b6fd6890ba1bedbb93dfca9c332fc77438b4ea370aa1b7a5037b049`, and its timeline has SHA-256 `82d67c4cbab19796a1ae07c57c6dffbc602f1945eb1eb8675887bf968241f927`.
+
+## Controlled configuration trials
+
+The trials start from the first fast configuration. Kernel variants replace its fragment in the read-only source mount and assemble disposable images with the same Debian package cache. Userspace variants start from the same fast disk and change one configuration file in a copy. The pristine kernel and image remain available for the repeated control run.
+
+| Trial | Change | Built kernel bytes |
+|---|---|---:|
+| Gzip control | First fast fragment | 4,555,264 |
+| XZ | Replace `CONFIG_KERNEL_GZIP=y` with `CONFIG_KERNEL_XZ=y`. Only the compression choice changed in the resolved config. | 3,539,456 |
+| LZ4 | Replace `CONFIG_KERNEL_GZIP=y` with `CONFIG_KERNEL_LZ4=y`. Only the compression choice changed in the resolved config. | 5,452,288 |
+| 250 Hz | Replace `CONFIG_HZ_100=y` with `CONFIG_HZ_250=y`. Only the timer choice and its derived value changed. | 4,555,264 |
+| Crypto self-tests | Set `CONFIG_CRYPTO_MANAGER_DISABLE_TESTS=n`. This was the sole resolved difference. | 4,764,160 |
+| Hardening group | Re-enable auditing, the Linux security framework, AppArmor, Yama, strong stack protection, hardened usercopy, fortified calls, allocation initialization, and kernel address randomization. Kconfig also enabled SELinux and related dependencies. The trial measures the group. | 4,932,096 |
+
+The LZ4 build extracted Debian's amd64 `lz4` 1.9.4-1 package into the disposable toolchain container and added its binaries to that build's `PATH`. The package SHA-256 `e80f95e36453ced14839f6c5f128e43ac3471cadf3cf2fd0fa48cc21680f445d` matched the amd64 package index covered by the signed snapshot metadata. The LZ4 kernel SHA-256 is `dfec37341e69f68ff5b68a667ad2573a95be7a36e64580c5786373a230ea4fe0`. The compiler and all other resolved kernel options match the gzip control.
+
+The first reduced-startup fragment requested disabling debugfs, configfs, hugetlbfs and the virtual terminal together. Kconfig retained the virtual terminal and the builder rejected the fragment before compiling a kernel. The userspace variants use `Storage=volatile` in a journald drop-in and `children_max=1` in `/etc/udev/udev.conf`, each on a separate image. A volatile journal loses its records on reboot. A single udev worker processes one device event at a time. [Debian journald configuration](https://manpages.debian.org/bookworm/systemd/journald.conf.5.en.html) · [Debian udev configuration](https://manpages.debian.org/bookworm/udev/udev.conf.5.en.html)
