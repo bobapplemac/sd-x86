@@ -16,6 +16,8 @@ Comparing the lists of compiled C and assembler objects showed five paths presen
 
 The corrected reconstruction built successfully after removing the explicit TCP-diagnostic selection, which requires the omitted socket-diagnostic parent. All 1,828 compiled C and assembler object paths matched the historical log. The reconstruction produced config SHA-256 `7d1b4b5a6abe5d4bc1608302d1c851b78603da78387a2f5860f09ccaf8e4224c`, kernel SHA-256 `b9538b18c2418aeca8102ad4c991451666bb2c4161cdae5e1887c69b02830cef` and disk SHA-256 `03ebb98f277660b62b65b8e92bd2890767a0b585c5bb8b8910c136139755a93e`. The original kernel binary and resolved configuration are unavailable for a byte comparison.
 
+The corrected kernel reached getty in 171.281 host seconds in the Windows deterministic batch. It authenticated in 41.250 s, verified both timeout settings and offline operation, compiled and ran C in 12.657 s, and shut down normally. Its serial transcript has SHA-256 `ee13e0059a27f820594d46e99986f50474eb4d6e113c97dbcb2a4b3090153cb8`, and its timeline has SHA-256 `493dce85b12f258d783b5435869e5a905c1c2be8cabbcb69ad05dcaab471fd60`.
+
 To rebuild the closer reconstruction, first populate the verified cache with `make debian-fast`. Run the commands below from a Linux or WSL2 checkout with access to the same Docker engine. The bind mount substitutes the research Kconfig fragment inside the container. The reconstruction keeps the earlier kernel release suffix, so its disk is assembled by the `debian` image task into the separate scratch directory.
 
 ```bash
