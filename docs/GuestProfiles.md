@@ -162,6 +162,8 @@ Each run also measured three `sleep 5` commands against guest `/proc/uptime` and
 
 The tailored `debian` first boot in a private TAP namespace reached getty in 666.808 host seconds and authenticated in 89.246 seconds. Median serial shell response was 0.124 seconds. The guest reported 245380 KiB total and 222540 KiB available. The C build and run took 23.354 seconds, and the `hello` package install and run took 20.711 seconds after transfer. Both guest timeout checks, bidirectional ICMP, authenticated Telnet, password SSH and clean shutdown passed. The independently verified SSH host-key SHA-256 fingerprint was `6583f27a1f7b3a2d651df929e119a10ad918bb5ce44f10f3db95a208b1d659fb`.
 
+The tailored offline restart of the same disk reached getty in 655.438 host seconds and authenticated in 77.985 seconds. Both guest timeout checks passed, Ethernet and remote login services stayed inactive, and the ext4 marker and SSH host key survived the restart. The second shutdown completed. The serial transcript SHA-256 is `57ffc522a444b3c728e97bb4ccca1951ffea56f7aa8368d73bd930ee2599f15f`; the startup timeline SHA-256 is `7fee2eea6dee98cbca3d5aade6a4bd85bd232cd7888bf13e8982532dec4c321b`.
+
 ### Local packaging
 
 Native Windows GNU Make produced six local archives for both hosts, BIOS and all three guests. An independent archive read verified the outer and internal SHA-256 values, the Linux executable mode and inclusion of the profile guide. The historical Phase 3 archives were retained separately.
