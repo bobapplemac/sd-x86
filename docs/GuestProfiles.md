@@ -133,6 +133,13 @@ Native Windows x64 build `10.0.26200.0` and Ubuntu 24.04 under WSL2 kernel `6.18
 | Windows x64 | 128.297 | 118.500 | Passed |
 | Ubuntu 24.04 WSL2 x64 | 110.008 | 120.209 | Passed |
 
+| BusyBox real-time serial transcript in `.build/phase4/` | SHA-256 |
+|---|---|
+| `busybox-win-realtime-serial.log` | `301602acf1221904195af546ac37c7aa9bb2afe7a3f2648efa90ed429ad47855` |
+| `busybox-win-realtime-tap-serial.log` | `221349f9f23493cfa9d94205d93d86cafdfdb1c343dc1f1db2baa94bcd63b65e` |
+| `busybox-linux-realtime-serial.log` | `bbcf43181be921fe4444612aef589a1f772b21d855718bb475e852b338713fc4` |
+| `busybox-linux-realtime-tap-serial.log` | `f5d5d8126414a02254724a44eead17531d51d580f731d3a5a5a047bbe23e181d` |
+
 ### Windows real-time comparison
 
 Both first boots used the published Windows executable, the dedicated TAP and a new writable disk. Each ran alone. The guest installed and ran Debian `hello 2.10-3` after the C check. Package timings begin after the serial package transfer.
@@ -143,5 +150,7 @@ Both first boots used the published Windows executable, the dedicated TAP and a 
 | `debian` | 674.359 | 90.641 | 0.110 | 21.735 | 18.922 | 245396 / 222624 |
 
 The tailored image reached getty 372.110 host seconds sooner in this pair and reported 6164 KiB more available memory. These are observations from two cold boots on the same workstation.
+
+Each run also measured three `sleep 5` commands against guest `/proc/uptime` and host monotonic time. The observed guest/host pairs in seconds were 5.350/5.359, 5.490/5.500 and 5.270/5.266 for `debian-stock`, and 5.250/5.266, 5.220/5.219 and 5.230/5.235 for `debian`. The measurement includes the guest shell work needed to read uptime and write the serial markers. [Clock modes](ClockModes.md)
 
 Native Windows GNU Make produced six local archives for both hosts, BIOS and all three guests. An independent archive read verified the outer and internal SHA-256 values, the Linux executable mode and inclusion of the profile guide. The historical Phase 3 archives were retained separately.
