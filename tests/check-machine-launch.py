@@ -155,6 +155,23 @@ def boot(package, args, serial_api, log, persist, network="none", saved_key=None
     return saved_key
 
 
+def check_creation_race(package, template_hash, expected_config):
+    args = ["create", "race", *package.option("profile", package.profile)]
+    with package.launch(*args) as first, package.launch(*args) as second:
+        try:
+            outputs = [process.communicate(timeout=60)[0] for process in (first, second)]
+        finally:
+            package.stop(first)
+            package.stop(second)
+        if sorted((first.returncode, second.returncode)) != [0, 1]:
+            raise RuntimeError(f"Expected one successful create and one refusal: {outputs!r}")
+    machine = package.machine.parent / "race"
+    assert checksum(machine / "disk.img") == template_hash
+    assert (machine / "machine.conf").read_text() == expected_config
+    assert not any(package.machine.parent.glob(".creating-*"))
+    print("PASS concurrent creates left exactly one complete machine at the requested name", flush=True)
+
+
 def terminal_exit(package, log):
     import errno
     import pty
@@ -248,6 +265,8 @@ def main():
         config = package.machine / "machine.conf"
         expected_config = f"profile={options.profile}\nmemory=256\nclock=realtime\n"
         assert config.read_text() == expected_config
+        if options.profile == "busybox":
+            check_creation_race(package, template_before, expected_config)
         assert options.profile.encode() in package.invoke("inspect", "lab1")
         package.invoke("create", "lab1", *package.option("profile", options.profile), expected=b"cannot create")
         package.invoke("create", "../escape", *package.option("profile", options.profile), expected=b"machine name")

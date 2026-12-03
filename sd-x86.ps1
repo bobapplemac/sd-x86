@@ -70,20 +70,24 @@ if ($Action -eq 'create') {
     $template = Join-Path $root "artifacts/$Profile/disk.img"
     if (!(Test-Path -LiteralPath $template -PathType Leaf)) { throw "Missing profile disk: $template. Extract the profile archive into artifacts/$Profile/." }
     $null = [IO.Directory]::CreateDirectory($machines)
-    try { $null = New-Item -Path $machine -ItemType Directory }
-    catch { throw "Cannot create $machine. Choose a new name or check directory permissions." }
-    # The directory is reserved. Publish the configuration only after the disk copy succeeds.
-    $pending = "$config.new"
+    if (Test-Path -LiteralPath $machine) { throw "Cannot create $machine. Choose a new name." }
+    $temporary = Join-Path $machines ('.creating-' + [guid]::NewGuid().ToString('N'))
+    $null = [IO.Directory]::CreateDirectory($temporary)
+    $stagedDisk = Join-Path $temporary 'disk.img'
+    $stagedConfig = Join-Path $temporary 'machine.conf'
     try {
-        [IO.File]::Copy($template, $disk)
-        (Get-Item -LiteralPath $disk).IsReadOnly = $false
-        [IO.File]::WriteAllText($pending, "profile=$Profile`nmemory=$Memory`nclock=$($Clock.ToLowerInvariant())`n", [Text.Encoding]::ASCII)
-        [IO.File]::Move($pending, $config)
+        [IO.File]::Copy($template, $stagedDisk)
+        (Get-Item -LiteralPath $stagedDisk).IsReadOnly = $false
+        [IO.File]::WriteAllText($stagedConfig, "profile=$Profile`nmemory=$Memory`nclock=$($Clock.ToLowerInvariant())`n", [Text.Encoding]::ASCII)
+        # Moving the complete directory refuses an existing machine even if another creator just won the name.
+        [IO.Directory]::Move($temporary, $machine)
     } catch {
-        foreach ($entry in $disk, $pending) {
+        $nameTaken = Test-Path -LiteralPath $machine
+        foreach ($entry in $stagedDisk, $stagedConfig) {
             if (Test-Path -LiteralPath $entry -PathType Leaf) { Remove-Item -LiteralPath $entry -Force }
         }
-        [IO.Directory]::Delete($machine)
+        [IO.Directory]::Delete($temporary)
+        if ($nameTaken) { throw "Cannot create $machine. Choose a new name." }
         throw
     }
     "Created $machine"
