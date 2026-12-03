@@ -105,10 +105,10 @@ The owner accepted the supplement at `37cc5d64cdb7abdee1472f601d653b2005e6f6be` 
 ## Phase 5 — Networking
 - [x] Support and qualify all four official guest profiles: `busybox`, `debian-stock`, `debian` and `debian-fast`. [Host-only qualification on both hosts](Networking.md#qualification-record)
 - [x] `none` default (NIC absent); disconnected NIC.
-- [ ] Native Windows TAP-Windows6 and Linux TUN/TAP host-only setup.
-- [ ] Bridged mode on supported interfaces; explicit physical adapter selection; document Wi-Fi limitations and possible host connectivity interruption.
+- [x] Native Windows TAP-Windows6 and Linux TUN/TAP host-only setup. [Elevated Windows replay and Linux setup evidence](Networking.md#qualification-record)
+- [x] Bridged mode tooling with explicit physical adapter selection and documentation of Wi-Fi limitations and possible host connectivity interruption. Linux forwarding was exercised in a private lab. Physical LAN bridging remains untested.
 - [x] NAT desired where practical; investigate Windows supported facilities and Linux routing/NAT without mandatory WSL/Hyper-V runtime. [NAT results and platform limits](Networking.md#qualification-record)
-- [ ] Safe idempotent setup/teardown, track only owned resources; unique per-machine MAC and SSH host keys.
+- [x] Safe idempotent setup/teardown, track only owned resources; unique per-machine MAC and SSH host keys. [Lifecycle and identity checks](Networking.md#qualification-record)
 - [x] Verify serial, ICMP, Telnet and password SSH as applicable; explicit network exposure warnings.
 - [x] Preserve the documented reduced-hardening configuration of `debian-fast`. Keep it offline by default and intended for isolated, trusted labs. Require an explicit acknowledgement of its reduced hardening before enabling any configuration that reaches beyond the isolated lab network.
 
@@ -117,6 +117,8 @@ Continue to use [temporary-disk cleanup](ValidationStrategy.md#qualification-sto
 See [network setup and operating instructions](Networking.md) for native host tooling and guest configuration and the [qualification record](Networking.md#qualification-record) for passes and untested configurations.
 
 Gate: offline usage and supported network modes independently usable, no accidental exposure or unrelated host changes.
+
+Qualification is complete for the tested Phase 5 configurations. Physical LAN bridging, native Windows WinNAT traffic and bare-metal Linux remain outside the qualified matrix. Final acceptance remains with the owner.
 
 ## Phase 6 — End-user tooling
 - [ ] Bash/PowerShell launch scripts for the guest profiles; clear CLI help/diagnostics.
