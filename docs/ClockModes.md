@@ -1,6 +1,6 @@
 # Machine clocks
 
-The CLI accepts `--clock deterministic` and `--clock realtime` for both the direct Linux loader and the firmware boot path. The default is `deterministic`.
+Both boot paths support `deterministic` and `realtime`. The direct diagnostic CLI defaults to deterministic. The launchers create machines with `clock=realtime` in `machine.conf`, and later runs use the saved value. Pass `--clock` for a temporary override. [Machine configuration](MachineConfiguration.md)
 
 | Clock | Unit and owner |
 |---|---|
@@ -9,8 +9,7 @@ The CLI accepts `--clock deterministic` and `--clock realtime` for both the dire
 | Host Stopwatch tick | A unit of the host monotonic timer at `Stopwatch.Frequency`. The realtime runner scales elapsed host ticks to nominal TSC units, independently of writes to the guest TSC. |
 
 ```sh
-dotnet src/SDx86.Host/bin/Release/net10.0/sd-x86.dll \
-  --kernel "$KERNEL" --initrd "$INITRD" --append "console=ttyS0,115200" --clock realtime
+./sd-x86 --config machines/lab/machine.conf --clock deterministic
 ```
 
 ## Deterministic

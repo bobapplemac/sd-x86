@@ -53,5 +53,6 @@ Use the [networking guide](Networking.md) to prepare a dedicated host TAP and co
 
 - A missing template during creation usually means that an archive was extracted one level too high or too low. Check the reported path. Existing machines use the boot files recorded in `machine.conf`.
 - If a disk is in use, shut down its guest and exit the other emulator before retrying.
+- If a saved TAP is unavailable, check the Linux namespace or Windows adapter GUID. To start offline once, pass `--network none` on Bash or `-Network none` on PowerShell. The saved attachment stays in the file.
 - If a legacy machine needs migration, stop it and run the launcher's `migrate NAME` command while the BIOS archive is available.
 - If PowerShell blocks the downloaded launcher, verify the archive against `SHA256SUMS`, then use `Unblock-File -LiteralPath .\sd-x86.ps1` for the verified script. If permitted by local policy, `Set-ExecutionPolicy -Scope Process RemoteSigned` applies only to that PowerShell process. [PowerShell execution policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies)

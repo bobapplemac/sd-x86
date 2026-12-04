@@ -1,6 +1,6 @@
 # Stage 2 platform contracts
 
-The [approved specification](DevelopmentSpecification.md) and [decision register](DecisionRegister.md) govern these provisional selections. The [qualification matrix](QualificationMatrix.md) tracks which paths have run.
+The [approved specification](DevelopmentSpecification.md) and [decision register](DecisionRegister.md) govern these provisional selections. This document records the Stage 2 platform contracts and early observations. See the [qualification matrix](QualificationMatrix.md), [networking evidence](Networking.md#qualification-record) and [packaged machine qualification](Phase6MachineQualification.md) for later results.
 
 ## ATA and raw images
 

@@ -30,6 +30,7 @@ def package_files(target, expected):
     paths = {name: directory / name for name in (*files, "SHA256SUMS")}
     paths["SD-x86-LICENSE.txt"] = ROOT / "LICENSE"
     paths["Build.md"] = ROOT / "docs/Build.md"
+    paths["Distribution.md"] = ROOT / "docs/Distribution.md"
     if target in HOST_SCRIPTS:
         paths["QuickStart.md"] = ROOT / "docs/QuickStart.md"
         paths["MachineConfiguration.md"] = ROOT / "docs/MachineConfiguration.md"

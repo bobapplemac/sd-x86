@@ -128,11 +128,13 @@ Qualification is complete for the tested Phase 5 configurations. Physical LAN br
 Gate: new user extracts release and logs in using instructions alone.
 
 ## Phase 7 — Public documentation
-- [ ] README: purpose, current status, quick start, profiles, Turtel 686 architecture, minimal motherboard, clock modes, networking, make help, performance and limitations, licensing.
-- [ ] Detailed build, networking, troubleshooting, architecture and qualification guides.
-- [ ] Preserve historical evidence separately; consistent current architectural terms.
-- [ ] Review upstream licensing, corresponding-source and distribution requirements.
+- [x] README covers the current quick start, image recipes, architecture, clocks, networking, build commands, limits and licensing.
+- [x] Link current build, networking, troubleshooting, architecture and qualification guides. Ship the generated `machine.example.conf`.
+- [x] Preserve historical evidence and use current architecture and recipe terminology in the public guides.
+- [x] Review upstream licensing, corresponding-source and distribution requirements. [Release handoff](Distribution.md)
 Gate: verified documentation for actual commands and current scope.
+
+[Phase 7 validation and archive replay](Phase7Documentation.md)
 
 ## Phase 8 — Final acceptance
 - [ ] Clean container rebuild of BIOS and all recipe images.

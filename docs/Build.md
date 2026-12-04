@@ -8,7 +8,7 @@ Run the commands from the repository root with GNU Make, Python 3.9 or newer and
 |---|---|
 | `make` or `make help` | Lists available targets. |
 | `make build` | Builds the Release solution under `.build/host/`. |
-| `make test` | Builds and runs the managed correctness checks. |
+| `make test` | Builds and runs the managed checks and the configuration reference regression. |
 | `make publish` | Publishes the native Windows or Linux x64 executable. |
 | `make publish-win` | Produces `artifacts/win-x64/sd-x86.exe`. |
 | `make publish-linux` | Produces `artifacts/linux-x64/sd-x86`. |
@@ -82,4 +82,4 @@ Native Windows `make package` produced five local archives. Independent checks h
 
 ## Redistribution inputs
 
-Preserve the project's MIT license and the bundled .NET runtime's license and third-party notices. The Linux and BusyBox binaries are governed by GPL-2.0 terms. Preserve their license and notices and arrange complete corresponding source under the applicable GPL distribution option, including exact sources, configurations and build scripts. For the Debian image, use its package manifest to retain copyright notices, identify exact source packages and review any additional distribution terms. Review the source and notice set before public distribution. [Linux kernel licensing](https://www.kernel.org/doc/html/latest/process/license-rules.html) · [BusyBox license](https://busybox.net/license.html) · [Debian copyright policy](https://www.debian.org/doc/debian-policy/ch-docs.html#copyright-information)
+See the [distribution guide](Distribution.md) for the license and provenance inventory, including the GRUB code inside the boot disks and the corresponding-source work for public release.

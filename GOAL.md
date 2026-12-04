@@ -1,4 +1,8 @@
-# Current assignment — SD-x86 Phase 6 end-user tooling
+# Current assignment — SD-x86 Phase 7 public documentation
+
+Complete the public guides against the packaged launchers and the Phase 6 evidence. Use guest image recipe terminology, document `--config-help` and publish the generated example with the host packages. Record source and notice requirements for later release review. Preserve qualification evidence, and leave the Phase 8 acceptance and formal release decisions to the owner. [Phase 7 roadmap](docs/Roadmap.md#phase-7--public-documentation)
+
+## Completed Phase 6 end-user tooling
 
 Refine the native launchers and persistent machines from Phase 6 baseline `c28e5d0` before beginning Phase 7. Image recipes supply creation media. A saved machine uses the host's single `machine.conf` parser and its own boot files. Support BIOS and direct Linux boot, independent NE2000 presence and TAP attachment, and legacy migration with disk and identity preservation. New machines default offline. Launch respects the configured attachment. Preserve acknowledgement for host bridge and NAT setup, serialized real-time qualification, scratch-disk cleanup and earlier artifacts and evidence. Final acceptance and release publication remain with the owner. [Phase 6 roadmap](docs/Roadmap.md#phase-6--end-user-tooling)
 
