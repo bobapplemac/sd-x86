@@ -1,6 +1,6 @@
 # Phase 8 clean-host replay
 
-Use the Phase 8 archives from `artifacts/release` and check their hashes against the supplied `SHA256SUMS`. Extract the host archive into an empty directory you own outside any source checkout. These checks use the BusyBox recipe and do not need an installed SDK or TAP driver. Keep the network disconnected in `machine.conf`.
+Use the Phase 8 archives from `artifacts/release` and check their hashes against the supplied `SHA256SUMS`. The corrected BusyBox archive has SHA-256 `3749e944283d03cdc5265f39c17293cc4079640cf9edaee399269e23e7b67216`. Extract the host archive into an empty directory you own outside any source checkout. These checks use the BusyBox recipe and do not need an installed SDK or TAP driver. Keep the network disconnected in `machine.conf`.
 
 ## Windows x64 without WSL, Docker or TAP
 
@@ -21,7 +21,7 @@ tar -xf ..\sd-x86-busybox.tar.gz -C artifacts/busybox
 
 At the login prompt, use `root` / `turtel`. Run `id` to confirm the shell and `test ! -e /sys/class/net/eth0 && echo OFFLINE` to confirm the machine has no guest Ethernet interface. Run `halt`. After `System halted`, press **Ctrl+]** and record `$LASTEXITCODE`.
 
-The automated native Windows console trial reached the login prompt and failed to advance it with synthetic keyboard input. Your replay uses a regular interactive console and keyboard. If login stalls, record the last visible prompt, whether your username echoed and whether Ctrl+] exited the executable. [Phase 8 console evidence](Phase8Qualification.md#deterministic-exact-archive-tests)
+This replay checks the corrected recipe with a regular interactive console and keyboard. If login stalls, record the last visible prompt, whether your username echoed and whether Ctrl+] exited the executable. [Phase 8 console evidence](Phase8Qualification.md#deterministic-exact-archive-tests)
 
 ## Bare-metal Linux x64
 
