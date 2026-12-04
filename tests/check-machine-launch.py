@@ -131,10 +131,10 @@ def boot(package, args, serial_api, log, persist, host_timeout, network, saved_k
                     if saved_key is None:
                         from guest_telnet import check_telnet
 
-                        serial.run("ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0"
-                                   " && systemctl start sdx86-telnet.socket")
-                        check_telnet("192.0.2.2", password, host_timeout or 300)
+                        serial.run("ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
                         saved_key = serial_api["check_ssh_password"](serial, password, host_timeout or 900)
+                        serial.run("systemctl start sdx86-telnet.socket")
+                        check_telnet("192.0.2.2", password, host_timeout or 300)
                     else:
                         output = serial.run("cat /etc/ssh/ssh_host_ed25519_key.pub")
                         if serial_api["public_key"](output).split()[1] != saved_key:
