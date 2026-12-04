@@ -39,7 +39,7 @@ def main():
             peer.bind((options.tap, 0))
             with subprocess.Popen(
                 [options.dotnet, cli, "--memory", "2M", "--bios", rom, "--network", f"tap:{options.tap}",
-                 "--acknowledge-exposure", "--clock", options.clock],
+                 "--clock", options.clock],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             ) as guest:
                 try:

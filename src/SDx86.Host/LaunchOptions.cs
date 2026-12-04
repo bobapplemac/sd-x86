@@ -16,7 +16,6 @@ internal sealed record LaunchOptions(int MemoryMiB, bool Realtime, string? Bios,
         string? memory = Take(values, "--memory");
         string? clock = Take(values, "--clock");
         string? network = Take(values, "--network");
-        bool acknowledged = values.Remove("--acknowledge-exposure");
         string? limit = Take(values, "--steps");
         ulong? steps = limit is null ? null : ParseSteps(limit);
 
@@ -62,9 +61,6 @@ internal sealed record LaunchOptions(int MemoryMiB, bool Realtime, string? Bios,
                 network ?? "none", mac is null ? null : MachineMac.Parse(mac), macFile, steps);
         }
 
-        // Only the operator knows where a TAP leads. A saved file cannot acknowledge exposure.
-        if (HostEthernet.IsTap(options.Network) && !acknowledged)
-            throw new ArgumentException("TAP attachment requires --acknowledge-exposure on this launch. Verify the host link is safe for this guest.");
         return options;
     }
 
@@ -76,10 +72,9 @@ internal sealed record LaunchOptions(int MemoryMiB, bool Realtime, string? Bios,
             string option = args[i];
             if (!option.StartsWith("--", StringComparison.Ordinal))
                 throw new ArgumentException($"Expected an option, got '{option}'.");
-            if (option != "--acknowledge-exposure" && i + 1 == args.Length)
+            if (i + 1 == args.Length)
                 throw new ArgumentException($"{option} requires a value.");
-            string value = option == "--acknowledge-exposure" ? "" : args[++i];
-            if (!values.TryAdd(option, value))
+            if (!values.TryAdd(option, args[++i]))
                 throw new ArgumentException($"Duplicate option {option}.");
         }
         return values;

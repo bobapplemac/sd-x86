@@ -48,11 +48,11 @@ command-line=console=ttyS0,115200 loglevel=4 panic=-1
 
 For a Linux connection, use `backend=tap` and `interface=sxlab1` with the interface from your host setup. For a Windows connection, use `backend=tap-windows` and put the adapter GUID in `interface`. Omit `backend` and `interface` for offline and disconnected machines. The cable setting controls frame exchange with the host; it adds no guest-visible link-status register. The native tools [prepare the host link](Networking.md). Addresses, routes and DNS inside the guest remain guest settings.
 
-Every TAP launch requires `--acknowledge-exposure` on the command line after you verify the host link. The acknowledgement is per launch because a TAP can be moved between isolated and external networks. Keep the `debian-fast` recipe offline or on an isolated trusted network. Use a distinct MAC on each machine that shares a network segment. Launchers generate a MAC during creation, even for machines with no controller installed.
+An enabled, connected NE2000 opens its selected TAP on each launch. Check where the TAP leads when first configuring the machine and after changes to the host topology. The public guest credentials and unencrypted Telnet are for trusted labs. The `debian-fast` image has reduced kernel hardening and is intended for offline or isolated trusted operation. Use a distinct MAC on each machine that shares a network segment. Creation generates a MAC even if the controller is absent.
 
 ## Temporary overrides
 
-With `--config PATH`, you can pass `--memory MIB`, `--clock MODE`, `--network none`, `--network disconnected`, or `--network tap:INTERFACE` on Linux and `--network tap-windows:GUID` on Windows. TAP overrides require acknowledgement. Connecting or installing a NIC for a configured machine requires its saved MAC. The overrides leave the file unchanged. `--steps N` can bound a diagnostic run.
+With `--config PATH`, you can pass `--memory MIB`, `--clock MODE`, `--network none`, `--network disconnected`, or `--network tap:INTERFACE` on Linux and `--network tap-windows:GUID` on Windows. Connecting or installing a NIC for a configured machine requires its saved MAC. The overrides leave the file unchanged. `--steps N` can bound a diagnostic run.
 
 ## Migrate a Phase 6 machine
 

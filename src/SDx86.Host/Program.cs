@@ -14,7 +14,7 @@ if (args is ["--help"] || args.Length == 0)
     Console.WriteLine("sd-x86 [--memory 256M] --kernel bzImage [--initrd rootfs.cpio.gz] [--append COMMAND_LINE]");
     Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin [--disk raw.img] [--network BACKEND]");
     Console.WriteLine("Network defaults to none. Use disconnected for an NE2000 without a host link.");
-    Console.WriteLine("TAP backends are tap:INTERFACE (Linux) and tap-windows:GUID (Windows). Both require --acknowledge-exposure.");
+    Console.WriteLine("TAP backends are tap:INTERFACE (Linux) and tap-windows:GUID (Windows).");
     Console.WriteLine("Use --mac 02:00:00:00:00:01 or --mac-file PATH with a NIC. A new MAC file requires --clock realtime.");
     Console.WriteLine("Use loopback:LOCAL_PORT:PEER_PORT for an isolated Ethernet peer on this host.");
     Console.WriteLine("Configured machines use their saved clock. Direct diagnostic arguments default to deterministic.");

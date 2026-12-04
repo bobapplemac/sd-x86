@@ -12,7 +12,7 @@ Baseline: production `f6fd9c5d2060d22527d23e9d60794b1ef32ef63b`; reported handof
 - Correctness, exceptional human readability, simplicity and educational value. No further optimization unless separately authorized; correct demonstrated defects.
 - Windows and Linux x64 first-class. Offline runtime needs no SDK/runtime installation, Docker, WSL, Make, TAP setup or elevation; normal OS libraries may be required.
 - Four guest profiles. `busybox` is minimal Linux/BusyBox. `debian-stock` uses the official Debian 12 i386 kernel with the supported timeout settings. `debian` is the recommended everyday Debian profile with a tailored kernel. `debian-fast` trades optional kernel hardening and facilities for performance in trusted educational labs. Keep the original unmodified-timeout fixture internally.
-- Fixed educational credentials `root` / `turtel`; no mandatory SSH keys. Serial and Telnet on all profiles; SSH on Debian, BusyBox SSH optional. Unique SSH host keys per installed machine. Offline default; documented cleartext/default credential risks. Require deliberate acknowledgement for LAN exposure; consider requiring changed password before bridged operation (owner decision).
+- Fixed educational credentials `root` / `turtel`; no mandatory SSH keys. Serial and Telnet on all profiles; SSH on Debian, BusyBox SSH optional. Unique SSH host keys per installed machine. New machines default offline. Document public credentials, unencrypted Telnet and reduced kernel hardening. Require acknowledgement before tools provision a bridge or NAT. Launch uses the saved attachment or the operator's explicit override.
 - GNU Make build frontend, default help. Docker canonical guest/BIOS build environment, no native Windows image-builder requirement. Native Bash and PowerShell launch/network scripts. No large binary blobs in Git; binary release artifacts permitted with upstream licensing and corresponding-source compliance.
 - Self-contained single-file host Release builds, embedded first-party managed PDBs. Preserve JIT, disable trimming/AOT/R2R initially. Native runtime extraction may occur.
 - No CI priority. Final human source acceptance and release publication reserved to owner.
@@ -110,7 +110,7 @@ The owner accepted the supplement at `37cc5d64cdb7abdee1472f601d653b2005e6f6be` 
 - [x] NAT desired where practical; investigate Windows supported facilities and Linux routing/NAT without mandatory WSL/Hyper-V runtime. [NAT results and platform limits](Networking.md#qualification-record)
 - [x] Safe idempotent setup/teardown, track only owned resources; unique per-machine MAC and SSH host keys. [Lifecycle and identity checks](Networking.md#qualification-record)
 - [x] Verify serial, ICMP, Telnet and password SSH as applicable; explicit network exposure warnings.
-- [x] Preserve the documented reduced-hardening configuration of `debian-fast`. Keep it offline by default and intended for isolated, trusted labs. Require an explicit acknowledgement of its reduced hardening before enabling any configuration that reaches beyond the isolated lab network.
+- [x] Preserve the documented reduced-hardening configuration of `debian-fast`. Keep new machines offline by default and document its intended use in isolated, trusted labs. Require deliberate acknowledgement before changing host topology through bridge or NAT setup.
 
 Continue to use [temporary-disk cleanup](ValidationStrategy.md#qualification-storage) and [one emulated guest per physical host for real-time acceptance](ValidationStrategy.md#scheduling-qualification-runs).
 

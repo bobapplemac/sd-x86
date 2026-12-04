@@ -8,7 +8,7 @@ Usage:
   ./sd-x86.sh inspect NAME
   ./sd-x86.sh migrate NAME
   ./sd-x86.sh start NAME [--memory MIB] [--clock MODE] [--steps N]
-      [--network none|disconnected|tap:INTERFACE] [--acknowledge-exposure]
+      [--network none|disconnected|tap:INTERFACE]
 
 Image recipes: busybox, debian-stock, debian, debian-fast.
 New machines are offline with 256 MiB and a real-time clock.
@@ -32,7 +32,6 @@ while (($#)); do
     option=$1
     shift
     case $action:$option in
-        start:--acknowledge-exposure) options+=("$option"); continue ;;
         create:--profile|create:--memory|create:--clock|start:--memory|start:--clock|start:--network|start:--steps) ;;
         *) fail "$option is not an option for $action." ;;
     esac

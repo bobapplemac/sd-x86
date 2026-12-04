@@ -159,7 +159,7 @@ function Show-Network($Configuration, $Adapter) {
         if ($Configuration.Mode -eq 'host-only') { 'Guest address: 192.0.2.2/30 (no gateway)' }
         else { "Guest address: $($Configuration.GuestAddress)/$($Configuration.PrefixLength) (gateway $($Configuration.Address))" }
     }
-    "Emulator options: --network tap-windows:$($Configuration.TapGuid) --acknowledge-exposure"
+    "Emulator option: --network tap-windows:$($Configuration.TapGuid)"
 }
 
 function Read-Configuration {

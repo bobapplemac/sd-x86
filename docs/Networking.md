@@ -12,7 +12,7 @@ New machines have no NIC. The host needs no TAP driver, network setup, elevation
 
 The host scripts provision and inspect those links. In `machine.conf`, an attached controller has `present=true`, `connected=true`, and either `backend=tap` with a Linux interface name or `backend=tap-windows` with the Windows GUID in `interface`. The emulator exchanges frames through the selected TAP. The host decides whether that TAP is isolated, bridged or routed, and the guest configures its own IP address and routes. The same TAP can be selected for one boot with `--network tap:INTERFACE` or `--network tap-windows:GUID`.
 
-Bridging and NAT setup require `--acknowledge-exposure` on Linux or `-AcknowledgeExposure` on Windows before host configuration changes. Independently, every TAP launch requires `--acknowledge-exposure` on the executable's command line, including launches from a file and launches on a host-only TAP. Verify the actual topology before giving that acknowledgement. The Bash launcher accepts the same flag, and the PowerShell launcher accepts `-AcknowledgeExposure`. The public `root` / `turtel` login is for education. Telnet sends passwords and session contents in cleartext. Change the password with `passwd` at the serial console before exposing a writable machine to a wider lab network. BusyBox saves changes in RAM, so a password change lasts for that boot. Keep `debian-fast` offline or on an isolated, trusted lab network. [Debian-fast configuration and trade-offs](GuestProfiles.md#performance-first-debian-lab-profile)
+Bridging and NAT setup require `--acknowledge-exposure` on Linux or `-AcknowledgeExposure` on Windows before host configuration changes. A configured attachment connects on launch. The public `root` / `turtel` login is for education. Telnet sends passwords and session contents in cleartext. Change the password with `passwd` at the serial console before exposing a writable machine to a wider lab network. BusyBox saves changes in RAM, so a password change lasts for that boot. `debian-fast` has reduced kernel hardening and is intended for offline or isolated trusted operation. [Debian-fast configuration and trade-offs](GuestProfiles.md#performance-first-debian-lab-profile)
 
 ## Machine MAC addresses and SSH host keys
 
@@ -30,7 +30,7 @@ The launch commands below use the standalone executable from the host archive. F
 sudo bash tools/network-linux.sh setup lab1 host-only
 sudo bash tools/network-linux.sh status lab1
 sudo ip netns exec sdx86-lab1 runuser -u "$(id -un)" -- \
-  ./sd-x86 --config machines/lab1/machine.conf --network tap:sxlab1 --acknowledge-exposure
+  ./sd-x86 --config machines/lab1/machine.conf --network tap:sxlab1
 ```
 
 In the guest serial console, bring up Ethernet and assign its address. Run the clients in a second host terminal.
@@ -59,7 +59,7 @@ $tap = [guid]'<dedicated TAP GUID>'
 ./tools/network-windows.ps1 setup lab1 -Mode host-only -TapGuid $tap
 ./tools/network-windows.ps1 status lab1
 # Ordinary PowerShell for the guest
-.\sd-x86.exe --config machines/lab1/machine.conf --network "tap-windows:$tap" --acknowledge-exposure
+.\sd-x86.exe --config machines/lab1/machine.conf --network "tap-windows:$tap"
 ```
 
 Use the same guest-side `ip` commands as on Linux. Run `ping -S 192.0.2.1 192.0.2.2`, a Telnet client, or `ssh root@192.0.2.2` from the Windows host. After shutting down the guest, run `./tools/network-windows.ps1 teardown lab1` in elevated PowerShell. Review existing firewall policy if host-to-guest traffic works and traffic initiated by the guest does not. [Windows TAP qualification notes](DebianFixture.md#native-windows-tap)

@@ -7,7 +7,6 @@ param(
     [string]$Clock,
     [string]$Network,
     [string]$Steps,
-    [switch]$AcknowledgeExposure,
     [switch]$Help
 )
 
@@ -19,7 +18,7 @@ Usage:
   .\sd-x86.ps1 inspect NAME
   .\sd-x86.ps1 migrate NAME
   .\sd-x86.ps1 start NAME [-Memory MIB] [-Clock MODE] [-Steps N]
-      [-Network none|disconnected|tap-windows:GUID] [-AcknowledgeExposure]
+      [-Network none|disconnected|tap-windows:GUID]
 
 Image recipes: busybox, debian-stock, debian, debian-fast.
 New machines are offline with 256 MiB and a real-time clock.
@@ -33,8 +32,8 @@ if ($Name -cnotmatch '^[a-z][a-z0-9-]{0,31}$') {
 }
 if ($Name -cmatch '^(con|prn|aux|nul|com[1-9]|lpt[1-9])$') { throw 'Choose a name that is usable on both Windows and Linux.' }
 if ($Action -ne 'create' -and $PSBoundParameters.ContainsKey('Profile')) { throw '-Profile applies only to create.' }
-if ($Action -ne 'start' -and ($PSBoundParameters.Keys -match '^(Network|Steps|AcknowledgeExposure)$')) {
-    throw 'Network, steps and exposure acknowledgement apply only to start.'
+if ($Action -ne 'start' -and ($PSBoundParameters.Keys -match '^(Network|Steps)$')) {
+    throw 'Network and steps apply only to start.'
 }
 if ($Action -in 'inspect', 'migrate' -and ($PSBoundParameters.Keys -match '^(Memory|Clock)$')) {
     throw 'Memory and clock overrides apply only to create and start.'
@@ -68,6 +67,5 @@ if ($PSBoundParameters.ContainsKey('Memory')) { $arguments += @('--memory', $Mem
 if ($PSBoundParameters.ContainsKey('Clock')) { $arguments += @('--clock', $Clock.ToLowerInvariant()) }
 if ($PSBoundParameters.ContainsKey('Network')) { $arguments += @('--network', $Network) }
 if ($PSBoundParameters.ContainsKey('Steps')) { $arguments += @('--steps', $Steps) }
-if ($AcknowledgeExposure) { $arguments += '--acknowledge-exposure' }
 & $emulator @arguments
 exit $LASTEXITCODE

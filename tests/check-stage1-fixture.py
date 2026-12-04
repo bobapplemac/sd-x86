@@ -29,8 +29,6 @@ def boot_command(options):
             command.extend(["--kernel", kernel, "--initrd", initrd, "--append", options.command_line])
         if options.network:
             command.extend(["--network", options.network])
-            if options.network.startswith(("tap:", "tap-windows:")):
-                command.append("--acknowledge-exposure")
         if options.mac_file:
             command.extend(["--mac-file", options.mac_file])
         return command
@@ -189,7 +187,6 @@ def main():
     parser.add_argument("--boot-disk", type=pathlib.Path, help="Cold boot from a disposable copy of this disk")
     parser.add_argument("--public-login", action="store_true", help="Check the official BusyBox profile login")
     parser.add_argument("--network", help="Check disconnected NIC presence or Telnet on the specified isolated TAP")
-    parser.add_argument("--acknowledge-exposure", action="store_true", help="Confirm the qualification TAP is isolated")
     parser.add_argument("--mac-file", type=pathlib.Path, help="Check the guest MAC against this host machine identity file")
     launcher = parser.add_mutually_exclusive_group()
     launcher.add_argument("--cli", type=pathlib.Path, help="Use the built sd-x86.dll instead of QEMU")
@@ -217,8 +214,6 @@ def main():
         parser.error("--network requires the public profile and disconnected or a named isolated TAP backend")
     if options.mac_file and options.network in (None, "disconnected"):
         parser.error("--mac-file requires an isolated TAP")
-    if options.network and options.network.startswith(("tap:", "tap-windows:")) and not options.acknowledge_exposure:
-        parser.error("TAP qualification requires --acknowledge-exposure after verifying isolation")
     if options.boot_disk:
         if not options.bios or not (options.cli or options.app):
             parser.error("--boot-disk requires --bios and a managed host executable")

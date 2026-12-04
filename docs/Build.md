@@ -46,7 +46,7 @@ The checked-in Release profiles produce self-contained x64 executables with embe
 
 Use `sd-x86.exe` on Windows. The BIOS, BusyBox and Debian test harnesses accept `--app` for standalone verification. [BIOS entry and boot path](Stage2Contracts.md#sdx86-bios-and-boot) · [Qualification scheduling](ValidationStrategy.md#scheduling-qualification-runs)
 
-For optional networking, use a dedicated host link and store the machine's MAC in `machine.conf`. TAP launches require explicit acknowledgement. [Network setup and remote access](Networking.md)
+For optional networking, use a dedicated host link and store the machine's MAC and TAP attachment in `machine.conf`. [Network setup and remote access](Networking.md)
 
 ## Container builds
 

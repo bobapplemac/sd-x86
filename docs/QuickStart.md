@@ -47,7 +47,7 @@ Run `systemctl halt` in Debian or `halt` in BusyBox. Wait for `System halted`, t
 
 An offline machine has no NE2000 by default. For a temporary boot with an NE2000 and no host link, pass `-Network disconnected` to the PowerShell launcher or `--network disconnected` to the Bash launcher. The saved MAC stays the same.
 
-Use the [networking guide](Networking.md) to prepare a dedicated host TAP and configure guest addresses. Attach it through `[ethernet]` in `machine.conf` or a temporary network override. Every TAP launch requires `--acknowledge-exposure` on the executable's command line, or the corresponding launcher flag. Keep `debian-fast` offline or on an isolated trusted-lab link. Use real time for a Debian disk's first boot with Ethernet so it can generate its own SSH host key.
+Use the [networking guide](Networking.md) to prepare a dedicated host TAP and configure guest addresses. Set the attachment in `[ethernet]` in `machine.conf` to connect on each launch, or use a temporary network override. The guest credentials are public and Telnet is unencrypted. `debian-fast` has reduced kernel hardening and is intended for offline or isolated trusted operation. Use real time for a Debian disk's first boot with Ethernet so it can generate its own SSH host key.
 
 ## Troubleshooting
 

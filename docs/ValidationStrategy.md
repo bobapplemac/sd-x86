@@ -35,7 +35,7 @@ Keep packaged outputs under `artifacts/`, reusable build inputs under `.build/ca
 
 ## Phase 5 networking
 
-Cover `busybox`, `debian-stock`, `debian` and `debian-fast` in the [Phase 5 host and network checks](Roadmap.md#phase-5--networking). For `debian-fast`, exercise offline and isolated trusted-lab operation. Verify that a request for external connectivity without explicit acknowledgement is rejected before exposing the guest or changing host networking. Exercise the acknowledged path in a controlled test network. Apply the scheduling and storage policies above.
+Cover `busybox`, `debian-stock`, `debian` and `debian-fast` in the [Phase 5 host and network checks](Roadmap.md#phase-5--networking). For `debian-fast`, exercise offline and isolated trusted-lab operation. Verify that bridge and NAT provisioning without explicit acknowledgement is rejected before host topology changes. Use a controlled test network for attachment. Apply the scheduling and storage policies above.
 
 ## Phase 6 launcher and lifecycle checks
 
@@ -45,4 +45,4 @@ Use `--realtime` for a default-clock boot, `--direct-linux` for a standalone dir
 
 The harness waits up to 1,800 host seconds for a Linux login prompt and 900 host seconds for serial authentication or SSH. `--host-timeout SECONDS` sets a per-wait allowance for guest responses on a slower host. Debian's own device and login timeouts still apply inside the guest.
 
-Use `--host-only TAP --reopen --acknowledge-exposure` from an isolated, prepared Phase 5 link to verify the saved MAC and Debian SSH identity across migration. `TAP` is the Linux interface name or Windows GUID. BusyBox `--tap-check TAP --acknowledge-exposure` verifies independent Telnet. `--nat TAP --acknowledge-exposure` uses a private routed test with a controlled peer at `198.51.100.2`. Use the [network tooling](Networking.md) to prepare and remove the host link. Keep the baseline artifact checks and distinguish actual host traffic from launcher argument tests or simulations.
+Use `--host-only TAP --reopen` from an isolated, prepared Phase 5 link to verify the saved MAC and Debian SSH identity across migration. `TAP` is the Linux interface name or Windows GUID. BusyBox `--tap-check TAP` verifies independent Telnet. `--nat TAP` uses a private routed test with a controlled peer at `198.51.100.2`. Use the [network tooling](Networking.md) to prepare and remove the host link. Keep the baseline artifact checks and distinguish actual host traffic from launcher argument tests or simulations.

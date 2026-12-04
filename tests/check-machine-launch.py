@@ -197,7 +197,6 @@ def check_configuration(package, config):
         ("\nbackend=host-only\n", "selected boot method or Ethernet state"),
         ("\nconnected=false\n", "Repeated setting"),
         ("\nprofile=busybox\n", "Unknown setting"),
-        ("\nacknowledge-exposure=true\n", "Unknown setting"),
     )
     for addition, error in cases:
         invalid.write_text(config + addition)
@@ -216,10 +215,7 @@ def check_configuration(package, config):
         invalid.write_text(changed)
         package.invoke("--inspect-config", invalid, expected=error.encode(), standalone=True)
     package.invoke("--config", package.config, "--disk", package.disk, standalone=True, expected=b"with --config")
-    backend = "tap-windows:11111111-2222-4333-8444-555555555555" if WINDOWS else "tap:missing"
-    package.invoke("--bios", package.rom, "--network", backend, standalone=True, expected=b"acknowledge-exposure")
-    package.invoke("--config", package.config, "--network", backend, standalone=True, expected=b"acknowledge-exposure")
-    print("PASS strict configuration and acknowledgement on both CLI entry paths", flush=True)
+    print("PASS strict configuration and rejection of conflicting boot arguments", flush=True)
 
 
 def migrate(package, machine, profile, mac, bios_hash):
@@ -320,7 +316,6 @@ def main():
     network_options.add_argument("--disconnected", action="store_true", help="Check the MAC with a NIC and no host backend")
     network_options.add_argument("--nat", metavar="TAP", help="Check NAT in a lab with the controlled peer at 198.51.100.2")
     network_options.add_argument("--tap-check", metavar="TAP", help="Check BusyBox Telnet on the isolated host-only TAP")
-    parser.add_argument("--acknowledge-exposure", action="store_true", help="Confirm the qualification TAP is isolated")
     parser.add_argument("--direct-linux", action="store_true", help="Boot the packaged BusyBox kernel and initramfs directly")
     parser.add_argument("--checks-only", action="store_true", help="Check machine files and the CLI without booting Linux")
     parser.add_argument("--terminal-exit", action="store_true", help="Exercise Linux BusyBox halt and Ctrl+] on a terminal")
@@ -330,8 +325,6 @@ def main():
     if options.host_only and not options.reopen:
         parser.error("Host-only qualification requires two Debian boots with --reopen")
     tap = options.host_only or options.nat or options.tap_check
-    if tap and not options.acknowledge_exposure:
-        parser.error("Verify the TAP is isolated and pass --acknowledge-exposure")
     if (options.tap_check or options.direct_linux) and options.profile != "busybox":
         parser.error("The TAP Telnet check and direct Linux recipe use BusyBox")
     if options.terminal_exit and (WINDOWS or options.profile != "busybox"):
@@ -380,12 +373,10 @@ def main():
         if options.disconnected or tap:
             mode = "disconnected"
             config = config.replace("present=false", "present=true")
-        network = []
         if tap:
             mode = "host-only" if options.host_only else "nat" if options.nat else "tap-check"
             backend = "tap-windows" if WINDOWS else "tap"
             config = config.replace("connected=false", f"connected=true\nbackend={backend}\ninterface={tap}")
-            network = ["--acknowledge-exposure"]
         if options.direct_linux:
             kernel = package.machine / "Linux kernel"
             initramfs = package.machine / "BusyBox initramfs"
@@ -396,19 +387,16 @@ def main():
                                     "command-line=console=ttyS0,115200 loglevel=4 panic=-1")
         package.config.write_text(config)
         if tap:
-            package.invoke("--config", package.config, "--steps", "1", standalone=True, expected=b"acknowledge-exposure")
-            package.invoke("start", "lab1", *package.option("steps", "1"), expected=b"acknowledge-exposure")
             package.invoke("--config", package.config, "--steps", "1", "--network", "none", standalone=True)
+            package.invoke("start", "lab1", *package.option("steps", "1"))
 
         # Save the original inputs under different names. Every boot must use the machine's own copies.
         pristine_disk = package.template.rename(package.template.with_suffix(".pristine"))
         pristine_rom = package.rom.rename(package.rom.with_suffix(".pristine"))
-        first = network.copy()
-        if not options.realtime:
-            first += ["--clock", "deterministic"]
         standalone = options.direct_linux or bool(tap)
-        if not standalone and not options.realtime:
-            first = package.option("clock", "deterministic")
+        first = []
+        if not options.realtime:
+            first = ["--clock", "deterministic"] if standalone else package.option("clock", "deterministic")
         saved_key = boot(package, first, serial_api, options.logs / f"{label}-first.log",
                          "write" if options.reopen else None, options.host_timeout, mode,
                          standalone=standalone, linux=options.direct_linux)
@@ -426,8 +414,6 @@ def main():
                     config = config.replace("connected=false", f"connected=true\nbackend={backend}\ninterface={tap}")
                 package.config.write_text(config)
             reopen = package.option("clock", "deterministic")
-            if tap:
-                reopen += package.option("acknowledge-exposure")
             boot(package, reopen, serial_api,
                  options.logs / f"{label}-reopen.log", "read", options.host_timeout, mode, saved_key)
             print(f"PASS {label} reopened the migrated disk with the same marker, MAC and applicable SSH identity", flush=True)
