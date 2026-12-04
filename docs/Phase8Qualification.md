@@ -46,6 +46,8 @@ The Windows 25H2 build `26200.8037` and Ubuntu 24.04.5 under WSL2 ran the packag
 
 The Linux terminal transcript SHA-256 is `e423a4d5c5a8d5effb66979160dc6a6db50cfe42889ccca16c424e3dce162f70`. The test harness removed the temporary extracted packages and writable disks.
 
+The first native Windows terminal trial reached the BusyBox login prompt. The automated input did not advance it to `Password:` before the harness deadline. Its console snapshot SHA-256 is `b20c9a95808ff4953ee60d18129a751c6197db224ccf9bc0aa4ae8a7fbb214ea`. It ended before testing Ctrl+]. The pipe-based Windows replays authenticated and halted.
+
 Run `python tests/check-machine-launch.py --archives artifacts/release --logs .build/phase8/replay --recipe debian` from the checkout to repeat a deterministic case. Use a fresh log directory for each run. Select `--recipe busybox --direct-linux --disconnected` for the direct-boot case and add `--terminal-exit` on Linux to check the host console. The Python dependency belongs to the harness. The packaged executable and its boot files run from temporary storage outside the checkout with no `dotnet` on the qualification `PATH`.
 
 ## Real-time exact-archive tests
@@ -60,7 +62,11 @@ Native Windows `debian-fast` also passed serial and Telnet authentication and sa
 
 Native Windows `debian-stock` passed serial and Telnet authentication and SSH password authentication with independent host-key verification. It reported the 15-minute serial-device allowance during boot. With the guest running, a second cooperating process was denied writable access to the same disk. The guest wrote a marker, shut down normally, and the launcher migrated the machine without changing any disk bytes. The first serial transcript SHA-256 is `aaed7cceac7c2895937f7960415370218692ecc86f068da3a30dd21b5ec056c5`. The SSH host key SHA-256 is `6715245f0e7ceec6a1ceb87fd065dc1d009eff4f5704a179f7a3b9053d9746c2`.
 
+The Windows launcher reopened the migrated `debian-stock` machine in deterministic mode with the pristine recipe media still set aside. The guest read the ext4 marker and reported the same MAC and SSH host key, then halted. The harness verified that the pristine inputs were unchanged and removed its temporary files. The reopen transcript SHA-256 is `9904d18d9a51b0c162c9c831f6b70f7c428e6fdb287e5592fea2fd66592a513d`.
+
 All four recipes reached a real-time shell on serial and Telnet across these hosts. The three Phase 7 Debian disk images and the rebuilt candidates used the same root hash format and cost fields, `y` and `j9T`. The read-only comparison recorded those fields without retaining the hashes. Its SHA-256 is `86345beaa5d9c06bacd085e74f71dcb1ac5dcaec37b1a71097a46388ab1a5b1d`.
+
+Ubuntu WSL2 booted `debian-fast` in real time with Linux TAP and NAT provisioned inside an isolated router namespace. The guest used `192.168.247.2/24` and reached the controlled peer at `198.51.100.2` over a virtual uplink. The peer had only its local subnet route, so replies depended on masquerading. The guest halted and the harness removed its disk copy, NAT rules and namespaces. The serial transcript SHA-256 is `c809bfd207e086dabcd001105d7308b34c0eeeb761470409e43224d055b9affb`.
 
 ## Owner-dependent platforms
 
