@@ -4,11 +4,12 @@ The candidate was built from accepted production revision `1c3639fe31fb08123172a
 
 ## Clean builds and host bundles
 
-Exported the accepted revision to a disposable checkout and ran `make container` and `make -j3 images` through a fresh Docker 29.1.3 engine in Ubuntu WSL2. The engine used a new data directory with bridge, firewall and forwarding changes disabled. The clean build used empty input caches. Debian input retrieval used the pinned archive and its signed metadata. The builders applied their existing kernel, BusyBox and build-input checksum checks. Finished manifests and logs identify the exact toolchain image.
+Exported the accepted revision to a disposable checkout and ran `make container` and `make -j3 images` through a fresh Docker 29.1.3 engine in Ubuntu WSL2. The engine used a new data directory with bridge, firewall and forwarding changes disabled. The clean build used empty input caches. Debian input retrieval used the pinned archive and its signed metadata. The builders applied their existing kernel, BusyBox and build-input checksum checks. The toolchain image was `sha256:6370b9d9b8bbfc0f62fcedcbe4fac79ac1af2773ca69a176df0a48443134e480`.
 
 - SDx86-BIOS and all BusyBox production payloads reproduced Phase 7 byte for byte. The rebuilt BIOS SHA-256 is `0024377e978b6b7b2ac4a7114db3628e4937bb6307b14e71a35d62320198572a`.
 - The Debian disk hashes changed. All three installed-package manifests and the embedded GRUB boot regions matched Phase 7. The stock initramfs file list matched. Both tailored kernels and their configurations matched byte for byte. Independent read-only ext4 checks passed, and `/var/lib/dpkg/status` matched the packaged manifests: 183 packages for stock and 182 each for Debian and Debian Fast. The rebuilt disks retained the 900-second serial device allowance and 600-second login timeout.
 - Published the self-contained Windows and Linux x64 applications. Inspected all three first-party managed assemblies in each actual bundle and found embedded portable PDBs. Each bundle contained 177 entries. The three first-party DLL payloads differed from Phase 7, so the Phase 8 package tests use the new executables. Other embedded payloads matched.
+- All 85 managed checks passed under SDK 10.0.401 on native Windows and Ubuntu WSL2. Both runs also passed the configuration reference comparison and verified all five examples.
 
 ## Candidate binary checksums
 
@@ -26,10 +27,31 @@ Exported the accepted revision to a disposable checkout and ran `make container`
 
 The `artifacts/release/sd-x86-corresponding-source.tar` SHA-256 is `c29fd67571dfc00e484a39898c057ce6023c84fbfbda204efd7b0b0341d1459e`, also recorded in `SOURCE-SHA256SUMS`. An independent archive read verified all 412 recorded internal hashes, and all seven binary archives matched their outer checksums and packaged product manifests.
 
-The source archive includes 110 exact Debian source versions mapped to 551 installed binary and embedded-GRUB entries across the recipes. The package and source indexes were verified with their signed Release metadata and the authenticated Debian keyring from the clean build container. The archive contains the actual source files identified by the indexes, Debian packaging and patches, the pinned Linux and BusyBox source archives, the SD-x86 build checkout, generated kernel and BusyBox configurations, and the binary manifests. Debian copyright files were copied from the rebuilt disk filesystems and the GRUB notices from the exact build container. The host archives contain the runtime pack notices.
+The source archive includes 110 exact Debian source versions mapped to 551 installed binary and embedded-GRUB entries across the recipes. The package and source indexes were verified with their signed Release metadata and the authenticated Debian keyring from the clean build container. The archive contains the actual source files identified by the indexes, Debian packaging and patches, the pinned Linux and BusyBox source archives, the SD-x86 build checkout, generated kernel and BusyBox configurations, and the binary manifests. Debian copyright files were copied from the rebuilt disk filesystems. Verified that the rights notices resolve through the Debian documentation links for all 547 installed package entries. The embedded GRUB notices came from the exact build container. The host archives contain the .NET 10.0.12 runtime pack notices.
 
 The proposed delivery method is to make the full source and notice archive available alongside the matching binary archives, with its checksum and the same access as the binaries. The release owner still reviews the terms of the exact distributed components and approves the delivery. Nothing was posted as a public release. [Distribution guide](Distribution.md)
+
+## Deterministic exact-archive tests
+
+The Windows 25H2 build `26200.8037` and Ubuntu 24.04.5 under WSL2 ran the packaged executables from extracted copies outside the source tree. `--config-help` matched the generated reference with an empty `PATH` and no guest inputs. Both hosts authenticated and halted all four recipes using deterministic time. The Debian cases used BIOS boot with the NIC absent. The BusyBox cases used standalone direct Linux boot and a disconnected NE2000, with guest MAC readback. The Linux terminal replay confirmed that guest halt leaves the host console available and Ctrl+] exits it cleanly.
+
+| Recipe | Windows serial SHA-256 | Ubuntu WSL2 serial SHA-256 |
+|---|---|---|
+| `busybox` | `544858c0af31ed8c762531b5496c5fa8e291b30d337f813770918cf24aebee65` | `01d4b7433b83cf8198989bc943053ebccd20f20f603c8dad9bb11874e17fea52` |
+| `debian-stock` | `e681bd884f205e2fcb2fb5fffb4f41a818194248868c99791acfc5525c13face` | `6d841a1cb17b3ff3bc3d0dd4ca227ee1376422f14a24b183450701ec568fca6c` |
+| `debian` | `a8fd06f73703d5e91e08046ac8253a2d0de7122cd806feec47da6f0fb0d1f495` | `63fdcff6ae924c3762445088112e94b8fd9043393509057e05d7c62602fa77fa` |
+| `debian-fast` | `df4e4b55627e7e1ade51b04ea2d4c180ec4b053befd691bbdcb6fecca60ad54a` | `d4c18f6dd9b82519b2f8d0ccd16d350c847591aed4c0e0c9968c9647ca8d2ac1` |
+
+The Linux terminal transcript SHA-256 is `e423a4d5c5a8d5effb66979160dc6a6db50cfe42889ccca16c424e3dce162f70`. The test harness removed the temporary extracted packages and writable disks.
 
 ## Owner-dependent platforms
 
 The owner will provision and run the clean Windows and bare-metal Linux replays manually. [Clean-host instructions](Phase8OwnerReplay.md) use the candidate archives on an ordinary user account. Windows tests on this workstation are native, and Linux tests use WSL2. Those are separate from the two clean-host checks.
+
+The Windows default route remained on the active `Ethernet` adapter. The spare wired adapter was disconnected, and the existing dedicated TAP at `192.0.2.1/30` had forwarding and DHCP disabled and no bridge membership. Physical bridging was left untested. The native WinNAT query was denied in the ordinary session. An earlier elevated preflight identified a WSL2 ICS network that the provisioner treats as a conflict. Native WinNAT remains outside this candidate's test results. [Earlier Windows preflight and qualification](Networking.md#qualification-record)
+
+## Frozen source review
+
+Compared the release tree with the accepted revision and reviewed the boundaries exercised by this phase. `SDx86.Host` reads the saved configuration and manages files and host I/O. `SDx86.Machine` supplies the device bus and event timing. `Turtel.x86` remains an independent processor library. NASM builds the separately executed BIOS. The deterministic and real-time paths share the same processor and board implementations. The build, launcher, guest configuration and network provisioning code match the accepted source.
+
+The [source audit register](reviews/Consolidated-Source-Audit.md) remains the reference for targeted architectural coverage, including mixed x87 and processor fault ordering outside its corpus. The raw disk interface continues to assume a stable, trusted directory, and guest halt and host console exit are distinct operations. Phase 8 does not broaden the declared processor or platform scope.
