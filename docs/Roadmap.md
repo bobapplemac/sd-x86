@@ -145,7 +145,7 @@ Gate: verified documentation for actual commands and current scope.
 - [x] Verify attached TAP on Windows and WSL2, isolated Linux NAT, SSH in the passing combinations, disk locking, migration, persistence and guest halt. [Package replay evidence](Phase8Qualification.md#real-time-exact-archive-tests)
 - [x] Verify native Windows interactive login, guest halt and Ctrl+] after direct Linux boot. [Windows console evidence](Phase8Qualification.md#deterministic-exact-archive-tests)
 - [x] Correct the BusyBox BIOS console stall and verify Windows interactive login, halt and Ctrl+] in both clock modes. [Corrected package replay](Phase8Qualification.md#corrected-busybox-package-replay)
-- [ ] Close the real-time Windows `debian-fast` SSH password-authentication gap. [Observed limitations](Phase8Qualification.md#real-time-exact-archive-tests)
+- [x] Verify real-time password SSH on native Windows `debian-fast` with the exact candidate. [OpenSSH replay](Phase8Qualification.md#real-time-exact-archive-tests)
 - [x] Review frozen source against the accepted audit and record the remaining platform gaps and uncertainties. [Source review](Phase8Qualification.md#frozen-source-review)
 Gate: owner accepts exact revision/artifacts.
 
