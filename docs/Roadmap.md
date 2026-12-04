@@ -141,7 +141,8 @@ Gate: verified documentation for actual commands and current scope.
 - [x] Stage and check all seven local release-candidate archives and the matching source and notices. [Candidate evidence](Phase8Qualification.md)
 - [ ] Native Windows without WSL, Docker or TAP for offline operation. [Owner replay](Phase8OwnerReplay.md)
 - [ ] Native bare-metal Linux outside WSL2. [Owner replay](Phase8OwnerReplay.md)
-- [ ] Test exact packaged single-file binaries, all profiles, both clock modes, authentication, storage, supported networking, shutdown and persistence.
+- [x] Run all four recipes with the exact packaged single-file hosts in deterministic and real-time modes. Exercise both boot methods, all Ethernet hardware states and authenticated serial and Telnet. [Package replay evidence](Phase8Qualification.md)
+- [ ] Finish supported host networking, applicable SSH, shutdown and persistence checks on the exact packages. Record the untested combinations.
 - [ ] Final readability and correctness review; document untested combinations and residual uncertainties.
 Gate: owner accepts exact revision/artifacts.
 
