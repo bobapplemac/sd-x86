@@ -130,7 +130,7 @@ show_network() {
     else
         printf 'NAT uplink: %s\nHost address: %s\nGuest address: 192.168.247.2/24 (gateway 192.168.247.1)\n' "$uplink" "$nat_address"
     fi
-    printf 'Emulator option: --network tap:%s\n' "$tap"
+    printf 'Emulator options: --network tap:%s --acknowledge-exposure\n' "$tap"
 }
 
 if [[ -e $state ]]; then

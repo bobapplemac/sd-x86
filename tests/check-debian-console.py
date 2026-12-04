@@ -41,11 +41,11 @@ def guest_command(args):
         launcher = [args.app.resolve()] if args.app else [args.dotnet, args.cli]
         command = [*launcher, "--bios", args.bios, "--disk", args.copy, "--clock", args.clock]
         if args.tap_windows:
-            command += ["--network", "tap-windows:" + args.tap_windows]
+            command += ["--network", "tap-windows:" + args.tap_windows, "--acknowledge-exposure"]
         if args.mac_file:
             command += ["--mac-file", args.mac_file]
     if args.tap and not args.qemu:
-        command += ["--network", "tap:" + args.tap]
+        command += ["--network", "tap:" + args.tap, "--acknowledge-exposure"]
     return command
 
 
@@ -558,6 +558,7 @@ def main():
     network = parser.add_mutually_exclusive_group()
     network.add_argument("--tap", help="Linux TAP interface in a private network namespace")
     network.add_argument("--tap-windows", help="Dedicated TAP-Windows6 GUID with the isolated fixture subnet")
+    parser.add_argument("--acknowledge-exposure", action="store_true", help="Confirm the qualification TAP is isolated")
     parser.add_argument("--mac-file", type=Path, help="Check the guest MAC against this host machine identity file")
     parser.add_argument("--host-initiated-network", action="store_true",
                         help="Use host-originated ICMP and client sessions on Windows TAP")
@@ -597,6 +598,8 @@ def main():
     args = parser.parse_args()
     args.boot_timeout = args.boot_timeout or args.timeout or 5400
     args.auth_timeout = args.auth_timeout or args.timeout or 900
+    if (args.tap or args.tap_windows) and not args.acknowledge_exposure:
+        parser.error("TAP qualification requires --acknowledge-exposure after verifying isolation")
     if args.ssh and not (args.tap or args.tap_windows):
         parser.error("--ssh requires an isolated TAP")
     if args.telnet and (not args.public_login or not (args.tap or args.tap_windows)):

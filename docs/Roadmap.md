@@ -124,6 +124,7 @@ Qualification is complete for the tested Phase 5 configurations. Physical LAN br
 - [x] Bash/PowerShell launch scripts for the guest profiles; clear CLI help/diagnostics. [Packaged launch commands](QuickStart.md)
 - [x] Safe writable disk creation from pristine artifacts; graceful shutdown and host exit documentation. [Lifecycle qualification](Phase6Qualification.md)
 - [x] Test actual standalone executables outside the source tree with no SDK or optional network tools in the launch environment. [Platform coverage and limitations](Phase6Qualification.md)
+- [ ] Qualify recipe-independent `machine.conf`, both boot paths, legacy migration and independent NE2000 presence, identity and attachment. [Machine configuration](MachineConfiguration.md)
 Gate: new user extracts release and logs in using instructions alone.
 
 ## Phase 7 — Public documentation

@@ -23,8 +23,7 @@ internal sealed class LinuxTap : IRawEthernetDevice
 
     public static LinuxTap Open(string name)
     {
-        if (name.Length is 0 or >= InterfaceNameBytes || name.Any(character => character is '\0' or > '\x7f'))
-            throw new ArgumentException("Supply a Linux TAP interface name of at most 15 ASCII characters.");
+        ValidateName(name);
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
             throw new PlatformNotSupportedException("TAP attachment is implemented for Linux x64.");
         if (!NetworkInterface.GetAllNetworkInterfaces().Any(adapter => adapter.Name == name))
@@ -49,6 +48,13 @@ internal sealed class LinuxTap : IRawEthernetDevice
             handle.Dispose();
             throw;
         }
+    }
+
+    public static void ValidateName(string name)
+    {
+        if (name.Length is 0 or >= InterfaceNameBytes || name is "." or ".." ||
+            name.Any(character => character is <= ' ' or >= '\x7f' or '/' or ':'))
+            throw new ArgumentException("Supply a Linux TAP interface name of at most 15 ASCII characters without spaces, slashes or colons.");
     }
 
     public async ValueTask<int> ReadFrame(byte[] buffer, CancellationToken cancellation)

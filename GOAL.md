@@ -1,6 +1,6 @@
 # Current assignment — SD-x86 Phase 6 end-user tooling
 
-Add and qualify native launchers, named persistent machines, and packaged operating instructions from the Phase 5 baseline `86e3b6e`. Use existing BIOS and guest images and the current self-contained host executables. Carry forward the network lifecycle, exposure safeguards and qualification limits. Preserve the host CLI's architectural behavior, the earlier artifacts and qualification evidence, and user-owned disks. Final acceptance and release publication remain with the owner. [Phase 6 roadmap](docs/Roadmap.md#phase-6--end-user-tooling)
+Refine the native launchers and persistent machines from Phase 6 baseline `c28e5d0` before beginning Phase 7. Image recipes supply creation media. A saved machine uses the host's single `machine.conf` parser and its own boot files. Support BIOS and direct Linux boot, independent NE2000 presence and TAP attachment, and legacy migration with disk and identity preservation. Carry forward the host provisioning tools, deliberate exposure acknowledgement, serialized real-time qualification and scratch-disk cleanup. Preserve earlier artifacts and evidence. Final acceptance and release publication remain with the owner. [Phase 6 roadmap](docs/Roadmap.md#phase-6--end-user-tooling)
 
 ## Completed Phase 5 assignment
 

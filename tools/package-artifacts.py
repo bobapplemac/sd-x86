@@ -32,6 +32,7 @@ def package_files(target, expected):
     paths["Build.md"] = ROOT / "docs/Build.md"
     if target in HOST_SCRIPTS:
         paths["QuickStart.md"] = ROOT / "docs/QuickStart.md"
+        paths["MachineConfiguration.md"] = ROOT / "docs/MachineConfiguration.md"
         paths["Networking.md"] = ROOT / "docs/Networking.md"
         paths["GuestProfiles.md"] = ROOT / "docs/GuestProfiles.md"
         paths.update({name: ROOT / name for name in HOST_SCRIPTS[target]})

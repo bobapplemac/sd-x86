@@ -25,7 +25,7 @@ Run the commands from the repository root with GNU Make, Python 3.9 or newer and
 
 To package both host platforms, run `make publish-win publish-linux`, `make images` and `make package`. The `debian-fast` package is `artifacts/release/sd-x86-debian-fast.tar.gz`. Verify the archives against `artifacts/release/SHA256SUMS`. The packages are local release candidates for owner review. [Guest profiles](GuestProfiles.md)
 
-The Windows and Linux host archives include their native machine launcher, optional networking script, and the launch and networking guides. The BIOS and guest archives supply the images that the launcher uses as templates. [Extract and run the archives](QuickStart.md)
+The Windows and Linux host archives include the standalone executable, native launcher, optional network provisioning script, and the launch, machine configuration and networking guides. The BIOS and guest archives supply the templates for machine creation. A created machine boots from its own ROM and disk without the recipe files. [Extract and run the archives](QuickStart.md)
 
 ## Files and clean builds
 
@@ -36,16 +36,17 @@ The Windows and Linux host archives include their native machine launcher, optio
 
 ## Standalone execution
 
-The checked-in Release profiles produce self-contained x64 executables with embedded first-party managed PDBs. The .NET runtime uses JIT compilation and may extract bundled native libraries at startup. `DOTNET_BUNDLE_EXTRACT_BASE_DIR` selects a writable, user-private extraction directory. On Linux, use a supported glibc-based distribution with the .NET native dependencies, including the system C and C++ libraries, ICU and OpenSSL. To run offline, launch the executable directly with the chosen guest files. [Microsoft single-file deployment](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview) · [Linux native dependencies](https://learn.microsoft.com/en-us/dotnet/core/install/linux-debian#dependencies)
+The checked-in Release profiles produce self-contained x64 executables with embedded first-party managed PDBs. The .NET runtime uses JIT compilation and may extract bundled native libraries at startup. `DOTNET_BUNDLE_EXTRACT_BASE_DIR` selects a writable, user-private extraction directory. On Linux, use a supported glibc-based distribution with the .NET native dependencies, including the system C and C++ libraries, ICU and OpenSSL. The host reads `machine.conf` directly. Relative media paths are based on that file. The individual boot arguments below remain available for diagnostic and qualification use. [Machine configuration](MachineConfiguration.md) · [Microsoft single-file deployment](https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/overview) · [Linux native dependencies](https://learn.microsoft.com/en-us/dotnet/core/install/linux-debian#dependencies)
 
 ```sh
+./sd-x86 --config machines/lab1/machine.conf
 ./sd-x86 --kernel /path/to/bzImage --initrd /path/to/initramfs.cpio.gz --append 'console=ttyS0,115200 loglevel=4 panic=-1'
 ./sd-x86 --bios /path/to/sd-x86-bios.bin --disk /path/to/machines/debian.img
 ```
 
 Use `sd-x86.exe` on Windows. The BIOS, BusyBox and Debian test harnesses accept `--app` for standalone verification. [BIOS entry and boot path](Stage2Contracts.md#sdx86-bios-and-boot) · [Qualification scheduling](ValidationStrategy.md#scheduling-qualification-runs)
 
-For optional networking, use a dedicated host link and a separate MAC file for each machine. [Network setup and remote access](Networking.md)
+For optional networking, use a dedicated host link and store the machine's MAC in `machine.conf`. TAP launches require explicit acknowledgement. [Network setup and remote access](Networking.md)
 
 ## Container builds
 

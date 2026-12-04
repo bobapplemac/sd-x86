@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
 using SDx86.Host;
@@ -8,20 +7,26 @@ using Turtel.x86;
 
 if (args is ["--help"] || args.Length == 0)
 {
+    Console.WriteLine("sd-x86 --config machine.conf [--memory MIB] [--clock MODE] [--network BACKEND]");
+    Console.WriteLine("sd-x86 --inspect-config machine.conf");
+    Console.WriteLine("sd-x86 --create-machine DIRECTORY --bios rom.bin --disk TEMPLATE [--memory MIB] [--clock MODE]");
+    Console.WriteLine("sd-x86 --migrate-config machine.conf --bios rom.bin");
     Console.WriteLine("sd-x86 [--memory 256M] --kernel bzImage [--initrd rootfs.cpio.gz] [--append COMMAND_LINE]");
     Console.WriteLine("sd-x86 [--memory 256M] --bios rom.bin [--disk raw.img] [--network BACKEND]");
     Console.WriteLine("Network defaults to none. Use disconnected for an NE2000 without a host link.");
-    Console.WriteLine("Network backends are tap:INTERFACE on Linux and tap-windows:GUID on Windows.");
+    Console.WriteLine("TAP backends are tap:INTERFACE (Linux) and tap-windows:GUID (Windows). Both require --acknowledge-exposure.");
     Console.WriteLine("Use --mac 02:00:00:00:00:01 or --mac-file PATH with a NIC. A new MAC file requires --clock realtime.");
     Console.WriteLine("Use loopback:LOCAL_PORT:PEER_PORT for an isolated Ethernet peer on this host.");
-    Console.WriteLine("Use --clock deterministic (default) or --clock realtime.");
+    Console.WriteLine("Configured machines use their saved clock. Direct diagnostic arguments default to deterministic.");
     Console.WriteLine("Use --steps N to bound interpreter execution. Press Ctrl+] to exit an interactive console.");
     return 0;
 }
 
 try
 {
-    LaunchOptions options = ParseArguments(args);
+    if (MachineFiles.TryRun(args))
+        return 0;
+    LaunchOptions options = LaunchOptions.Parse(args);
     byte[] rom = options.Bios is null ? [] : File.ReadAllBytes(options.Bios);
     using RawDiskImage? disk = options.Disk is null ? null : RawDiskImage.Open(options.Disk);
     await using HostEthernet? ethernet = options.Network is "none" or "disconnected" ? null : HostEthernet.Open(options.Network);
@@ -43,70 +48,6 @@ catch (Exception error) when (error is ArgumentException or IOException or Inval
 {
     Console.Error.WriteLine($"sd-x86: {error.Message}");
     return 1;
-}
-
-static LaunchOptions ParseArguments(string[] args)
-{
-    int memory = BoardMemory.DefaultRamMiB;
-    string? kernel = null;
-    string? initrd = null;
-    string? bios = null;
-    string? disk = null;
-    string network = "none";
-    byte[]? mac = null;
-    string? macFile = null;
-    string commandLine = "console=ttyS0,115200";
-    ulong? steps = null;
-    bool realtime = false;
-    for (int i = 0; i < args.Length; i += 2)
-    {
-        string option = args[i];
-        if (i + 1 == args.Length)
-            throw new ArgumentException($"{option} requires a value.");
-        string value = args[i + 1];
-        switch (option)
-        {
-            case "--memory":
-                if (!int.TryParse(value.TrimEnd('M', 'm'), NumberStyles.None, CultureInfo.InvariantCulture, out memory) || memory < 1)
-                    throw new ArgumentException("Use a positive RAM size in MiB, such as 256M.");
-                break;
-            case "--kernel": kernel = value; break;
-            case "--initrd": initrd = value; break;
-            case "--bios": bios = value; break;
-            case "--disk": disk = value; break;
-            case "--network": network = value; break;
-            case "--mac": mac = MachineMac.Parse(value); break;
-            case "--mac-file": macFile = value; break;
-            case "--append": commandLine = value; break;
-            case "--clock":
-                realtime = value switch
-                {
-                    "deterministic" => false,
-                    "realtime" => true,
-                    _ => throw new ArgumentException("Use --clock deterministic or --clock realtime."),
-                };
-                break;
-            case "--steps":
-                if (!ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong maximum) || maximum == 0)
-                    throw new ArgumentException("The step limit must be a positive integer.");
-                steps = maximum;
-                break;
-            default:
-                throw new ArgumentException($"Unknown option {option}.");
-        }
-    }
-
-    if ((kernel is null) == (bios is null))
-        throw new ArgumentException("Choose exactly one of --kernel and --bios.");
-    if (initrd is not null && kernel is null)
-        throw new ArgumentException("--initrd requires --kernel.");
-    if (disk is not null && bios is null)
-        throw new ArgumentException("--disk requires --bios.");
-    if (mac is not null && macFile is not null)
-        throw new ArgumentException("Choose either --mac or --mac-file.");
-    if (network == "none" && (mac is not null || macFile is not null))
-        throw new ArgumentException("--mac and --mac-file require a NIC.");
-    return new LaunchOptions(memory, kernel, initrd, bios, disk, network, mac, macFile, commandLine, steps, realtime);
 }
 
 static async Task<int> RunSerialConsole(AtMachine machine, ulong? maximumSteps, HostEthernet? ethernet,
@@ -310,6 +251,3 @@ static byte[] EncodeKey(ConsoleKeyInfo key) => key.Key switch
     ConsoleKey.Delete => [27, 91, 51, 126],
     _ => key.KeyChar == 0 ? [] : Encoding.UTF8.GetBytes(key.KeyChar.ToString())
 };
-
-internal sealed record LaunchOptions(int MemoryMiB, string? Kernel, string? Initrd,
-    string? Bios, string? Disk, string Network, byte[]? Mac, string? MacFile, string CommandLine, ulong? Steps, bool Realtime);

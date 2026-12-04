@@ -33,14 +33,19 @@ internal static class MachineMac
         }
     }
 
-    private static byte[] Create(string path)
+    public static byte[] Generate()
     {
         byte[] address = RandomNumberGenerator.GetBytes(6);
         // Set the local bit and clear the group bit. Keep the historical fixture address reserved.
         address[0] = (byte)((address[0] & 0xfc) | 2);
         if (address.AsSpan().SequenceEqual<byte>([0x02, 0x53, 0x44, 0x58, 0x38, 0x36]))
             address[5] ^= 0x80;
+        return address;
+    }
 
+    private static byte[] Create(string path)
+    {
+        byte[] address = Generate();
         string temporary = Path.Combine(Path.GetDirectoryName(path)!, Path.GetRandomFileName());
         var stream = new FileStream(temporary, FileMode.CreateNew);
         try

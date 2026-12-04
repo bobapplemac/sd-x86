@@ -61,16 +61,20 @@ class Package:
         unpack(archives / ("sd-x86-win-x64.zip" if WINDOWS else "sd-x86-linux-x64.tar.gz"), root)
         unpack(archives / "sd-x86-bios.tar.gz", root / "artifacts/bios")
         unpack(archives / f"sd-x86-{profile}.tar.gz", root / f"artifacts/{profile}")
+        self.app = root / ("sd-x86.exe" if WINDOWS else "sd-x86")
+        self.rom = root / "artifacts/bios/sd-x86-bios.bin"
         self.template = root / f"artifacts/{profile}/disk.img"
         self.machine = root / "machines/lab1"
+        self.config = self.machine / "machine.conf"
         self.disk = self.machine / "disk.img"
 
     def option(self, name, value=None):
         flag = "-" + "".join(word.title() for word in name.split("-")) if WINDOWS else "--" + name
         return [flag] if value is None else [flag, value]
 
-    def launch(self, *args):
-        return subprocess.Popen([*self.command, *args], cwd=self.root.parent, env=self.env,
+    def launch(self, *args, standalone=False):
+        command = [self.app] if standalone else self.command
+        return subprocess.Popen([*command, *args], cwd=self.root.parent, env=self.env,
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
     def stop(self, proc):
@@ -83,8 +87,8 @@ class Package:
                 proc.kill()
         proc.wait(timeout=15)
 
-    def invoke(self, *args, expected=None, timeout=45):
-        with self.launch(*args) as proc:
+    def invoke(self, *args, expected=None, timeout=45, standalone=False):
+        with self.launch(*args, standalone=standalone) as proc:
             try:
                 output, _ = proc.communicate(timeout=timeout)
             finally:
@@ -97,13 +101,19 @@ class Package:
         return output
 
 
-def boot(package, args, serial_api, log, persist, host_timeout, network="none", saved_key=None):
+def saved_mac(config):
+    return next(line[4:] for line in config.read_text().splitlines() if line.startswith("mac="))
+
+
+def boot(package, args, serial_api, log, persist, host_timeout, network, saved_key=None, *, standalone=False, linux=False):
     password = b"turtel"
     busybox = package.profile == "busybox"
-    with package.launch("start", "lab1", *args) as proc, log.open("xb", buffering=0) as transcript:
+    start = ["--config", package.config] if standalone else ["start", "lab1"]
+    with package.launch(*start, *args, standalone=standalone) as proc, log.open("xb", buffering=0) as transcript:
         serial = serial_api["Serial"](proc, transcript, password, host_timeout or 300)
         try:
-            serial.await_text(b"SDx86-BIOS", host_timeout or 30)
+            if not linux:
+                serial.await_text(b"SDx86-BIOS", host_timeout or 30)
             serial.await_text(b" login:", host_timeout or 1800)
             serial.send(b"root")
             serial.await_text(b"Password:", host_timeout or 300)
@@ -115,9 +125,7 @@ def boot(package, args, serial_api, log, persist, host_timeout, network="none", 
             serial.authenticating = False
             serial.run('test "$(id -u)" = 0')
             if network != "none":
-                from guest_network import expected_guest_mac
-
-                mac = expected_guest_mac(package.machine / "machine.mac")
+                mac = saved_mac(package.config)
                 serial.run(f'test "$(cat /sys/class/net/eth0/address)" = {mac}')
                 if network == "host-only":
                     if saved_key is None:
@@ -127,6 +135,11 @@ def boot(package, args, serial_api, log, persist, host_timeout, network="none", 
                         output = serial.run("cat /etc/ssh/ssh_host_ed25519_key.pub")
                         if serial_api["public_key"](output).split()[1] != saved_key:
                             raise RuntimeError("The SSH host key changed across launcher starts")
+                elif network == "tap-check":
+                    from guest_telnet import check_telnet
+
+                    serial.run("ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
+                    check_telnet("192.0.2.2", password, host_timeout or 300)
                 elif network == "nat":
                     serial.run("ip link set eth0 up && ip addr add 192.168.247.2/24 dev eth0"
                                " && ip route add default via 192.168.247.1 && ping -c 2 -W 5 198.51.100.2")
@@ -159,7 +172,7 @@ def boot(package, args, serial_api, log, persist, host_timeout, network="none", 
     return saved_key
 
 
-def check_creation_race(package, template_hash, expected_config):
+def check_creation_race(package, template_hash, bios_hash):
     args = ["create", "race", *package.option("profile", package.profile)]
     with package.launch(*args) as first, package.launch(*args) as second:
         try:
@@ -171,9 +184,66 @@ def check_creation_race(package, template_hash, expected_config):
             raise RuntimeError(f"Expected one successful create and one refusal: {outputs!r}")
     machine = package.machine.parent / "race"
     assert checksum(machine / "disk.img") == template_hash
-    assert (machine / "machine.conf").read_text() == expected_config
+    assert checksum(machine / "bios.bin") == bios_hash
+    assert saved_mac(machine / "machine.conf") != saved_mac(package.config)
     assert not any(package.machine.parent.glob(".creating-*"))
     print("PASS concurrent creates left exactly one complete machine at the requested name", flush=True)
+
+
+def check_configuration(package, config):
+    invalid = package.machine / "invalid.conf"
+    cases = (
+        ("\n[boot]\n", "Repeated section"),
+        ("\nbackend=host-only\n", "selected boot method or Ethernet state"),
+        ("\nconnected=false\n", "Repeated setting"),
+        ("\nprofile=busybox\n", "Unknown setting"),
+        ("\nacknowledge-exposure=true\n", "Unknown setting"),
+    )
+    for addition, error in cases:
+        invalid.write_text(config + addition)
+        package.invoke("--inspect-config", invalid, expected=error.encode(), standalone=True)
+    for changed, error in (
+        (config.replace("connected=false", "connected=true"), "requires ethernet.present"),
+        (config.replace("method=bios", "method=linux"), "selected boot method"),
+        (config.replace("clock=realtime", "clock=host"), "Clock must be"),
+        (config.replace("memory=256", "memory=2048"), "Memory must be"),
+        (config.replace("disk=disk.img", "disk="), "boot.disk needs a value"),
+        (config.replace("present=false", "present=true").replace("connected=false", "connected=true"),
+         "ethernet.backend needs a value"),
+        (config.replace("present=false", "present=true").replace(
+            "connected=false", "connected=true\nbackend=tap-windows\ninterface=invalid"), "TAP-Windows adapter GUID"),
+    ):
+        invalid.write_text(changed)
+        package.invoke("--inspect-config", invalid, expected=error.encode(), standalone=True)
+    package.invoke("--config", package.config, "--disk", package.disk, standalone=True, expected=b"with --config")
+    backend = "tap-windows:11111111-2222-4333-8444-555555555555" if WINDOWS else "tap:missing"
+    package.invoke("--bios", package.rom, "--network", backend, standalone=True, expected=b"acknowledge-exposure")
+    package.invoke("--config", package.config, "--network", backend, standalone=True, expected=b"acknowledge-exposure")
+    print("PASS strict configuration and acknowledgement on both CLI entry paths", flush=True)
+
+
+def migrate(package, machine, profile, mac, bios_hash):
+    legacy = f"profile={profile}\nmemory=128\nclock=deterministic\n"
+    config = machine / "machine.conf"
+    config.write_bytes(legacy.encode())
+    old_mac = machine / "machine.mac"
+    if mac:
+        old_mac.write_text(mac + "\n")
+    disk = machine / "disk.img"
+    original = checksum(disk)
+    package.invoke("inspect", machine.name, expected=b"legacy machine")
+    package.invoke("migrate", machine.name)
+    assert checksum(disk) == original and checksum(machine / "bios.bin") == bios_hash
+    assert (machine / "machine.conf.phase6").read_bytes() == legacy.encode()
+    contents = config.read_text()
+    assert "memory=128\nclock=deterministic" in contents and "profile=" not in contents
+    assert "present=false" in contents and "connected=false" in contents
+    if mac:
+        assert saved_mac(config) == mac and old_mac.read_text().strip() == mac
+    else:
+        assert saved_mac(config) and not old_mac.exists()
+    package.invoke("migrate", machine.name, expected=b"expected a legacy")
+    print("PASS migration retained the disk bytes and converted settings and identity", flush=True)
 
 
 def terminal_exit(package, log, host_timeout):
@@ -246,15 +316,24 @@ def main():
     parser.add_argument("--realtime", action="store_true", help="Exercise the default interactive clock on the first boot")
     parser.add_argument("--reopen", action="store_true", help="Write a Debian marker, then check it on a second boot")
     network_options = parser.add_mutually_exclusive_group()
-    network_options.add_argument("--host-only", metavar="LINK", help="Exercise a prepared TAP and persistent SSH identity")
+    network_options.add_argument("--host-only", metavar="TAP", help="Exercise a prepared TAP and persistent Debian SSH identity")
     network_options.add_argument("--disconnected", action="store_true", help="Check the MAC with a NIC and no host backend")
-    network_options.add_argument("--nat", metavar="LINK", help="Check NAT in a lab with the controlled peer at 198.51.100.2")
+    network_options.add_argument("--nat", metavar="TAP", help="Check NAT in a lab with the controlled peer at 198.51.100.2")
+    network_options.add_argument("--tap-check", metavar="TAP", help="Check BusyBox Telnet on the isolated host-only TAP")
+    parser.add_argument("--acknowledge-exposure", action="store_true", help="Confirm the qualification TAP is isolated")
+    parser.add_argument("--direct-linux", action="store_true", help="Boot the packaged BusyBox kernel and initramfs directly")
+    parser.add_argument("--checks-only", action="store_true", help="Check machine files and the CLI without booting Linux")
     parser.add_argument("--terminal-exit", action="store_true", help="Exercise Linux BusyBox halt and Ctrl+] on a terminal")
     options = parser.parse_args()
     if options.reopen and options.profile == "busybox":
         parser.error("The BusyBox guest filesystem is in RAM")
     if options.host_only and not options.reopen:
         parser.error("Host-only qualification requires two Debian boots with --reopen")
+    tap = options.host_only or options.nat or options.tap_check
+    if tap and not options.acknowledge_exposure:
+        parser.error("Verify the TAP is isolated and pass --acknowledge-exposure")
+    if (options.tap_check or options.direct_linux) and options.profile != "busybox":
+        parser.error("The TAP Telnet check and direct Linux recipe use BusyBox")
     if options.terminal_exit and (WINDOWS or options.profile != "busybox"):
         parser.error("The terminal replay uses BusyBox on Linux")
     options.logs.mkdir(parents=True, exist_ok=True)
@@ -269,59 +348,94 @@ def main():
         assert template_before == manifest["disk.img"]
         package.invoke("create", "lab1", *package.option("profile", options.profile))
         assert checksum(package.disk) == template_before
-        config = package.machine / "machine.conf"
-        expected_config = f"profile={options.profile}\nmemory=256\nclock=realtime\n"
-        assert config.read_text() == expected_config
+        bios_hash = checksum(package.rom)
+        assert checksum(package.machine / "bios.bin") == bios_hash
+        config = package.config.read_text()
+        assert "memory=256\nclock=realtime" in config and "profile=" not in config
+        assert "present=false" in config and "connected=false" in config
+        mac = saved_mac(package.config)
+        assert int(mac[:2], 16) & 3 == 2
+        assert not (package.machine / "machine.mac").exists()
+        assert b"NE2000: absent" in package.invoke("inspect", "lab1")
         if options.profile == "busybox":
-            check_creation_race(package, template_before, expected_config)
-        assert options.profile.encode() in package.invoke("inspect", "lab1")
+            check_creation_race(package, template_before, bios_hash)
+            check_configuration(package, config)
+            old = package.machine.with_name("oldbox")
+            old.mkdir()
+            (old / "disk.img").write_bytes(b"legacy".ljust(512, b"\x00"))
+            migrate(package, old, "busybox", None, bios_hash)
         package.invoke("create", "lab1", *package.option("profile", options.profile), expected=b"cannot create")
         package.invoke("create", "../escape", *package.option("profile", options.profile), expected=b"machine name")
         package.invoke("start", "lab1", *package.option("memory", "2048"), expected=b"memory")
-        package.invoke("start", "lab1", *package.option("network", "bridged"), *package.option("link", "lab1"),
-                       expected=b"acknowledge")
-        package.invoke("start", "lab1", *package.option("clock", "deterministic"),
-                       *package.option("network", "disconnected"), expected=b"assign this machine its mac")
+        package.invoke("start", "lab1", *package.option("clock", "deterministic"), *package.option("memory", "64"),
+                       *package.option("network", "disconnected"), *package.option("steps", "10"))
+        assert package.config.read_text() == config
         assert checksum(package.disk) == template_before
+        if options.checks_only:
+            print("PASS machine-file checks; scratch data will be removed", flush=True)
+            return
 
         label = ("windows" if WINDOWS else "linux") + "-" + options.profile
         mode = "none"
-        if options.host_only:
-            mode = "host-only"
-            network = package.option("network", mode)
-            network += package.option("link", options.host_only)
-        elif options.nat:
-            mode = "nat"
-            network = package.option("network", mode) + package.option("link", options.nat)
-            network += package.option("acknowledge-exposure")
-        elif options.disconnected:
+        if options.disconnected or tap:
             mode = "disconnected"
-            network = package.option("network", mode)
-        else:
-            network = []
-        first = network if options.realtime or network else package.option("clock", "deterministic")
+            config = config.replace("present=false", "present=true")
+        network = []
+        if tap:
+            mode = "host-only" if options.host_only else "nat" if options.nat else "tap-check"
+            backend = "tap-windows" if WINDOWS else "tap"
+            config = config.replace("connected=false", f"connected=true\nbackend={backend}\ninterface={tap}")
+            network = ["--acknowledge-exposure"]
+        if options.direct_linux:
+            kernel = package.machine / "Linux kernel"
+            initramfs = package.machine / "BusyBox initramfs"
+            shutil.copyfile(package.template.with_name("bzImage"), kernel)
+            shutil.copyfile(package.template.with_name("initramfs.cpio.gz"), initramfs)
+            config = config.replace("method=bios\nrom=bios.bin\ndisk=disk.img",
+                                    f"method=linux\nkernel={kernel.name}\ninitramfs={initramfs.name}\n"
+                                    "command-line=console=ttyS0,115200 loglevel=4 panic=-1")
+        package.config.write_text(config)
+        if tap:
+            package.invoke("--config", package.config, "--steps", "1", standalone=True, expected=b"acknowledge-exposure")
+            package.invoke("start", "lab1", *package.option("steps", "1"), expected=b"acknowledge-exposure")
+            package.invoke("--config", package.config, "--steps", "1", "--network", "none", standalone=True)
+
+        # Save the original inputs under different names. Every boot must use the machine's own copies.
+        pristine_disk = package.template.rename(package.template.with_suffix(".pristine"))
+        pristine_rom = package.rom.rename(package.rom.with_suffix(".pristine"))
+        first = network.copy()
+        if not options.realtime:
+            first += ["--clock", "deterministic"]
+        standalone = options.direct_linux or bool(tap)
+        if not standalone and not options.realtime:
+            first = package.option("clock", "deterministic")
         saved_key = boot(package, first, serial_api, options.logs / f"{label}-first.log",
-                         "write" if options.reopen else None, options.host_timeout, mode)
-        if network:
-            mac = (package.machine / "machine.mac").read_bytes()
-            print(f"PASS {label} launcher {mode} login and MAC", flush=True)
-        else:
-            print(f"PASS {label} packaged offline login and guest shutdown", flush=True)
+                         "write" if options.reopen else None, options.host_timeout, mode,
+                         standalone=standalone, linux=options.direct_linux)
+        print(f"PASS {label} {'direct Linux' if options.direct_linux else 'BIOS'} {mode} login and halt", flush=True)
+        assert package.config.read_text() == config
         if options.reopen:
-            boot(package, network + package.option("clock", "deterministic"), serial_api,
+            (package.machine / "bios.bin").unlink()
+            pristine_rom.rename(package.rom)
+            migrate(package, package.machine, options.profile, mac, bios_hash)
+            package.rom.rename(pristine_rom)
+            config = package.config.read_text()
+            if mode != "none":
+                config = config.replace("present=false", "present=true")
+                if tap:
+                    config = config.replace("connected=false", f"connected=true\nbackend={backend}\ninterface={tap}")
+                package.config.write_text(config)
+            reopen = package.option("clock", "deterministic")
+            if tap:
+                reopen += package.option("acknowledge-exposure")
+            boot(package, reopen, serial_api,
                  options.logs / f"{label}-reopen.log", "read", options.host_timeout, mode, saved_key)
-            print(f"PASS {label} reopened the same writable disk and read back the marker", flush=True)
+            print(f"PASS {label} reopened the migrated disk with the same marker, MAC and applicable SSH identity", flush=True)
         if options.terminal_exit:
             terminal_exit(package, options.logs / f"{label}-terminal.log", options.host_timeout)
-        assert config.read_text() == expected_config
-        if network:
-            assert (package.machine / "machine.mac").read_bytes() == mac
-            identity = "MAC and SSH identity" if options.host_only else "MAC"
-            print(f"PASS {label} persisted the assigned {identity}", flush=True)
-        else:
-            assert not (package.machine / "machine.mac").exists()
-        assert checksum(package.template) == template_before
-        print(f"PASS {label} kept the pristine archive disk and saved settings", flush=True)
+        assert package.config.read_text() == config and saved_mac(package.config) == mac
+        assert checksum(pristine_disk) == template_before and checksum(pristine_rom) == bios_hash
+        print(f"PASS {label} booted without the recipe artifacts and kept the saved settings", flush=True)
     print("PASS disposable extracted package and test machine cleaned up", flush=True)
 
 

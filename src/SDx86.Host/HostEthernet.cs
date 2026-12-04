@@ -30,6 +30,9 @@ internal sealed class HostEthernet : IAsyncDisposable
 
     public Task<bool> FrameAvailable { get; private set; }
 
+    public static bool IsTap(string address) => address.StartsWith("tap:", StringComparison.Ordinal) ||
+        address.StartsWith("tap-windows:", StringComparison.Ordinal);
+
     public static HostEthernet Open(string address)
     {
         if (address.StartsWith("tap:", StringComparison.Ordinal) && OperatingSystem.IsLinux())

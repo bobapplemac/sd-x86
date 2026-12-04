@@ -1,37 +1,36 @@
 # SD-x86 networking and remote access
 
-The emulator defaults to `--network none`. The guest has no NIC and the host needs no TAP driver, network setup, elevation, WSL or Docker. `--network disconnected` installs the ISA NE2000 at port `0x300`, IRQ 5, without connecting it to a host backend. Both modes work with all four [official guest profiles](GuestProfiles.md).
+New machines have no NIC. The host needs no TAP driver, network setup, elevation, WSL or Docker. A disconnected ISA NE2000 occupies port `0x300`, IRQ 5, and exchanges no frames with the host. Use `[ethernet]` in [machine.conf](MachineConfiguration.md) or the temporary `--network disconnected` override to select it.
 
-## Choose a network mode
+## Choose the host link
 
 | Mode | Linux host | Windows host | Guest addressing |
 |---|---|---|---|
-| `none` | No TAP | No TAP | None |
-| `disconnected` | No TAP | No TAP | None required |
 | Host-only | TAP in a private Linux network namespace | Dedicated TAP-Windows6 with a static host address | `192.0.2.2/30` with no default gateway |
 | Bridged | TAP and a selected wired physical interface on a dedicated Linux bridge | TAP-Windows6 and a selected wired physical interface on Windows Network Bridge | Address assigned by the lab LAN, or its DHCP server for Debian |
 | NAT | IPv4 forwarding and a TAP with an SD-x86-owned nftables table | TAP-Windows6 and a native WinNAT instance where available | `192.168.247.2/24` with gateway `192.168.247.1` |
 
-The host scripts provision and inspect the links. The emulator attaches to the prepared link with `--network tap:INTERFACE` or `--network tap-windows:GUID`. These low-level options also accept manually prepared adapters. The operator is responsible for the isolation and exposure of manually configured links. This table lists available configuration paths. Check the [Phase 5 validation requirements](ValidationStrategy.md#phase-5-networking) before interpreting it as platform qualification.
+The host scripts provision and inspect those links. In `machine.conf`, an attached controller has `present=true`, `connected=true`, and either `backend=tap` with a Linux interface name or `backend=tap-windows` with the Windows GUID in `interface`. The emulator exchanges frames through the selected TAP. The host decides whether that TAP is isolated, bridged or routed, and the guest configures its own IP address and routes. The same TAP can be selected for one boot with `--network tap:INTERFACE` or `--network tap-windows:GUID`.
 
-Bridging and NAT setup require `--acknowledge-exposure` on Linux or `-AcknowledgeExposure` on Windows before any host configuration change. The public `root` / `turtel` login is for education. Telnet sends the password and session contents in cleartext. Change the password with `passwd` at the serial console before exposing a writable machine to a wider lab network. BusyBox saves changes in RAM, so a password change lasts for that boot. Keep `debian-fast` offline or on an isolated, trusted lab network. Its reduced kernel hardening lowers protection against guest compromise. [Debian-fast configuration and trade-offs](GuestProfiles.md#performance-first-debian-lab-profile)
+Bridging and NAT setup require `--acknowledge-exposure` on Linux or `-AcknowledgeExposure` on Windows before host configuration changes. Independently, every TAP launch requires `--acknowledge-exposure` on the executable's command line, including launches from a file and launches on a host-only TAP. Verify the actual topology before giving that acknowledgement. The Bash launcher accepts the same flag, and the PowerShell launcher accepts `-AcknowledgeExposure`. The public `root` / `turtel` login is for education. Telnet sends passwords and session contents in cleartext. Change the password with `passwd` at the serial console before exposing a writable machine to a wider lab network. BusyBox saves changes in RAM, so a password change lasts for that boot. Keep `debian-fast` offline or on an isolated, trusted lab network. [Debian-fast configuration and trade-offs](GuestProfiles.md#performance-first-debian-lab-profile)
 
 ## Machine MAC addresses and SSH host keys
 
-Use `--mac 02:00:00:00:00:01` for an explicit locally administered unicast address. Assign a distinct MAC to each machine sharing an Ethernet segment. For a persistent generated address, choose a separate `--mac-file` path beside each writable disk, such as `machines/lab1.mac`. The first real-time launch creates the file if it is missing. Later launches in both clock modes read the same file. Keep the file with the machine when moving it. Start independent machines from pristine disks and separate MAC files.
+Each created machine gets a locally administered unicast `mac` in `machine.conf`. Assign a distinct MAC to each machine sharing an Ethernet segment. Keep the configuration and disk together when moving the machine. An existing Debian disk stores its host key and reuses it after restart. Use real time for a new Debian disk's first boot with a NIC so it can generate its own Ed25519 key.
 
-Without either option the NIC retains the historical address `02:53:44:58:38:36` used by deterministic fixtures. An explicit address or saved MAC file also works in deterministic mode. Use real time for a Debian disk's first network-enabled boot to generate its unique Ed25519 host key. The guest stores the key on the disk and reuses it after restart. [Guest login and network services](GuestProfiles.md#login-and-networking)
+The direct diagnostic flags `--mac` and `--mac-file` remain available alongside `--bios` or `--kernel`. A diagnostic NIC with neither option uses the historical fixture address `02:53:44:58:38:36`. [Guest login and network services](GuestProfiles.md#login-and-networking)
 
 ## Linux host-only
 
 The Bash tool uses native `iproute2`, `flock`, and `/dev/net/tun`. Setup and teardown require root. Run the guest and network clients inside the named namespace, which contains only loopback and the dedicated TAP. Choose a short name that starts with a lowercase letter and has at most ten letters or digits.
 
+The launch commands below use the standalone executable from the host archive. From a source checkout, use `artifacts/linux-x64/sd-x86` or `artifacts/win-x64/sd-x86.exe` instead.
+
 ```sh
 sudo bash tools/network-linux.sh setup lab1 host-only
 sudo bash tools/network-linux.sh status lab1
 sudo ip netns exec sdx86-lab1 runuser -u "$(id -un)" -- \
-  artifacts/linux-x64/sd-x86 --bios artifacts/bios/sd-x86-bios.bin \
-  --disk machines/lab1.img --network tap:sxlab1 --mac-file machines/lab1.mac --clock realtime
+  ./sd-x86 --config machines/lab1/machine.conf --network tap:sxlab1 --acknowledge-exposure
 ```
 
 In the guest serial console, bring up Ethernet and assign its address. Run the clients in a second host terminal.
@@ -60,8 +59,7 @@ $tap = [guid]'<dedicated TAP GUID>'
 ./tools/network-windows.ps1 setup lab1 -Mode host-only -TapGuid $tap
 ./tools/network-windows.ps1 status lab1
 # Ordinary PowerShell for the guest
-./artifacts/win-x64/sd-x86.exe --bios artifacts/bios/sd-x86-bios.bin `
-  --disk machines/lab1.img --network "tap-windows:$tap" --mac-file machines/lab1.mac --clock realtime
+.\sd-x86.exe --config machines/lab1/machine.conf --network "tap-windows:$tap" --acknowledge-exposure
 ```
 
 Use the same guest-side `ip` commands as on Linux. Run `ping -S 192.0.2.1 192.0.2.2`, a Telnet client, or `ssh root@192.0.2.2` from the Windows host. After shutting down the guest, run `./tools/network-windows.ps1 teardown lab1` in elevated PowerShell. Review existing firewall policy if host-to-guest traffic works and traffic initiated by the guest does not. [Windows TAP qualification notes](DebianFixture.md#native-windows-tap)

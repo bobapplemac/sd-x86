@@ -41,9 +41,9 @@ Two independent builds after that change used the pinned Docker toolchain and ca
 
 ## Login and networking
 
-Use the [networking guide](Networking.md) to set up and inspect a dedicated host link, choose a persistent machine MAC, and review the exposure acknowledgement for bridged and NAT modes.
+Use the [networking guide](Networking.md) to set up and inspect a dedicated host link. The machine keeps its MAC in `machine.conf`. Every TAP launch requires explicit exposure acknowledgement, and bridged and NAT setup also require acknowledgement.
 
-The profiles use the public lab account `root` with password `turtel`. The BIOS boot command above leaves the machine offline. Attach a dedicated host-only adapter with `--network tap:INTERFACE` on Linux or `--network tap-windows:GUID` on Windows. Configure the guest interface with `ip link set eth0 up` and `ip addr add 192.0.2.2/30 dev eth0`. Use `telnet 192.0.2.2` on any profile or `ssh root@192.0.2.2` on a Debian profile. Telnet sends passwords and session contents in cleartext. Keep these public-credential images on an isolated lab network. External exposure would let any reachable party try the published root password, and `debian-fast` provides fewer defenses if guest software is compromised. Keep it offline or use a trusted, isolated lab network. [Linux TAP configuration](DebianFixture.md#linux-tap) · [Windows TAP configuration](DebianFixture.md#native-windows-tap)
+The profiles use the public lab account `root` with password `turtel`. The BIOS boot command above leaves the machine offline. Attach a dedicated host-only adapter with `--network tap:INTERFACE` on Linux or `--network tap-windows:GUID` on Windows, together with `--acknowledge-exposure`. Configure the guest interface with `ip link set eth0 up` and `ip addr add 192.0.2.2/30 dev eth0`. Use `telnet 192.0.2.2` on any profile or `ssh root@192.0.2.2` on a Debian profile. Telnet sends passwords and session contents in cleartext. Keep these public-credential images on an isolated lab network. External exposure would let any reachable party try the published root password, and `debian-fast` provides fewer defenses if guest software is compromised. Keep it offline or use a trusted, isolated lab network. [Host TAP setup](Networking.md)
 
 Each Debian disk creates an OpenSSH Ed25519 host key the first time it boots with Ethernet enabled. OpenSSH reuses that key on subsequent boots of the same disk. Start new machines from the pristine image to create separate identities. Clients need Ed25519 host-key support. OpenSSH still supports additional host keys through `HostKey` configuration. [OpenSSH key generation](https://manpages.debian.org/bookworm/openssh-client/ssh-keygen.1.en.html) · [OpenSSH host-key configuration](https://manpages.debian.org/bookworm/openssh-server/sshd_config.5.en.html#HostKey)
 
@@ -67,7 +67,7 @@ python3 tests/check-debian-console.py --app artifacts/linux-x64/sd-x86 \
   --bios artifacts/bios/sd-x86-bios.bin --disk artifacts/debian/disk.img \
   --copy .build/profile-checks/debian.img --log .build/profile-checks/debian.log \
   --startup-timeline .build/profile-checks/debian.jsonl --public-login \
-  --clock realtime --tap sdx86-tap --telnet --ssh --reboot-offline \
+  --clock realtime --tap sdx86-tap --acknowledge-exposure --telnet --ssh --reboot-offline \
   --expect-serial-device-timeout 900 --expect-login-timeout 600 \
   --measure-interactive --package "$HELLO_DEB"
 
@@ -78,7 +78,7 @@ python3 tests/check-stage1-fixture.py artifacts/busybox --app artifacts/linux-x6
 
 Select `artifacts/debian-stock/disk.img` to exercise the official kernel. For deterministic offline Debian, use `--clock deterministic` and omit `--tap`, `--telnet`, `--ssh` and `--reboot-offline`. For Windows, use `artifacts/win-x64/sd-x86.exe` and replace the Debian harness's `--tap sdx86-tap` with `--tap-windows GUID`. [Windows TAP configuration](DebianFixture.md#native-windows-tap)
 
-For BusyBox real-time acceptance, use `--clock realtime --timeout 600`. Run once offline, then in the private TAP namespace with `--network tap:sdx86-tap` to check authenticated Telnet. On Windows, use `--network tap-windows:GUID` for the TAP check. For the offline direct boot check, omit `--bios` and `--boot-disk`.
+For BusyBox real-time acceptance, use `--clock realtime --timeout 600`. Run once offline, then in the private TAP namespace with `--network tap:sdx86-tap --acknowledge-exposure` to check authenticated Telnet. On Windows, use `--network tap-windows:GUID` for the TAP check. For the offline direct boot check, omit `--bios` and `--boot-disk`.
 
 ## Tailored Debian kernel
 
