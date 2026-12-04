@@ -21,7 +21,7 @@ tar -xf ..\sd-x86-busybox.tar.gz -C artifacts/busybox
 
 At the login prompt, use `root` / `turtel`. Run `id` to confirm the shell and `test ! -e /sys/class/net/eth0 && echo OFFLINE` to confirm the machine has no guest Ethernet interface. Run `halt`. After `System halted`, press **Ctrl+]** and record `$LASTEXITCODE`.
 
-This replay checks the corrected recipe with a regular interactive console and keyboard. If login stalls, record the last visible prompt, whether your username echoed and whether Ctrl+] exited the executable. [Phase 8 console evidence](Phase8Qualification.md#deterministic-exact-archive-tests)
+This replay checks the corrected recipe with a regular interactive console and keyboard. If login stalls, record the last visible prompt, whether your username echoed and whether Ctrl+] exited the executable. [Corrected BusyBox console evidence](Phase8Qualification.md#corrected-busybox-package-replay)
 
 ## Bare-metal Linux x64
 
