@@ -15,6 +15,18 @@ The replay set `DOCKER_BUILDKIT=0`, `SDX86_DOCKER_FETCH_NETWORK=host` and `JOBS=
 
 For the correction, the tracked GRUB disk builder used Debian GRUB 2.06-13+deb12u2 and the original verified guest partition. The rebuilt disk matched the tested nohz-only control byte for byte. Its SHA-256 is `ad2df0d91d6b5ee6d7be7728d58235ec790e3118860cc8c9e1eb23fe3db46145`. The guest kernel, initramfs and every byte after the 1 MiB partition offset matched the original candidate. The other six binary archives retained their original checksums. Build output is in `nohz-candidate-build.log`.
 
+### Debian disk reproducibility
+
+Checked the Phase 7 and staged Phase 8 disk hashes against their product manifests. Copied each ext4 partition from its 1 MiB offset with `dd bs=1M skip=1 conv=sparse` and examined it without mounting. `dumpe2fs -h` reported the same filesystem UUID and different creation times, write times and directory hash seeds. `debugfs` 1.47.0 extracted the trees with `rdump` for comparison in disposable WSL2 storage. The comparison covered path names, types, modes, owners, symlink targets and regular-file hashes. Filesystem allocation, inode timestamps, hard-link identity and extended attributes were outside the file comparison.
+
+| Recipe | Compared paths | Paths with changed contents |
+|---|---:|---:|
+| `debian-stock` | 19,460 | 7 |
+| `debian` | 14,408 | 6 |
+| `debian-fast` | 14,408 | 6 |
+
+Each recipe changed two password records (`/etc/shadow` and its backup), the `ldconfig` auxiliary cache and the alternatives, bootstrap and dpkg build logs. The stock initramfs also changed bytes. Reading both gzip-compressed `newc` archives found 190 matching paths with the same contents, modes, owners, link counts and device numbers. Entry timestamps changed on 75 paths. The matching kernels, embedded GRUB regions and package manifests remain stronger reproducibility checks than the full Debian disk digest. The filesystem and initramfs comparison logs have SHA-256 `064d6c028a4aa7c2f971666f267b789b704a1c531702598a7e055426fbb6d933` and `12905b7b9202d7fa84cd80c2c996e98f67c21c5ea1c5044303616196b29ebe9d`.
+
 ## Corrected BusyBox package replay
 
 Native Windows extracted the corrected archive into temporary storage outside the checkout. The PowerShell launcher passed BIOS login, guest halt and Ctrl+] in deterministic mode. The self-contained executable launched the saved `machine.conf` directly and passed that same sequence in real time. The console SHA-256 values are `f1bca7ec7e4a5b5137bb276ae62665f5e89dd8ada54e6435bcbf894c2ce7e1da` for deterministic time and `30cf8e18944c2277c00349323b9e2a572f2e6b8c1514562e34306535a66a4552` for real time. The harness removed both temporary machines.
