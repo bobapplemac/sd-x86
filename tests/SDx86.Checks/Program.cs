@@ -137,6 +137,7 @@ if (args is ["--probe-linux", string detailedKernel, string detailedInitrd, stri
     (nameof(UartChecks.FifoTransmitInterruptTiming), UartChecks.FifoTransmitInterruptTiming),
     (nameof(UartChecks.ReceiveFifoAndTimeout), UartChecks.ReceiveFifoAndTimeout),
     (nameof(UartChecks.SerialLoopbackAndIrqRouting), UartChecks.SerialLoopbackAndIrqRouting),
+    (nameof(UartChecks.ReceiveTimeoutRoutesThroughIrq4), UartChecks.ReceiveTimeoutRoutesThroughIrq4),
     (nameof(AtaChecks.ResetIdentifyAndIrqAcknowledgment), AtaChecks.ResetIdentifyAndIrqAcknowledgment),
     (nameof(AtaChecks.SectorTransfersAndChsRollover), AtaChecks.SectorTransfersAndChsRollover),
     (nameof(AtaChecks.InvalidAddressAndHostFailure), AtaChecks.InvalidAddressAndHostFailure),

@@ -143,7 +143,8 @@ Gate: verified documentation for actual commands and current scope.
 - [ ] Native bare-metal Linux outside WSL2. [Owner replay](Phase8OwnerReplay.md)
 - [x] Run all four recipes with the exact packaged single-file hosts in deterministic and real-time modes. Exercise both boot methods, all Ethernet hardware states and authenticated serial and Telnet. [Package replay evidence](Phase8Qualification.md)
 - [x] Verify attached TAP on Windows and WSL2, isolated Linux NAT, SSH in the passing combinations, disk locking, migration, persistence and guest halt. [Package replay evidence](Phase8Qualification.md#real-time-exact-archive-tests)
-- [ ] Verify the full Windows interactive console sequence and close the real-time Windows `debian-fast` SSH gap. [Observed limitations](Phase8Qualification.md)
+- [x] Verify native Windows interactive login, guest halt and Ctrl+] after direct Linux boot. [Windows console evidence](Phase8Qualification.md#deterministic-exact-archive-tests)
+- [ ] Verify that sequence after Windows BIOS boot and close the real-time Windows `debian-fast` SSH gap. [Observed limitations](Phase8Qualification.md)
 - [x] Review frozen source against the accepted audit and record the remaining platform gaps and uncertainties. [Source review](Phase8Qualification.md#frozen-source-review)
 Gate: owner accepts exact revision/artifacts.
 

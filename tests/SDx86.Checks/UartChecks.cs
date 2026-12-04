@@ -135,6 +135,42 @@ internal static class UartChecks
         Require(!ports.Pic.InterruptPending, "Draining RBR and issuing EOI must remove the interrupt.");
     }
 
+    public static void ReceiveTimeoutRoutesThroughIrq4()
+    {
+        var machine = new AtMachine(ramMiB: 2, realtime: true);
+        AtPortBus ports = machine.Ports;
+        ports.Write(0x21, 1, 0xef); // Unmask master IRQ4.
+        ports.Write(0x3fb, 1, 0x83);
+        ports.Write(0x3f8, 1, 1);
+        ports.Write(0x3f9, 1, 0);
+        ports.Write(0x3fb, 1, 3); // 115200 baud, 8N1.
+        ports.Write(0x3fa, 1, 0xc1); // FIFO enabled, receive trigger 14.
+        ports.Write(0x3fc, 1, 8); // OUT2 routes COM1 to the PIC.
+        ports.Write(0x3f9, 1, 5); // Enable receive and line status interrupts.
+
+        ulong tick = 1000;
+        foreach (byte value in "root\r"u8)
+        {
+            tick += 40;
+            machine.SynchronizeClock(tick * AtMachine.TimeStampTicksPerClock);
+            ports.ReceiveSerialByte(value);
+            Require(!ports.Pic.InterruptPending, "Input below the trigger must wait for the FIFO timeout.");
+        }
+
+        const ulong receiveTimeout = 416; // Four 104-tick characters at this divisor.
+        Require(ports.NextWakeEvent == tick + receiveTimeout, "The board must expose the UART timeout as a wake deadline.");
+        machine.SynchronizeClock((tick + receiveTimeout - 1) * AtMachine.TimeStampTicksPerClock);
+        Require(!ports.Pic.InterruptPending, "Another character must restart the receive timeout.");
+        machine.SynchronizeClock((tick + receiveTimeout) * AtMachine.TimeStampTicksPerClock);
+        Require(ports.Pic.InterruptPending && ports.Pic.Acknowledge() == 0x0c,
+            "The receive timeout must reach the master PIC as IRQ4.");
+        Require(ports.Read(0x3fa, 1) == 0xcc, "IIR must report a FIFO timeout.");
+        foreach (byte expected in "root\r"u8)
+            Require(ports.Read(0x3f8, 1) == expected, "RBR must return the input in order.");
+        ports.Write(0x20, 1, 0x20);
+        Require(!ports.Pic.InterruptPending, "Draining the receive FIFO and issuing EOI must clear IRQ4.");
+    }
+
     private static Uart16550A ConfiguredUart()
     {
         var uart = new Uart16550A();
