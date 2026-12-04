@@ -13,7 +13,7 @@ import time
 import zipfile
 
 
-PROFILES = ("busybox", "debian-stock", "debian", "debian-fast")
+RECIPES = ("busybox", "debian-stock", "debian", "debian-fast")
 WINDOWS = os.name == "nt"
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,9 +43,9 @@ def checksum(path):
 
 
 class Package:
-    def __init__(self, root, archives, profile):
+    def __init__(self, root, archives, recipe):
         self.root = root
-        self.profile = profile
+        self.recipe = recipe
         self.env = os.environ.copy()
         if WINDOWS:
             system = Path(os.environ["SystemRoot"]) / "System32"
@@ -60,10 +60,10 @@ class Package:
 
         unpack(archives / ("sd-x86-win-x64.zip" if WINDOWS else "sd-x86-linux-x64.tar.gz"), root)
         unpack(archives / "sd-x86-bios.tar.gz", root / "artifacts/bios")
-        unpack(archives / f"sd-x86-{profile}.tar.gz", root / f"artifacts/{profile}")
+        unpack(archives / f"sd-x86-{recipe}.tar.gz", root / f"artifacts/{recipe}")
         self.app = root / ("sd-x86.exe" if WINDOWS else "sd-x86")
         self.rom = root / "artifacts/bios/sd-x86-bios.bin"
-        self.template = root / f"artifacts/{profile}/disk.img"
+        self.template = root / f"artifacts/{recipe}/disk.img"
         self.machine = root / "machines/lab1"
         self.config = self.machine / "machine.conf"
         self.disk = self.machine / "disk.img"
@@ -107,7 +107,7 @@ def saved_mac(config):
 
 def boot(package, args, serial_api, log, persist, host_timeout, network, saved_key=None, *, standalone=False, linux=False):
     password = b"turtel"
-    busybox = package.profile == "busybox"
+    busybox = package.recipe == "busybox"
     start = ["--config", package.config] if standalone else ["start", "lab1"]
     with package.launch(*start, *args, standalone=standalone) as proc, log.open("xb", buffering=0) as transcript:
         serial = serial_api["Serial"](proc, transcript, password, host_timeout or 300)
@@ -173,7 +173,7 @@ def boot(package, args, serial_api, log, persist, host_timeout, network, saved_k
 
 
 def check_creation_race(package, template_hash, bios_hash):
-    args = ["create", "race", *package.option("profile", package.profile)]
+    args = ["create", "race", *package.option("recipe", package.recipe)]
     with package.launch(*args) as first, package.launch(*args) as second:
         try:
             outputs = [process.communicate(timeout=60)[0] for process in (first, second)]
@@ -197,6 +197,7 @@ def check_configuration(package, config):
         ("\nbackend=host-only\n", "selected boot method or Ethernet state"),
         ("\nconnected=false\n", "Repeated setting"),
         ("\nprofile=busybox\n", "Unknown setting"),
+        ("\nrecipe=busybox\n", "Unknown setting"),
     )
     for addition, error in cases:
         invalid.write_text(config + addition)
@@ -218,8 +219,8 @@ def check_configuration(package, config):
     print("PASS strict configuration and rejection of conflicting boot arguments", flush=True)
 
 
-def migrate(package, machine, profile, mac, bios_hash):
-    legacy = f"profile={profile}\nmemory=128\nclock=deterministic\n"
+def migrate(package, machine, recipe, mac, bios_hash):
+    legacy = f"profile={recipe}\nmemory=128\nclock=deterministic\n"
     config = machine / "machine.conf"
     config.write_bytes(legacy.encode())
     old_mac = machine / "machine.mac"
@@ -306,7 +307,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, required=True)
     parser.add_argument("--logs", type=Path, required=True)
-    parser.add_argument("--profile", choices=PROFILES, required=True)
+    parser.add_argument("--recipe", choices=RECIPES, required=True)
     parser.add_argument("--host-timeout", type=serial_api["positive_seconds"], metavar="SECONDS",
                         help="Override each host-side wait for a guest response; defaults vary by stage")
     parser.add_argument("--realtime", action="store_true", help="Exercise the default interactive clock on the first boot")
@@ -320,26 +321,26 @@ def main():
     parser.add_argument("--checks-only", action="store_true", help="Check machine files and the CLI without booting Linux")
     parser.add_argument("--terminal-exit", action="store_true", help="Exercise Linux BusyBox halt and Ctrl+] on a terminal")
     options = parser.parse_args()
-    if options.reopen and options.profile == "busybox":
+    if options.reopen and options.recipe == "busybox":
         parser.error("The BusyBox guest filesystem is in RAM")
     if options.host_only and not options.reopen:
         parser.error("Host-only qualification requires two Debian boots with --reopen")
     tap = options.host_only or options.nat or options.tap_check
-    if (options.tap_check or options.direct_linux) and options.profile != "busybox":
+    if (options.tap_check or options.direct_linux) and options.recipe != "busybox":
         parser.error("The TAP Telnet check and direct Linux recipe use BusyBox")
-    if options.terminal_exit and (WINDOWS or options.profile != "busybox"):
+    if options.terminal_exit and (WINDOWS or options.recipe != "busybox"):
         parser.error("The terminal replay uses BusyBox on Linux")
     options.logs.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sdx86-launch check ") as temporary:
         root = Path(temporary).resolve() / "unpacked host"
         if root.is_relative_to(ROOT):
             raise RuntimeError("Choose a host temporary directory outside the repository")
-        package = Package(root, options.archives.resolve(), options.profile)
+        package = Package(root, options.archives.resolve(), options.recipe)
         template_before = checksum(package.template)
         manifest = dict((name, digest) for digest, name in
                         (line.split("  ", 1) for line in package.template.with_name("SHA256SUMS").read_text().splitlines()))
         assert template_before == manifest["disk.img"]
-        package.invoke("create", "lab1", *package.option("profile", options.profile))
+        package.invoke("create", "lab1", *package.option("recipe", options.recipe))
         assert checksum(package.disk) == template_before
         bios_hash = checksum(package.rom)
         assert checksum(package.machine / "bios.bin") == bios_hash
@@ -350,15 +351,16 @@ def main():
         assert int(mac[:2], 16) & 3 == 2
         assert not (package.machine / "machine.mac").exists()
         assert b"NE2000: absent" in package.invoke("inspect", "lab1")
-        if options.profile == "busybox":
+        if options.recipe == "busybox":
             check_creation_race(package, template_before, bios_hash)
             check_configuration(package, config)
             old = package.machine.with_name("oldbox")
             old.mkdir()
             (old / "disk.img").write_bytes(b"legacy".ljust(512, b"\x00"))
             migrate(package, old, "busybox", None, bios_hash)
-        package.invoke("create", "lab1", *package.option("profile", options.profile), expected=b"cannot create")
-        package.invoke("create", "../escape", *package.option("profile", options.profile), expected=b"machine name")
+        package.invoke("create", "lab1", *package.option("recipe", options.recipe), expected=b"cannot create")
+        package.invoke("create", "oldflag", *package.option("profile", options.recipe), expected=b"profile")
+        package.invoke("create", "../escape", *package.option("recipe", options.recipe), expected=b"machine name")
         package.invoke("start", "lab1", *package.option("memory", "2048"), expected=b"memory")
         package.invoke("start", "lab1", *package.option("clock", "deterministic"), *package.option("memory", "64"),
                        *package.option("network", "disconnected"), *package.option("steps", "10"))
@@ -368,7 +370,7 @@ def main():
             print("PASS machine-file checks; scratch data will be removed", flush=True)
             return
 
-        label = ("windows" if WINDOWS else "linux") + "-" + options.profile
+        label = ("windows" if WINDOWS else "linux") + "-" + options.recipe
         mode = "none"
         if options.disconnected or tap:
             mode = "disconnected"
@@ -405,7 +407,7 @@ def main():
         if options.reopen:
             (package.machine / "bios.bin").unlink()
             pristine_rom.rename(package.rom)
-            migrate(package, package.machine, options.profile, mac, bios_hash)
+            migrate(package, package.machine, options.recipe, mac, bios_hash)
             package.rom.rename(pristine_rom)
             config = package.config.read_text()
             if mode != "none":

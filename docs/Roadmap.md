@@ -11,7 +11,7 @@ Baseline: production `f6fd9c5d2060d22527d23e9d60794b1ef32ef63b`; reported handof
 - MIT original C#/.NET 10 functional i686 educational implementation; actual guest-executed NASM SDx86-BIOS.
 - Correctness, exceptional human readability, simplicity and educational value. No further optimization unless separately authorized; correct demonstrated defects.
 - Windows and Linux x64 first-class. Offline runtime needs no SDK/runtime installation, Docker, WSL, Make, TAP setup or elevation; normal OS libraries may be required.
-- Four guest profiles. `busybox` is minimal Linux/BusyBox. `debian-stock` uses the official Debian 12 i386 kernel with the supported timeout settings. `debian` is the recommended everyday Debian profile with a tailored kernel. `debian-fast` trades optional kernel hardening and facilities for performance in trusted educational labs. Keep the original unmodified-timeout fixture internally.
+- Four guest image recipes. `busybox` is minimal Linux/BusyBox. `debian-stock` uses the official Debian 12 i386 kernel with the supported timeout settings. `debian` is the recommended everyday Debian recipe with a tailored kernel. `debian-fast` trades optional kernel hardening and facilities for performance in trusted educational labs. Keep the original unmodified-timeout fixture internally.
 - Fixed educational credentials `root` / `turtel`; no mandatory SSH keys. Serial and Telnet on all profiles; SSH on Debian, BusyBox SSH optional. Unique SSH host keys per installed machine. New machines default offline. Document public credentials, unencrypted Telnet and reduced kernel hardening. Require acknowledgement before tools provision a bridge or NAT. Launch uses the saved attachment or the operator's explicit override.
 - GNU Make build frontend, default help. Docker canonical guest/BIOS build environment, no native Windows image-builder requirement. Native Bash and PowerShell launch/network scripts. No large binary blobs in Git; binary release artifacts permitted with upstream licensing and corresponding-source compliance.
 - Self-contained single-file host Release builds, embedded first-party managed PDBs. Preserve JIT, disable trimming/AOT/R2R initially. Native runtime extraction may occur.
@@ -84,14 +84,14 @@ artifacts/
 ```
 
 ## Phase 4 — Guest profiles
-- [x] Consolidate existing BusyBox and official-kernel Debian image builders, preserving provenance. [Profile builds](GuestProfiles.md#build-and-boot)
-- [x] Carry the stock profile's 900-second serial-device and 600-second console login allowances into the optimized `debian` profile. Revisit them only if subsequent operating evidence justifies a change. [Timeout settings](GuestProfiles.md#guest-timeouts-and-host-deadlines)
-- [x] Measure official non-PAE kernel independently. [Matched comparison](GuestProfiles.md#official-debian-kernel-comparison)
-- [x] Tailor optimized kernel to single CPU, minimal hardware, built-in required drivers; investigate no initramfs, compression, timer, memory, service startup, and expensive crypto initialization without weakening security. [Kernel configuration](GuestProfiles.md#tailored-debian-kernel) · [Initialization traces](GuestProfiles.md#kernel-initialization-diagnostics)
-- [x] Preserve Debian userspace/package manager, authentication and general-purpose operation. No source patches without owner authorization. [Package manifests and configuration](GuestProfiles.md#build-and-boot) · [Windows acceptance comparison](GuestProfiles.md#windows-real-time-comparison)
-- [x] Configure fixed credentials and remote access; verify boot offline in both clock modes. [Profile acceptance](GuestProfiles.md#profile-acceptance)
-- [x] Measure boot, login, shell, compile and memory against stock. No arbitrary speed threshold. [Windows results](GuestProfiles.md#windows-real-time-comparison) · [WSL2 results](GuestProfiles.md#wsl2-real-time-acceptance)
-Gate met on Windows x64 and Ubuntu WSL2 with three reproducible profiles on the Phase 3 machine. [Build and qualification evidence](GuestProfiles.md)
+- [x] Consolidate existing BusyBox and official-kernel Debian image builders, preserving provenance. [Profile builds](GuestRecipes.md#build-and-boot)
+- [x] Carry the stock profile's 900-second serial-device and 600-second console login allowances into the optimized `debian` profile. Revisit them only if subsequent operating evidence justifies a change. [Timeout settings](GuestRecipes.md#guest-timeouts-and-host-deadlines)
+- [x] Measure official non-PAE kernel independently. [Matched comparison](GuestRecipes.md#official-debian-kernel-comparison)
+- [x] Tailor optimized kernel to single CPU, minimal hardware, built-in required drivers; investigate no initramfs, compression, timer, memory, service startup, and expensive crypto initialization without weakening security. [Kernel configuration](GuestRecipes.md#tailored-debian-kernel) · [Initialization traces](GuestRecipes.md#kernel-initialization-diagnostics)
+- [x] Preserve Debian userspace/package manager, authentication and general-purpose operation. No source patches without owner authorization. [Package manifests and configuration](GuestRecipes.md#build-and-boot) · [Windows acceptance comparison](GuestRecipes.md#windows-real-time-comparison)
+- [x] Configure fixed credentials and remote access; verify boot offline in both clock modes. [Profile acceptance](GuestRecipes.md#recipe-acceptance)
+- [x] Measure boot, login, shell, compile and memory against stock. No arbitrary speed threshold. [Windows results](GuestRecipes.md#windows-real-time-comparison) · [WSL2 results](GuestRecipes.md#wsl2-real-time-acceptance)
+Gate met on Windows x64 and Ubuntu WSL2 with three reproducible profiles on the Phase 3 machine. [Build and qualification evidence](GuestRecipes.md)
 
 ## Phase 4 supplement — debian-fast
 
@@ -121,7 +121,7 @@ Gate: offline usage and supported network modes independently usable, no acciden
 Qualification is complete for the tested Phase 5 configurations. Physical LAN bridging, native Windows WinNAT traffic and bare-metal Linux remain outside the qualified matrix. Final acceptance remains with the owner.
 
 ## Phase 6 — End-user tooling
-- [x] Bash/PowerShell launch scripts for the guest profiles; clear CLI help/diagnostics. [Packaged launch commands](QuickStart.md)
+- [x] Bash/PowerShell launch scripts for the guest image recipes. clear CLI help/diagnostics. [Packaged launch commands](QuickStart.md)
 - [x] Safe writable disk creation from pristine artifacts; graceful shutdown and host exit documentation. [Lifecycle qualification](Phase6Qualification.md)
 - [x] Test actual standalone executables outside the source tree with no SDK or optional network tools in the launch environment. [Platform coverage and limitations](Phase6Qualification.md)
 - [x] Qualify recipe-independent `machine.conf`, both boot paths, legacy migration and independent NE2000 presence, identity and attachment. [Refinement evidence](Phase6MachineQualification.md)
@@ -135,7 +135,7 @@ Gate: new user extracts release and logs in using instructions alone.
 Gate: verified documentation for actual commands and current scope.
 
 ## Phase 8 — Final acceptance
-- [ ] Clean container rebuild of BIOS and all guest profiles.
+- [ ] Clean container rebuild of BIOS and all recipe images.
 - [ ] Native Windows without WSL/Docker/TAP for offline operation; native bare-metal Linux outside WSL2.
 - [ ] Test exact packaged single-file binaries, all profiles, both clock modes, authentication, storage, supported networking, shutdown and persistence.
 - [ ] Final readability and correctness review; document untested combinations and residual uncertainties.

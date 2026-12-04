@@ -12,20 +12,23 @@ Run the commands from the repository root with GNU Make, Python 3.9 or newer and
 | `make publish` | Publishes the native Windows or Linux x64 executable. |
 | `make publish-win` | Produces `artifacts/win-x64/sd-x86.exe`. |
 | `make publish-linux` | Produces `artifacts/linux-x64/sd-x86`. |
+| `make config-reference` | Prints the reference from a temporary native publication into `docs/machine.example.conf` and checks its examples. |
 | `make container` | Builds the pinned Linux toolchain image. |
 | `make bios` | Assembles `artifacts/bios/sd-x86-bios.bin`. |
 | `make busybox` | Builds `artifacts/busybox/disk.img` and the direct-boot kernel and initramfs. |
 | `make debian-stock` | Builds `artifacts/debian-stock/disk.img`. |
 | `make debian` | Builds `artifacts/debian/disk.img` with the tailored Linux kernel. |
 | `make debian-fast` | Builds `artifacts/debian-fast/disk.img` with the performance-first lab kernel. |
-| `make images` | Builds the BIOS and all four guest profiles. |
+| `make images` | Builds the BIOS and all four recipe images. |
 | `make all` | Tests, publishes for the native host and builds the images. |
 | `make package` | Validates and archives built products under `artifacts/release/`. |
 | `make clean` | Cleans this host's managed build and publish intermediates. |
 
-To package both host platforms, run `make publish-win publish-linux`, `make images` and `make package`. The `debian-fast` package is `artifacts/release/sd-x86-debian-fast.tar.gz`. Verify the archives against `artifacts/release/SHA256SUMS`. The packages are local release candidates for owner review. [Guest profiles](GuestProfiles.md)
+To package both host platforms, run `make publish-win publish-linux`, `make images` and `make package`. The `debian-fast` package is `artifacts/release/sd-x86-debian-fast.tar.gz`. Verify the archives against `artifacts/release/SHA256SUMS`. The packages are local release candidates for owner review. [Guest image recipes](GuestRecipes.md)
 
-The Windows and Linux host archives include the standalone executable, native launcher, optional network provisioning script, and the launch, machine configuration and networking guides. The BIOS and guest archives supply the templates for machine creation. A created machine boots from its own ROM and disk without the recipe files. [Extract and run the archives](QuickStart.md)
+The Windows and Linux host archives include the standalone executable, native launcher, optional network provisioning script, launch guides and generated `machine.example.conf`. The BIOS and guest archives supply the templates for machine creation. A created machine boots from its own ROM and disk without the recipe files. [Extract and run the archives](QuickStart.md)
+
+After editing configuration support or comments, run `make config-reference` and review the generated diff. `make test` compares the checked-in reference to `--config-help` and checks each documented example through the host parser with `--inspect-config`. Neither operation opens guest media or a TAP.
 
 ## Files and clean builds
 
@@ -54,7 +57,7 @@ The [Dockerfile](../tools/containers/Dockerfile) pins the Debian base by digest 
 
 - BIOS provenance includes NASM version, source hashes and the ROM checksum.
 - The BusyBox builder pins Linux 6.1.175 and BusyBox 1.36.1 by SHA-256 and uses a fixed build epoch. The outputs include both configs, the Linux config delta and compiler versions. Set `JOBS` in the environment to adjust compiler parallelism.
-- All Debian profiles use debootstrap signature verification against the same pinned Bookworm archive and record installed packages. `debian-stock` verifies the official 6.1.0-47-686-pae kernel package by SHA-256 and records the initramfs contents. `debian` and `debian-fast` build the pinned upstream Linux with checked-in configuration fragments and record the expanded configurations, deltas and compiler versions. Debian disk bytes may vary because the installed password salt and filesystem metadata are created during assembly. [Guest profile configuration](GuestProfiles.md)
+- All Debian recipes use debootstrap signature verification against the same pinned Bookworm archive and record installed packages. `debian-stock` verifies the official 6.1.0-47-686-pae kernel package by SHA-256 and records the initramfs contents. `debian` and `debian-fast` build the pinned upstream Linux with checked-in configuration fragments and record the expanded configurations, deltas and compiler versions. Debian disk bytes may vary because the installed password salt and filesystem metadata are created during assembly. [Guest image configuration](GuestRecipes.md)
 - The `debian-fast` builder verifies and extracts the pinned Debian amd64 LZ4 tool into its kernel build container. The cache retains the Debian package, and the kernel provenance records its SHA-256 and version. [Compression measurements](DebianFastResearch.md#controlled-configuration-trials)
 
 ## Qualification records

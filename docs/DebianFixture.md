@@ -86,7 +86,7 @@ Build from the verified Debian package inputs in the same private namespaces as 
 
 ```sh
 sudo unshare --mount --propagation private --net --uts --pid --fork --mount-proc -- \
-  bash tools/build-debian-disk.sh --profile debian-stock "$BOOTSTRAP" "$PACKAGE_TARBALL" \
+  bash tools/build-debian-disk.sh --recipe debian-stock "$BOOTSTRAP" "$PACKAGE_TARBALL" \
   "$KERNEL_DEB" "$GRUB_MODULES" "$GRUB_MKIMAGE" "$OUTPUT"
 ```
 

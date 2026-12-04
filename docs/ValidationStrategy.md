@@ -39,7 +39,7 @@ Cover `busybox`, `debian-stock`, `debian` and `debian-fast` in the [Phase 5 host
 
 ## Phase 6 launcher and lifecycle checks
 
-Run `tests/check-machine-launch.py --archives ARCHIVE_DIRECTORY --logs NEW_LOG_DIRECTORY --profile PROFILE` with native Windows Python or Linux Python. The harness extracts the host, BIOS and guest archives into a disposable directory outside the repository, launches the installed script from a different working directory, and removes its writable storage afterward. It restricts the child PATH to system directories and checks that `dotnet` is absent. Python is only needed by the test harness.
+Run `tests/check-machine-launch.py --archives ARCHIVE_DIRECTORY --logs NEW_LOG_DIRECTORY --recipe RECIPE` with native Windows Python or Linux Python. The harness extracts the host, BIOS and guest archives into a disposable directory outside the repository, launches the installed script from a different working directory, and removes its writable storage afterward. It restricts the child PATH to system directories and checks that `dotnet` is absent. Python is only needed by the test harness.
 
 Use `--realtime` for a default-clock boot, `--direct-linux` for a standalone direct BusyBox boot, and `--reopen` on Debian to migrate the machine and verify a marker on the same writable disk. The first boot also tries to open that disk from a second launcher and checks for refusal. Linux BusyBox supports `--terminal-exit` for a terminal replay that verifies the guest halt leaves the console open and Ctrl+] exits it cleanly. The ordinary pipe-based check waits for the guest halt and then closes the host, with a bounded process cleanup when needed.
 

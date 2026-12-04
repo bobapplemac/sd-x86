@@ -12,13 +12,13 @@ New machines have no NIC. The host needs no TAP driver, network setup, elevation
 
 The host scripts provision and inspect those links. In `machine.conf`, an attached controller has `present=true`, `connected=true`, and either `backend=tap` with a Linux interface name or `backend=tap-windows` with the Windows GUID in `interface`. The emulator exchanges frames through the selected TAP. The host decides whether that TAP is isolated, bridged or routed, and the guest configures its own IP address and routes. The same TAP can be selected for one boot with `--network tap:INTERFACE` or `--network tap-windows:GUID`.
 
-Bridging and NAT setup require `--acknowledge-exposure` on Linux or `-AcknowledgeExposure` on Windows before host configuration changes. A configured attachment connects on launch. The public `root` / `turtel` login is for education. Telnet sends passwords and session contents in cleartext. Change the password with `passwd` at the serial console before exposing a writable machine to a wider lab network. BusyBox saves changes in RAM, so a password change lasts for that boot. `debian-fast` has reduced kernel hardening and is intended for offline or isolated trusted operation. [Debian-fast configuration and trade-offs](GuestProfiles.md#performance-first-debian-lab-profile)
+Bridging and NAT setup require `--acknowledge-exposure` on Linux or `-AcknowledgeExposure` on Windows before host configuration changes. A configured attachment connects on launch. The public `root` / `turtel` login is for education. Telnet sends passwords and session contents in cleartext. Change the password with `passwd` at the serial console before exposing a writable machine to a wider lab network. BusyBox saves changes in RAM, so a password change lasts for that boot. `debian-fast` has reduced kernel hardening and is intended for offline or isolated trusted operation. [Debian-fast configuration and trade-offs](GuestRecipes.md#performance-first-debian-lab-recipe)
 
 ## Machine MAC addresses and SSH host keys
 
 Each created machine gets a locally administered unicast `mac` in `machine.conf`. Assign a distinct MAC to each machine sharing an Ethernet segment. Keep the configuration and disk together when moving the machine. An existing Debian disk stores its host key and reuses it after restart. Use real time for a new Debian disk's first boot with a NIC so it can generate its own Ed25519 key.
 
-The direct diagnostic flags `--mac` and `--mac-file` remain available alongside `--bios` or `--kernel`. A diagnostic NIC with neither option uses the historical fixture address `02:53:44:58:38:36`. [Guest login and network services](GuestProfiles.md#login-and-networking)
+The direct diagnostic flags `--mac` and `--mac-file` remain available alongside `--bios` or `--kernel`. A diagnostic NIC with neither option uses the historical fixture address `02:53:44:58:38:36`. [Guest login and network services](GuestRecipes.md#login-and-networking)
 
 ## Linux host-only
 
@@ -46,7 +46,7 @@ sudo ip netns exec sdx86-lab1 telnet 192.0.2.2
 sudo ip netns exec sdx86-lab1 runuser -u "$(id -un)" -- ssh root@192.0.2.2
 ```
 
-Serial and Telnet work on all profiles. The SSH command applies to Debian. Halt the guest and close the clients before `sudo bash tools/network-linux.sh teardown lab1`. [Linux TUN/TAP documentation](https://docs.kernel.org/networking/tuntap.html)
+Serial and Telnet work on all four recipe images. The SSH command applies to Debian. Halt the guest and close the clients before `sudo bash tools/network-linux.sh teardown lab1`. [Linux TUN/TAP documentation](https://docs.kernel.org/networking/tuntap.html)
 
 ## Windows host-only
 
@@ -98,7 +98,7 @@ sudo bash tools/network-linux.sh setup nat1 nat --uplink LAB_UPLINK --acknowledg
 
 Use the TAP argument and addressing printed at setup. In a default NAT setup, run `ip link set eth0 up`, `ip addr add 192.168.247.2/24 dev eth0`, then `ip route add default via 192.168.247.1` in Debian. Windows NAT can reuse a dedicated TAP already configured at `192.0.2.1/30`. In that case use `192.0.2.2/30` and gateway `192.0.2.1`. Test a permitted IPv4 address first, then configure an approved DNS server if name resolution is needed. To use a static address on a bridged LAN, substitute the LAN's approved address, prefix and gateway. [nftables NAT](https://wiki.nftables.org/wiki-nftables/index.php/Performing_Network_Address_Translation_%28NAT%29) · [WinNAT documentation](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/setup-nat-network)
 
-The accepted BusyBox image supports static addresses on the local subnet. Its guest tools lack a DHCP client and a route command. Use a Debian profile for the routed configuration above. Debian includes `systemd-networkd`. For an opt-in DHCP trial on a bridged lab LAN with a DHCP server, make a session-only configuration in the guest and start the service explicitly from serial. Offline boot retains the accepted configuration without a DHCP wait.
+The accepted BusyBox image supports static addresses on the local subnet. Its guest tools lack a DHCP client and a route command. Use a Debian guest for the routed configuration above. Debian includes `systemd-networkd`. For an opt-in DHCP trial on a bridged lab LAN with a DHCP server, make a session-only configuration in the guest and start the service explicitly from serial. Offline boot retains the accepted configuration without a DHCP wait.
 
 ```sh
 mkdir -p /run/systemd/network

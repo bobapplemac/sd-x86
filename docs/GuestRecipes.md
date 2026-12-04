@@ -1,4 +1,4 @@
-# Guest profiles and Phase 4 qualification
+# Guest image recipes and Phase 4 qualification
 
 Phase 4 builds on the accepted [Phase 3 workflow](Build.md) at `0cbe7af` and the existing [qualification records](QualificationMatrix.md). Run performance comparisons serially. Real-time acceptance uses one emulated guest per physical host, including across Windows and WSL2. [Validation scheduling](ValidationStrategy.md#scheduling-qualification-runs)
 
@@ -6,14 +6,14 @@ The original stock qualification disk, the historical 300/180-second derivative 
 
 ## Build and boot
 
-| Profile | Build target | Contents |
+| Recipe | Build target | Contents |
 |---|---|---|
 | `busybox` | `make busybox` | Linux 6.1.175 and BusyBox 1.36.1 in RAM, with serial and Telnet login. |
 | `debian-stock` | `make debian-stock` | Debian 12 i386 with the official 686 PAE kernel, ext4, GCC and apt/dpkg, with serial, Telnet and SSH login. |
 | `debian` | `make debian` | Recommended for everyday use. The same Debian userspace with Linux 6.1.175 configured for the SD-x86 motherboard. |
 | `debian-fast` | `make debian-fast` | Performance-first Linux 6.1.175 and Debian 12 for trusted lab use, with deliberately reduced kernel hardening. |
 
-`make images` builds all four guest disks and the BIOS. Copy `artifacts/PROFILE/disk.img` to a new writable disk for each machine. For example, run the commands below on Linux after building `debian-stock`. Use `artifacts/win-x64/sd-x86.exe` as the executable on Windows.
+`make images` builds all four guest disks and the BIOS. Copy `artifacts/RECIPE/disk.img` to a new writable disk for each machine. For example, run the commands below on Linux after building `debian-stock`. Use `artifacts/win-x64/sd-x86.exe` as the executable on Windows.
 
 For packaged use, the [native launcher](QuickStart.md) creates and reopens the writable copy and keeps the machine's settings and MAC with its disk.
 
@@ -24,11 +24,11 @@ artifacts/linux-x64/sd-x86 --bios artifacts/bios/sd-x86-bios.bin \
   --disk machines/debian-stock.img --clock realtime
 ```
 
-The BusyBox disk loads a RAM filesystem. Use `--kernel` and `--initrd` with its `bzImage` and `initramfs.cpio.gz` for optional direct boot. Files written to BusyBox during a session reside in RAM. The Debian profiles mount a writable ext4 root filesystem. Shut down a guest cleanly before closing the host executable or reusing the disk.
+The BusyBox disk loads a RAM filesystem. Use `--kernel` and `--initrd` with its `bzImage` and `initramfs.cpio.gz` for optional direct boot. Files written to BusyBox during a session reside in RAM. Debian guests mount a writable ext4 root filesystem. Shut down a guest cleanly before closing the host executable or reusing the disk.
 
 The [Bookworm i386 package reference](guest-profiles/debian-bookworm-packages.tsv) lists the 182 shared Debian packages and versions from the pinned 2026-11-23 snapshot. The `debian-stock` manifest adds `linux-image-6.1.0-47-686-pae-unsigned` version `6.1.170-3`. The packaged `installed-packages.txt` files carry the complete lists for each image. [Builder inputs and provenance](Build.md#container-builds)
 
-The first network-disabled BusyBox replay matched the kernel, configuration and license files. The initramfs and disk hashes differed. A comparison of the decompressed CPIO archives isolated the change to modification times on `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/inittab` and `/etc/rcS`. The profile builder now sets those times to the same `SOURCE_DATE_EPOCH` as the BusyBox executable and `/init`. [Initramfs builder](../tools/build-stage1-fixtures.sh)
+The first network-disabled BusyBox replay matched the kernel, configuration and license files. The initramfs and disk hashes differed. A comparison of the decompressed CPIO archives isolated the change to modification times on `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/inittab` and `/etc/rcS`. The recipe builder now sets those times to the same `SOURCE_DATE_EPOCH` as the BusyBox executable and `/init`. [Initramfs builder](../tools/build-stage1-fixtures.sh)
 
 Two independent builds after that change used the pinned Docker toolchain and cached archives with networking disabled. They matched byte for byte on the disk (`1fdc5da1efbc20e8e4659e734439e3f83feddbe1b63efabf98c292790c394d91`), kernel, initramfs (`b7270585f8eb2734fc4c245e6560151641021dd11dc19ccf7a3ac317450d23a9`), configuration and license files. Compared with the previous build, the kernel and the disk's first MiB match exactly, and the decompressed initramfs differs only in those five CPIO timestamp fields. The build log is `.build/phase4/busybox-normalized-rebuild.log`.
 
@@ -43,7 +43,7 @@ Two independent builds after that change used the pinned Docker toolchain and ca
 
 Use the [networking guide](Networking.md) to set up and inspect a dedicated host link. The machine keeps its MAC and TAP attachment in `machine.conf`. Bridge and NAT provisioning require exposure acknowledgement.
 
-The profiles use the public lab account `root` with password `turtel`. The BIOS boot command above leaves the machine offline. Attach a dedicated host-only adapter with `--network tap:INTERFACE` on Linux or `--network tap-windows:GUID` on Windows. Configure the guest interface with `ip link set eth0 up` and `ip addr add 192.0.2.2/30 dev eth0`. Use `telnet 192.0.2.2` on any profile or `ssh root@192.0.2.2` on a Debian profile. Telnet sends passwords and session contents in cleartext. Keep these public-credential images on an isolated lab network. External exposure would let any reachable party try the published root password, and `debian-fast` provides fewer defenses if guest software is compromised. Keep it offline or use a trusted, isolated lab network. [Host TAP setup](Networking.md)
+These guest images use the public lab account `root` with password `turtel`. The BIOS boot command above leaves the machine offline. Attach a dedicated host-only adapter with `--network tap:INTERFACE` on Linux or `--network tap-windows:GUID` on Windows. Configure the guest interface with `ip link set eth0 up` and `ip addr add 192.0.2.2/30 dev eth0`. Use `telnet 192.0.2.2` on any guest image or `ssh root@192.0.2.2` on a Debian guest. Telnet sends passwords and session contents in cleartext. Keep these public-credential images on an isolated lab network. External exposure would let any reachable party try the published root password, and `debian-fast` provides fewer defenses if guest software is compromised. Keep it offline or use a trusted, isolated lab network. [Host TAP setup](Networking.md)
 
 Each Debian disk creates an OpenSSH Ed25519 host key the first time it boots with Ethernet enabled. OpenSSH reuses that key on subsequent boots of the same disk. Start new machines from the pristine image to create separate identities. Clients need Ed25519 host-key support. OpenSSH still supports additional host keys through `HostKey` configuration. [OpenSSH key generation](https://manpages.debian.org/bookworm/openssh-client/ssh-keygen.1.en.html) · [OpenSSH host-key configuration](https://manpages.debian.org/bookworm/openssh-server/sshd_config.5.en.html#HostKey)
 
@@ -51,29 +51,29 @@ Use `--clock realtime` for the first network-enabled boot of a new disk. Fresh d
 
 ## Guest timeouts and host deadlines
 
-All Debian profiles give `dev-ttyS0.device` a `JobRunningTimeoutSec=900s` systemd drop-in and set `LOGIN_TIMEOUT=600` in `/etc/login.defs`. These guest settings allow time for device discovery and normal login on slower or busy hosts. Qualification records boot and login duration descriptively. Earlier qualification used separate unmodified and 300/180-second fixtures. [Stock fixture and timeout evidence](DebianFixture.md#debian-stock-profile)
+All Debian recipes configure `dev-ttyS0.device` with a `JobRunningTimeoutSec=900s` systemd drop-in and set `LOGIN_TIMEOUT=600` in `/etc/login.defs`. These guest settings allow time for device discovery and normal login on slower or busy hosts. Qualification records boot and login duration descriptively. Earlier qualification used separate unmodified and 300/180-second fixtures. [Stock fixture and timeout evidence](DebianFixture.md#debian-stock-profile)
 
 `tests/check-debian-console.py` has separate host-monotonic deadlines for boot (5,400 seconds), authentication (900 seconds per wait, including SSH key exchange), command response (1,800 seconds, including the SSH command and its exit status), and shutdown (1,800 seconds). Override them with `--boot-timeout`, `--auth-timeout`, `--command-timeout` and `--shutdown-timeout`. `--expect-serial-device-timeout 900 --expect-login-timeout 600` checks settings inside the guest. For a distribution image, use `--public-login` and a fresh `--copy` path. [Acceptance commands](DebianFixture.md#acceptance-checks)
 
 For a measured cold boot, select the published executable with `--app` and pass `--measure-interactive --startup-timeline NEW_LOG`. The harness measures the guest C build and, when `--package` supplies the pinned i386 `hello` package, times its installation and execution after the transfer to the guest. This keeps the serial transfer out of the package workload measurement. `--reboot` checks ext4 persistence after a new cold boot and checks the SSH host key when the first boot exercised SSH. Use `--reboot-offline` to include an offline boot after the initial TAP run on the same writable disk. [Acceptance harness](../tests/check-debian-console.py)
 
-### Reproduce the profile checks
+### Reproduce the recipe checks
 
 From the repository root, use fresh output names. On Linux, run the Debian command in the private TAP namespace with Paramiko 2.12 or later installed and `HELLO_DEB` pointing to the pinned package. [Private TAP setup](DebianFixture.md#linux-tap) · [Pinned package](DebianFixture.md#archive-inputs) · [Paramiko transport configuration](https://docs.paramiko.org/en/stable/api/client.html#paramiko.client.SSHClient.connect)
 
 ```sh
-mkdir -p .build/profile-checks
+mkdir -p .build/recipe-checks
 python3 tests/check-debian-console.py --app artifacts/linux-x64/sd-x86 \
   --bios artifacts/bios/sd-x86-bios.bin --disk artifacts/debian/disk.img \
-  --copy .build/profile-checks/debian.img --log .build/profile-checks/debian.log \
-  --startup-timeline .build/profile-checks/debian.jsonl --public-login \
+  --copy .build/recipe-checks/debian.img --log .build/recipe-checks/debian.log \
+  --startup-timeline .build/recipe-checks/debian.jsonl --public-login \
   --clock realtime --tap sdx86-tap --telnet --ssh --reboot-offline \
   --expect-serial-device-timeout 900 --expect-login-timeout 600 \
   --measure-interactive --package "$HELLO_DEB"
 
 python3 tests/check-stage1-fixture.py artifacts/busybox --app artifacts/linux-x64/sd-x86 \
   --bios artifacts/bios/sd-x86-bios.bin --boot-disk artifacts/busybox/disk.img \
-  --public-login --clock deterministic --log .build/profile-checks/busybox.log
+  --public-login --clock deterministic --log .build/recipe-checks/busybox.log
 ```
 
 Select `artifacts/debian-stock/disk.img` to exercise the official kernel. For deterministic offline Debian, use `--clock deterministic` and omit `--tap`, `--telnet`, `--ssh` and `--reboot-offline`. For Windows, use `artifacts/win-x64/sd-x86.exe` and replace the Debian harness's `--tap sdx86-tap` with `--tap-windows GUID`. [Windows TAP configuration](DebianFixture.md#native-windows-tap)
@@ -111,7 +111,7 @@ The stock kernel loaded its build-time X.509 signing certificate in this diagnos
 
 The diagnostic transcripts under `.build/phase4/` have SHA-256 `43252a5316c0dbf4a6ef1192f1909ef6ce90ba9a9c49bfbc06690b7f00871b48` for `debian-stock-win-deterministic-initcall.log` and `33df21eb980f55ccd4d82a0d85c852944be8ea655b1866cf4459aa8c3cb9776a` for `debian-win-deterministic-initcall.log`.
 
-## Performance-first Debian lab profile
+## Performance-first Debian lab recipe
 
 `debian-fast` builds the same pinned upstream Linux version from `i386_defconfig` with a separate fragment. GRUB loads its LZ4-compressed kernel, which mounts the ext4 root filesystem directly. The artifact includes the resolved configuration and its delta from the upstream default. Keep the accepted `debian` image for everyday use. [Kernel fragment](../tools/guest-config/debian-fast-kernel.config) · [Reconstruction and measurements](DebianFastResearch.md)
 
@@ -119,7 +119,7 @@ The lab configuration disables AppArmor and Yama, kernel auditing, hardened user
 
 The lab kernel also skips the kernel crypto API's startup self-tests. Userspace SSH and APT still use their normal cryptography and authentication. The shared Debian userspace, console password checking and SSH host-key generation use the existing profile mechanisms. [Linux security configuration](https://github.com/torvalds/linux/blob/v6.1/security/Kconfig) · [Debian archive authentication](https://manpages.debian.org/bookworm/apt/apt-secure.8.en.html)
 
-Built-in ISA ATA, ext4, serial, IPv4, IPv6 and optional ISA NE2000 remain available. This kernel omits packet filtering, VPN facilities provided by IPsec, and network filesystems. Those features and the additional kernel defenses are available through the existing Debian profiles.
+Built-in ISA ATA, ext4, serial, IPv4, IPv6 and optional ISA NE2000 remain available. This kernel omits packet filtering, VPN facilities provided by IPsec, and network filesystems. Those features and the additional kernel defenses are available in the other Debian recipes.
 
 The selected image passed authenticated serial, Telnet and password SSH checks on native Windows x64 and Ubuntu WSL2 in both clock modes. Each isolated TAP run was followed by an offline cold boot that checked disk persistence and retained the same SSH host identity. An offline Windows real-time test also verified the signed Bookworm index and installed and ran a Debian package through APT. The guest uses a 900-second serial-device allowance and a 600-second login allowance. [Selected-image qualification](DebianFastResearch.md#selected-image-qualification)
 
@@ -127,7 +127,7 @@ The selected image passed authenticated serial, Telnet and password SSH checks o
 
 The first comparison uses the two official i386 `6.1.170-3` kernel packages with the same Bookworm package inputs, guest timeout settings, RAM configuration, BIOS and published host executable. The Debian kernel flavors have configuration differences beyond paging. The comparison measures the effect of switching official flavors as shipped.
 
-The unsigned `6.1.0-47-686` package has SHA-256 `625458620accbbce334c0ed8d093c5e2cb3a3fac705208d6150f9d793c3551aa`. Its Debian snapshot file identifier is `ab3947392ed8092ed7ff8592826cb94cae5ca346`. The Bookworm security signing key `B0CAB9266E8C3929798B3EEEBDE6D2B9216EC7A8` verified the 2026-05-10 `InRelease`. Its SHA-256 entry authenticated the i386 package index, and that index authenticated the package. Use `tools/build-debian-disk.sh --profile debian-stock --kernel-variant official-686` with the package and a fresh output directory in the documented isolated build namespace. [Debian kernel package listing](https://packages.debian.org/bookworm/kernel/) · [Debian security snapshot](https://snapshot.debian.org/archive/debian-security/20260511T000000Z/dists/bookworm-security/) · [Historical PAE reference](DebianFixture.md#archive-inputs)
+The unsigned `6.1.0-47-686` package has SHA-256 `625458620accbbce334c0ed8d093c5e2cb3a3fac705208d6150f9d793c3551aa`. Its Debian snapshot file identifier is `ab3947392ed8092ed7ff8592826cb94cae5ca346`. The Bookworm security signing key `B0CAB9266E8C3929798B3EEEBDE6D2B9216EC7A8` verified the 2026-05-10 `InRelease`. Its SHA-256 entry authenticated the i386 package index, and that index authenticated the package. Use `tools/build-debian-disk.sh --recipe debian-stock --kernel-variant official-686` with the package and a fresh output directory in the documented isolated build namespace. [Debian kernel package listing](https://packages.debian.org/bookworm/kernel/) · [Debian security snapshot](https://snapshot.debian.org/archive/debian-security/20260511T000000Z/dists/bookworm-security/) · [Historical PAE reference](DebianFixture.md#archive-inputs)
 
 Run the [Debian acceptance harness](DebianFixture.md#acceptance-checks) with `--app`, `--clock deterministic`, `--measure-interactive`, and the 900/600 expected guest settings against a fresh copy of each disk. Use each disk's own build credential. The harness reports boot and authentication times, guest total and available memory, serial shell latency, and the host time for the same C compile and run.
 
@@ -146,7 +146,7 @@ Both serial logs show about 26 guest seconds between the early integrity initial
 
 The rebuilt stock image's Windows real-time boot reported `Problem loading in-kernel X.509 certificate (-110)` 60.076 guest seconds after starting to load the compiled-in certificates. It later loaded `scsi_common` and logged a module-verification taint under the official kernel's permissive signature policy. Historical Windows and WSL2 real-time traces report the same sequence. The deterministic official PAE comparison successfully loaded the certificate in 4.720 guest seconds. Linux's crypto API waits up to 60 seconds for an algorithm lookup, which is consistent with the observed timeout. The serial messages leave the exact timed-out lookup unconfirmed. [Historical Debian configuration](DebianFixture.md#turtel-real-time-configuration) · [Linux crypto lookup](https://github.com/torvalds/linux/blob/v6.1/crypto/api.c#L192-L220) · [Linux module signature policy](https://docs.kernel.org/6.1/admin-guide/module-signing.html#non-valid-signatures-and-unsigned-modules)
 
-## Profile acceptance
+## Recipe acceptance
 
 Native Windows x64 build `10.0.26200.0` and Ubuntu 24.04 under WSL2 kernel `6.18.54.1-microsoft-standard-WSL2` share this workstation. The published executable and BIOS bytes matched their artifact manifests. The production tree also matches the Phase 3 baseline. [Published artifacts and host setup](Build.md#standalone-execution)
 

@@ -2,7 +2,7 @@
 
 ## Unpack and boot
 
-Extract the host archive into a directory you own. It contains the standalone `sd-x86.exe` and native launcher `sd-x86.ps1` on Windows, or `sd-x86` and `sd-x86.sh` on Linux. Extract the BIOS archive into `artifacts/bios/` and a guest archive into `artifacts/PROFILE/` under that directory. For example, the Debian recipe disk should be `artifacts/debian/disk.img`.
+Extract the host archive into a directory you own. It contains the standalone `sd-x86.exe` and native launcher `sd-x86.ps1` on Windows, or `sd-x86` and `sd-x86.sh` on Linux. Extract the BIOS archive into `artifacts/bios/` and a guest archive into `artifacts/RECIPE/` under that directory. For example, the Debian recipe disk should be `artifacts/debian/disk.img`.
 
 | Recipe | Creates |
 |---|---|
@@ -12,12 +12,12 @@ Extract the host archive into a directory you own. It contains the standalone `s
 | `debian-fast` | Debian 12 with reduced kernel hardening for offline or isolated trusted labs. |
 
 ```powershell
-.\sd-x86.ps1 create mypc -Profile debian
+.\sd-x86.ps1 create mypc -Recipe debian
 .\sd-x86.ps1 start mypc
 ```
 
 ```sh
-./sd-x86.sh create mypc --profile debian
+./sd-x86.sh create mypc --recipe debian
 ./sd-x86.sh start mypc
 ```
 
@@ -37,7 +37,7 @@ Each new machine has its own `machines/mypc/machine.conf`, `bios.bin` and `disk.
 ./sd-x86 --config machines/mypc/machine.conf
 ```
 
-Offline launch uses the executable and the configured boot files. It needs no SDK, companion shell, container or network driver. On Linux use a supported glibc distribution. The [machine configuration guide](MachineConfiguration.md) shows the complete file format, direct Linux boot, temporary overrides and migration of an older machine. Build and cleanup commands preserve `machines/`. To retire a machine, halt it, close its emulator, inspect the reported disk path and deliberately remove that machine's directory.
+Offline launch uses the executable and the configured boot files. It needs no SDK, companion shell, container or network driver. On Linux use a supported glibc distribution. Run `./sd-x86 --config-help` or `.\sd-x86.exe --config-help` for the full file reference, also shipped as [`machine.example.conf`](machine.example.conf). The [machine configuration guide](MachineConfiguration.md) covers direct Linux boot, temporary overrides and migration of an older machine. Build and cleanup commands preserve `machines/`. To retire a machine, halt it, close its emulator, inspect the reported disk path and deliberately remove that machine's directory.
 
 ## Shut down and exit
 

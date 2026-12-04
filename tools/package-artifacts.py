@@ -33,11 +33,12 @@ def package_files(target, expected):
     if target in HOST_SCRIPTS:
         paths["QuickStart.md"] = ROOT / "docs/QuickStart.md"
         paths["MachineConfiguration.md"] = ROOT / "docs/MachineConfiguration.md"
+        paths["machine.example.conf"] = ROOT / "docs/machine.example.conf"
         paths["Networking.md"] = ROOT / "docs/Networking.md"
-        paths["GuestProfiles.md"] = ROOT / "docs/GuestProfiles.md"
+        paths["GuestRecipes.md"] = ROOT / "docs/GuestRecipes.md"
         paths.update({name: ROOT / name for name in HOST_SCRIPTS[target]})
     if target in GUEST_FILES and target != "bios":
-        paths["GuestProfiles.md"] = ROOT / "docs/GuestProfiles.md"
+        paths["GuestRecipes.md"] = ROOT / "docs/GuestRecipes.md"
     return paths
 
 

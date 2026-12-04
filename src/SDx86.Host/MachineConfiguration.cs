@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace SDx86.Host;
 
-internal static class MachineConfiguration
+internal static partial class MachineConfiguration
 {
     public static LaunchOptions Read(string path)
     {
@@ -21,7 +21,7 @@ internal static class MachineConfiguration
             if (line[0] == '[' && line[^1] == ']')
             {
                 section = line[1..^1];
-                if (section is not ("machine" or "boot" or "ethernet"))
+                if (!SettingHelp.Keys.Any(key => key.StartsWith(section + ".", StringComparison.Ordinal)))
                     throw new ArgumentException($"{path}:{lineNumber}: Unknown section [{section}].");
                 if (!sections.Add(section))
                     throw new ArgumentException($"{path}:{lineNumber}: Repeated section [{section}].");
@@ -32,9 +32,7 @@ internal static class MachineConfiguration
             if (equals < 1)
                 throw new ArgumentException($"{path}:{lineNumber}: Expected a section or key=value.");
             string key = $"{section}.{line[..equals].Trim()}";
-            if (key is not ("machine.memory" or "machine.clock" or "boot.method" or "boot.rom" or "boot.disk" or
-                "boot.kernel" or "boot.initramfs" or "boot.command-line" or "ethernet.present" or "ethernet.mac" or
-                "ethernet.connected" or "ethernet.backend" or "ethernet.interface"))
+            if (!SettingHelp.ContainsKey(key))
             {
                 if (section.Length == 0 && key == ".profile")
                     throw new ArgumentException($"{path}: This is a legacy machine. Use --migrate-config or the launcher's migrate command.");

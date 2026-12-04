@@ -185,7 +185,7 @@ def main():
     parser.add_argument("--qemu-data")
     parser.add_argument("--bios")
     parser.add_argument("--boot-disk", type=pathlib.Path, help="Cold boot from a disposable copy of this disk")
-    parser.add_argument("--public-login", action="store_true", help="Check the official BusyBox profile login")
+    parser.add_argument("--public-login", action="store_true", help="Check the official BusyBox image login")
     parser.add_argument("--network", help="Check disconnected NIC presence or Telnet on the specified isolated TAP")
     parser.add_argument("--mac-file", type=pathlib.Path, help="Check the guest MAC against this host machine identity file")
     launcher = parser.add_mutually_exclusive_group()
@@ -211,7 +211,7 @@ def main():
         parser.error("--measure-sleep requires a validation archive built with --with-sleep")
     if options.network and (not options.public_login or not (options.cli or options.app)
                             or (options.network != "disconnected" and not options.network.startswith(("tap:", "tap-windows:")))):
-        parser.error("--network requires the public profile and disconnected or a named isolated TAP backend")
+        parser.error("--network requires the public guest image and disconnected or a named isolated TAP backend")
     if options.mac_file and options.network in (None, "disconnected"):
         parser.error("--mac-file requires an isolated TAP")
     if options.boot_disk:

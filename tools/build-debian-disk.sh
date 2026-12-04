@@ -2,17 +2,17 @@
 # Run on Linux x64 in a private mount and network namespace.
 set -euo pipefail
 
-profile=
-if [[ ${1:-} == --profile ]]; then
+recipe=
+if [[ ${1:-} == --recipe ]]; then
     case ${2:-} in
         debian-stock|debian|debian-fast) ;;
-        *) echo "Expected --profile debian-stock, debian or debian-fast" >&2; exit 2 ;;
+        *) echo "Expected --recipe debian-stock, debian or debian-fast" >&2; exit 2 ;;
     esac
-    profile=$2
+    recipe=$2
     shift 2
 fi
 kernel_variant=official-pae
-if [[ $profile == debian || $profile == debian-fast ]]; then
+if [[ $recipe == debian || $recipe == debian-fast ]]; then
     kernel_variant=tailored
 elif [[ ${1:-} == --kernel-variant ]]; then
     if [[ ${2:-} != official-686 ]]; then
@@ -28,7 +28,7 @@ if [[ ${1:-} == --distribution ]]; then
     shift
 fi
 if (( $# != 6 )); then
-    echo "Usage $0 [--profile debian-stock|debian|debian-fast] [--kernel-variant official-686] [--distribution] DEBOOTSTRAP_SYSROOT PACKAGE_TARBALL KERNEL_DEB_OR_BUILD_DIRECTORY GRUB_MODULES GRUB_MKIMAGE OUTPUT_DIRECTORY" >&2
+    echo "Usage $0 [--recipe debian-stock|debian|debian-fast] [--kernel-variant official-686] [--distribution] DEBOOTSTRAP_SYSROOT PACKAGE_TARBALL KERNEL_DEB_OR_BUILD_DIRECTORY GRUB_MODULES GRUB_MKIMAGE OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 bootstrap=$(realpath -e -- "$1")
@@ -54,7 +54,7 @@ fi
 if [[ $kernel_variant == tailored ]]; then
     version=$(<"$kernel/kernel.release")
     suffix=-sdx86
-    if [[ $profile == debian-fast ]]; then
+    if [[ $recipe == debian-fast ]]; then
         suffix=-sdx86-fast
     fi
     if [[ ! $version =~ ^6\.1\.[0-9]+$suffix$ || ! -s $kernel/bzImage || ! -s $kernel/linux.config ]]; then
@@ -96,7 +96,7 @@ mkdir -p "$target/etc/ssh/sshd_config.d"
 if $distribution; then
     telnet_version=$(chroot "$target" dpkg-query -W -f='${Version}' inetutils-telnetd)
     if ! dpkg --compare-versions "$telnet_version" ge '2:2.4-2+deb12u3'; then
-        echo "The distribution profile requires the Bookworm Telnet security updates" >&2
+        echo "The distribution recipe requires the Bookworm Telnet security updates" >&2
         exit 2
     fi
     config=$(dirname -- "$builder")/guest-config
@@ -127,8 +127,8 @@ else
     } | chroot "$target" chpasswd
 fi
 systemctl --root="$target" enable serial-getty@ttyS0.service ssh.service
-if [[ -n $profile ]]; then
-    python3 "$(dirname -- "$builder")/debian_timeouts.py" "$target" "$profile"
+if [[ -n $recipe ]]; then
+    python3 "$(dirname -- "$builder")/debian_timeouts.py" "$target" "$recipe"
 fi
 
 mount -t proc proc "$target/proc"

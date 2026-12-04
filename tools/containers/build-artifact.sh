@@ -22,7 +22,7 @@ case $1 in
         sha256sum src/SDx86-BIOS/* >> /out/provenance.txt
         ;;
     busybox)
-        DOWNLOAD_CACHE=/cache bash tools/build-stage1-fixtures.sh --profile busybox /tmp/busybox-build
+        DOWNLOAD_CACHE=/cache bash tools/build-stage1-fixtures.sh --recipe busybox /tmp/busybox-build
         cp /tmp/busybox-build/{bzImage,linux.config,busybox.config,linux-config.delta} /out/
         cp /tmp/busybox-build/rootfs.cpio.gz /out/initramfs.cpio.gz
         cp /tmp/busybox-build/fixture-provenance.txt /out/provenance.txt
@@ -90,7 +90,7 @@ case $1 in
         if [[ $1 != debian-stock ]]; then
             input=/out
         fi
-        DEBIAN_MIRROR=$DEBIAN_SNAPSHOT bash tools/build-debian-disk.sh --profile "$1" --distribution \
+        DEBIAN_MIRROR=$DEBIAN_SNAPSHOT bash tools/build-debian-disk.sh --recipe "$1" --distribution \
             / "/cache/$packages" "$input" /usr/lib/grub/i386-pc \
             /usr/bin/grub-mkimage /tmp/debian-build
         cp /tmp/debian-build/bookworm-i386.img /out/disk.img

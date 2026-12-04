@@ -1,6 +1,8 @@
 # Machine configuration
 
-Launch a machine with `sd-x86 --config PATH`; on Windows use `sd-x86.exe`. Use `--inspect-config PATH` to see the resolved boot paths and Ethernet settings. The executable reads the file directly. A package's native launcher can find the file by machine name.
+Launch a machine with `sd-x86 --config PATH`. On Windows use `sd-x86.exe`. Use `--inspect-config PATH` to see the resolved boot paths and Ethernet settings. The executable reads the file directly. A package's native launcher can find the file by machine name.
+
+Run `sd-x86 --config-help` to print the complete commented reference and exit. It requires only the standalone executable and its normal system libraries. The same reference is shipped as [`machine.example.conf`](machine.example.conf). Maintainers regenerate it with `make config-reference`.
 
 ## BIOS boot
 

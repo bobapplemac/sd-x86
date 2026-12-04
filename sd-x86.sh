@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
     cat <<'EOF'
 Usage:
-  ./sd-x86.sh create NAME --profile PROFILE [--memory MIB] [--clock MODE]
+  ./sd-x86.sh create NAME --recipe RECIPE [--memory MIB] [--clock MODE]
   ./sd-x86.sh inspect NAME
   ./sd-x86.sh migrate NAME
   ./sd-x86.sh start NAME [--memory MIB] [--clock MODE] [--steps N]
@@ -26,17 +26,17 @@ case $action in create|inspect|migrate|start) ;; *) fail 'Use create, inspect, m
 [[ $name =~ ^[a-z][a-z0-9-]{0,31}$ ]] || fail 'Use a machine name of 1–32 lowercase letters, digits or hyphens, starting with a letter.'
 case $name in con|prn|aux|nul|com[1-9]|lpt[1-9]) fail 'Choose a name that is usable on both Windows and Linux.' ;; esac
 
-profile=''
+recipe=''
 options=()
 while (($#)); do
     option=$1
     shift
     case $action:$option in
-        create:--profile|create:--memory|create:--clock|start:--memory|start:--clock|start:--network|start:--steps) ;;
+        create:--recipe|create:--memory|create:--clock|start:--memory|start:--clock|start:--network|start:--steps) ;;
         *) fail "$option is not an option for $action." ;;
     esac
     (($#)) && [[ -n $1 && $1 != --* ]] || fail "$option requires a value."
-    if [[ $option == --profile ]]; then profile=$1; else options+=("$option" "$1"); fi
+    if [[ $option == --recipe ]]; then recipe=$1; else options+=("$option" "$1"); fi
     shift
 done
 
@@ -52,8 +52,8 @@ emulator=$root/sd-x86
 
 case $action in
     create)
-        case $profile in busybox|debian-stock|debian|debian-fast) ;; *) fail 'Choose an image recipe with --profile.' ;; esac
-        exec "$emulator" --create-machine "$machine" --bios "$bios" --disk "$root/artifacts/$profile/disk.img" "${options[@]}" ;;
+        case $recipe in busybox|debian-stock|debian|debian-fast) ;; *) fail 'Choose an image recipe with --recipe.' ;; esac
+        exec "$emulator" --create-machine "$machine" --bios "$bios" --disk "$root/artifacts/$recipe/disk.img" "${options[@]}" ;;
     inspect) exec "$emulator" --inspect-config "$config" ;;
     migrate) exec "$emulator" --migrate-config "$config" --bios "$bios" ;;
     start) exec "$emulator" --config "$config" "${options[@]}" ;;

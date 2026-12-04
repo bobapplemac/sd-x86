@@ -551,7 +551,7 @@ def main():
                         help="Retain the writable guest disk at this new path; otherwise use a temporary copy")
     credentials = parser.add_mutually_exclusive_group(required=True)
     credentials.add_argument("--key", type=Path, help="Read the private qualification fixture credential")
-    credentials.add_argument("--public-login", action="store_true", help="Use the official guest profile's public login")
+    credentials.add_argument("--public-login", action="store_true", help="Use the official guest image's public login")
     parser.add_argument("--log", required=True, type=Path)
     parser.add_argument("--startup-timeline", type=Path,
                         help="Write host receipt times for selected startup markers to a new JSONL file")
@@ -600,11 +600,11 @@ def main():
     if args.ssh and not (args.tap or args.tap_windows):
         parser.error("--ssh requires an isolated TAP")
     if args.telnet and (not args.public_login or not (args.tap or args.tap_windows)):
-        parser.error("--telnet requires a public guest profile and an isolated TAP")
+        parser.error("--telnet requires a public guest image and an isolated TAP")
     if args.host_initiated_network and not args.tap_windows:
         parser.error("--host-initiated-network requires --tap-windows")
     if args.reboot_offline and (not args.public_login or not (args.tap or args.tap_windows)):
-        parser.error("--reboot-offline requires a public guest profile and an isolated TAP on the first boot")
+        parser.error("--reboot-offline requires a public guest image and an isolated TAP on the first boot")
     if args.tap_windows and (args.qemu or os.name != "nt"):
         parser.error("--tap-windows requires the native Windows CLI")
     if args.mac_file and (args.qemu or not (args.tap or args.tap_windows)):

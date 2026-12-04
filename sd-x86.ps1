@@ -2,7 +2,7 @@
 param(
     [Parameter(Position=0)][ValidateSet('create', 'inspect', 'migrate', 'start')][string]$Action,
     [Parameter(Position=1)][string]$Name,
-    [ValidateSet('busybox', 'debian-stock', 'debian', 'debian-fast')][string]$Profile,
+    [ValidateSet('busybox', 'debian-stock', 'debian', 'debian-fast')][string]$Recipe,
     [string]$Memory,
     [string]$Clock,
     [string]$Network,
@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 if ($Help -or !$Action) {
     @'
 Usage:
-  .\sd-x86.ps1 create NAME -Profile PROFILE [-Memory MIB] [-Clock MODE]
+  .\sd-x86.ps1 create NAME -Recipe RECIPE [-Memory MIB] [-Clock MODE]
   .\sd-x86.ps1 inspect NAME
   .\sd-x86.ps1 migrate NAME
   .\sd-x86.ps1 start NAME [-Memory MIB] [-Clock MODE] [-Steps N]
@@ -31,7 +31,7 @@ if ($Name -cnotmatch '^[a-z][a-z0-9-]{0,31}$') {
     throw 'Use a machine name of 1 to 32 lowercase letters, digits or hyphens, starting with a letter.'
 }
 if ($Name -cmatch '^(con|prn|aux|nul|com[1-9]|lpt[1-9])$') { throw 'Choose a name that is usable on both Windows and Linux.' }
-if ($Action -ne 'create' -and $PSBoundParameters.ContainsKey('Profile')) { throw '-Profile applies only to create.' }
+if ($Action -ne 'create' -and $PSBoundParameters.ContainsKey('Recipe')) { throw '-Recipe applies only to create.' }
 if ($Action -ne 'start' -and ($PSBoundParameters.Keys -match '^(Network|Steps)$')) {
     throw 'Network and steps apply only to start.'
 }
@@ -55,8 +55,8 @@ if (!(Test-Path -LiteralPath $emulator -PathType Leaf)) { throw 'Missing executa
 
 switch ($Action) {
     create {
-        if (!$Profile) { throw 'Choose an image recipe with -Profile.' }
-        $template = Join-Path $PSScriptRoot "artifacts/$($Profile.ToLowerInvariant())/disk.img"
+        if (!$Recipe) { throw 'Choose an image recipe with -Recipe.' }
+        $template = Join-Path $PSScriptRoot "artifacts/$($Recipe.ToLowerInvariant())/disk.img"
         $arguments = @('--create-machine', $machine, '--bios', $bios, '--disk', $template)
     }
     inspect { $arguments = @('--inspect-config', $config) }

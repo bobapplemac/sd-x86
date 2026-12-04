@@ -8,6 +8,7 @@ using Turtel.x86;
 if (args is ["--help"] || args.Length == 0)
 {
     Console.WriteLine("sd-x86 --config machine.conf [--memory MIB] [--clock MODE] [--network BACKEND]");
+    Console.WriteLine("sd-x86 --config-help (print the commented machine.conf reference)");
     Console.WriteLine("sd-x86 --inspect-config machine.conf");
     Console.WriteLine("sd-x86 --create-machine DIRECTORY --bios rom.bin --disk TEMPLATE [--memory MIB] [--clock MODE]");
     Console.WriteLine("sd-x86 --migrate-config machine.conf --bios rom.bin");
@@ -19,6 +20,12 @@ if (args is ["--help"] || args.Length == 0)
     Console.WriteLine("Use loopback:LOCAL_PORT:PEER_PORT for an isolated Ethernet peer on this host.");
     Console.WriteLine("Configured machines use their saved clock. Direct diagnostic arguments default to deterministic.");
     Console.WriteLine("Use --steps N to bound interpreter execution. Press Ctrl+] to exit an interactive console.");
+    return 0;
+}
+
+if (args is ["--config-help"])
+{
+    MachineConfiguration.WriteReference(Console.Out);
     return 0;
 }
 
