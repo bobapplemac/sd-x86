@@ -1,0 +1,42 @@
+# Phase 8 clean-host replay
+
+Use the Phase 8 archives from `artifacts/release` and check their hashes against the supplied `SHA256SUMS`. Extract the host archive into an empty directory you own outside any source checkout. These checks use the BusyBox recipe and do not need an installed SDK or TAP driver. Keep the network disconnected in `machine.conf`.
+
+## Windows x64 without WSL, Docker or TAP
+
+Use an ordinary, unelevated PowerShell session. Start beside the three archives and verify the hashes of the Windows host ZIP, the BIOS archive and the BusyBox archive. Record the Windows version and whether `Get-Command dotnet,docker` returns either program. Record the Windows optional-feature state or the system setup that establishes WSL is absent, and confirm the machine has no TAP driver installed.
+
+```powershell
+Get-FileHash .\sd-x86-win-x64.zip, .\sd-x86-bios.tar.gz, .\sd-x86-busybox.tar.gz
+Expand-Archive -LiteralPath .\sd-x86-win-x64.zip -DestinationPath .\sdx86-check
+Set-Location .\sdx86-check
+New-Item -ItemType Directory -Path artifacts/bios,artifacts/busybox | Out-Null
+tar -xf ..\sd-x86-bios.tar.gz -C artifacts/bios
+tar -xf ..\sd-x86-busybox.tar.gz -C artifacts/busybox
+.\sd-x86.exe --config-help
+.\sd-x86.ps1 create p8clean -Recipe busybox
+.\sd-x86.ps1 inspect p8clean
+.\sd-x86.exe --config machines/p8clean/machine.conf
+```
+
+At the login prompt, use `root` / `turtel`. Run `id` to confirm the shell and `test ! -e /sys/class/net/eth0 && echo OFFLINE` to confirm the machine has no guest Ethernet interface. Run `halt`. After `System halted`, press **Ctrl+]** and record `$LASTEXITCODE`.
+
+## Bare-metal Linux x64
+
+Use a supported glibc-based distribution. Record `uname -smr`, `/etc/os-release`, the physical host context and the result of `systemd-detect-virt` if available. Use a regular user account.
+
+```sh
+sha256sum sd-x86-linux-x64.tar.gz sd-x86-bios.tar.gz sd-x86-busybox.tar.gz
+mkdir sdx86-check
+tar -xf sd-x86-linux-x64.tar.gz -C sdx86-check
+cd sdx86-check
+mkdir -p artifacts/bios artifacts/busybox
+tar -xf ../sd-x86-bios.tar.gz -C artifacts/bios
+tar -xf ../sd-x86-busybox.tar.gz -C artifacts/busybox
+./sd-x86 --config-help
+./sd-x86.sh create p8clean --recipe busybox
+./sd-x86.sh inspect p8clean
+./sd-x86 --config machines/p8clean/machine.conf
+```
+
+Run the same login, offline check and halt commands as on Windows. Press **Ctrl+]** after `System halted` and record the host exit status with `echo $?`. Record the archive hashes, console outcome and any unexpected error. Retain the disposable machine for a second test or remove its directory after closing the host. Run one real-time guest at a time on the physical host.

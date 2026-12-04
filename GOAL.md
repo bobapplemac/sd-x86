@@ -1,4 +1,8 @@
-# Current assignment — SD-x86 Phase 7 public documentation
+# Current assignment — SD-x86 Phase 8 final acceptance
+
+Verify the accepted Phase 7 revision `1c3639fe31fb08123172a9fd5eff6341b3880c08` through clean builds, exact-package acceptance and preparation of release and corresponding-source materials. Freeze production behavior and established interfaces. Preserve historical evidence and record owner-dependent platform checks. The owner retains final source acceptance and publication. [Phase 8 roadmap](docs/Roadmap.md#phase-8--final-acceptance)
+
+## Completed Phase 7 public documentation
 
 Complete the public guides against the packaged launchers and the Phase 6 evidence. Use guest image recipe terminology, document `--config-help` and publish the generated example with the host packages. Record source and notice requirements for later release review. Preserve qualification evidence, and leave the Phase 8 acceptance and formal release decisions to the owner. [Phase 7 roadmap](docs/Roadmap.md#phase-7--public-documentation)
 

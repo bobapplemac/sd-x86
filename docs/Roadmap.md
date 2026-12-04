@@ -137,8 +137,10 @@ Gate: verified documentation for actual commands and current scope.
 [Phase 7 validation and archive replay](Phase7Documentation.md)
 
 ## Phase 8 — Final acceptance
-- [ ] Clean container rebuild of BIOS and all recipe images.
-- [ ] Native Windows without WSL/Docker/TAP for offline operation; native bare-metal Linux outside WSL2.
+- [x] Clean container rebuild of BIOS and all recipe images. [Build comparison](Phase8Qualification.md#clean-builds-and-host-bundles)
+- [x] Stage and check all seven local release-candidate archives and the matching source and notices. [Candidate evidence](Phase8Qualification.md)
+- [ ] Native Windows without WSL, Docker or TAP for offline operation. [Owner replay](Phase8OwnerReplay.md)
+- [ ] Native bare-metal Linux outside WSL2. [Owner replay](Phase8OwnerReplay.md)
 - [ ] Test exact packaged single-file binaries, all profiles, both clock modes, authentication, storage, supported networking, shutdown and persistence.
 - [ ] Final readability and correctness review; document untested combinations and residual uncertainties.
 Gate: owner accepts exact revision/artifacts.
