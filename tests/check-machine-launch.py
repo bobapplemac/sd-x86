@@ -129,7 +129,11 @@ def boot(package, args, serial_api, log, persist, host_timeout, network, saved_k
                 serial.run(f'test "$(cat /sys/class/net/eth0/address)" = {mac}')
                 if network == "host-only":
                     if saved_key is None:
-                        serial.run("ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0")
+                        from guest_telnet import check_telnet
+
+                        serial.run("ip link set eth0 up && ip addr add 192.0.2.2/30 dev eth0"
+                                   " && systemctl start sdx86-telnet.socket")
+                        check_telnet("192.0.2.2", password, host_timeout or 300)
                         saved_key = serial_api["check_ssh_password"](serial, password, host_timeout or 900)
                     else:
                         output = serial.run("cat /etc/ssh/ssh_host_ed25519_key.pub")
@@ -313,7 +317,7 @@ def main():
     parser.add_argument("--realtime", action="store_true", help="Exercise the default interactive clock on the first boot")
     parser.add_argument("--reopen", action="store_true", help="Write a Debian marker, then check it on a second boot")
     network_options = parser.add_mutually_exclusive_group()
-    network_options.add_argument("--host-only", metavar="TAP", help="Exercise a prepared TAP and persistent Debian SSH identity")
+    network_options.add_argument("--host-only", metavar="TAP", help="Check Debian Telnet and persistent SSH identity on a prepared TAP")
     network_options.add_argument("--disconnected", action="store_true", help="Check the MAC with a NIC and no host backend")
     network_options.add_argument("--nat", metavar="TAP", help="Check NAT in a lab with the controlled peer at 198.51.100.2")
     network_options.add_argument("--tap-check", metavar="TAP", help="Check BusyBox Telnet on the isolated host-only TAP")

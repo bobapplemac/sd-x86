@@ -6,6 +6,8 @@ The candidate was built from accepted production revision `1c3639fe31fb08123172a
 
 Exported the accepted revision to a disposable checkout and ran `make container` and `make -j3 images` through a fresh Docker 29.1.3 engine in Ubuntu WSL2. The engine used a new data directory with bridge, firewall and forwarding changes disabled. The clean build used empty input caches. Debian input retrieval used the pinned archive and its signed metadata. The builders applied their existing kernel, BusyBox and build-input checksum checks. The toolchain image was `sha256:6370b9d9b8bbfc0f62fcedcbe4fac79ac1af2773ca69a176df0a48443134e480`.
 
+The replay set `DOCKER_BUILDKIT=0`, `SDX86_DOCKER_FETCH_NETWORK=host` and `JOBS=8`. `DOCKER` selected the isolated engine. Build output is preserved in `container.log` and `images.log`. [Documented build workflow](Build.md)
+
 - SDx86-BIOS and all BusyBox production payloads reproduced Phase 7 byte for byte. The rebuilt BIOS SHA-256 is `0024377e978b6b7b2ac4a7114db3628e4937bb6307b14e71a35d62320198572a`.
 - The Debian disk hashes changed. All three installed-package manifests and the embedded GRUB boot regions matched Phase 7. The stock initramfs file list matched. Both tailored kernels and their configurations matched byte for byte. Independent read-only ext4 checks passed, and `/var/lib/dpkg/status` matched the packaged manifests: 183 packages for stock and 182 each for Debian and Debian Fast. The rebuilt disks retained the 900-second serial device allowance and 600-second login timeout.
 - Published the self-contained Windows and Linux x64 applications. Inspected all three first-party managed assemblies in each actual bundle and found embedded portable PDBs. Each bundle contained 177 entries. The three first-party DLL payloads differed from Phase 7, so the Phase 8 package tests use the new executables. Other embedded payloads matched.
@@ -43,6 +45,12 @@ The Windows 25H2 build `26200.8037` and Ubuntu 24.04.5 under WSL2 ran the packag
 | `debian-fast` | `df4e4b55627e7e1ade51b04ea2d4c180ec4b053befd691bbdcb6fecca60ad54a` | `d4c18f6dd9b82519b2f8d0ccd16d350c847591aed4c0e0c9968c9647ca8d2ac1` |
 
 The Linux terminal transcript SHA-256 is `e423a4d5c5a8d5effb66979160dc6a6db50cfe42889ccca16c424e3dce162f70`. The test harness removed the temporary extracted packages and writable disks.
+
+## Real-time exact-archive tests
+
+Real-time guests ran one at a time across Windows and WSL2. Native Windows booted BusyBox from the candidate BIOS and disk with a dedicated TAP on the host-only link. The guest reported the configured MAC, authenticated an independent root Telnet session, and halted normally. The harness removed the extracted package and its writable copy. The serial transcript SHA-256 is `970a90dffc4018b2b0e874865be4c36259f13323b984b8ecae9a411d35c08080`.
+
+The first WSL2 `debian` trial authenticated over serial and Telnet and read back the saved MAC. The SSH peer matched the guest host key and then reported password authentication failure. The serial transcript SHA-256 is `22b3306c5717a94a5bae7ba11b60505a553502cd8df0627588a1c1a30ae7c079`. The captured journal showed service startup without an entry explaining the rejection. A read-only comparison of all three rebuilt Debian disks found the same `sshd` binary, root password access settings, main SSH configuration and checked PAM files as Phase 7. The comparison SHA-256 is `2ab8f31f3bd0a0de6a5cb895ed75ee2446f7f7edd2a5969d575a87378a652cd8`. The first run ended before the planned disk reopen, and the host-only namespace was removed.
 
 ## Owner-dependent platforms
 
