@@ -17,3 +17,28 @@ SD-x86's original host, CPU, motherboard and BIOS source is MIT licensed. Each b
 3. Read back the contents and verify that recipients can obtain the matching material for every covered component, including the GRUB boot code in the disks. Record the source delivery method alongside the archive hashes.
 
 The Phase 8 candidate stages the per-package source mapping, build inputs and applicable notices in `artifacts/release/sd-x86-corresponding-source.tar`. `SOURCE-SHA256SUMS` identifies the matching source archive. The proposed delivery places it alongside the seven binary archives under the same access conditions. TAP-Windows6 is installed separately and the host archives include SD-x86's TAP integration tooling. The owner reviews the exact source and notice set and approves release. [Phase 8 source verification](Phase8Qualification.md#corresponding-source-and-notices)
+
+## Read back the candidate source
+
+In a fresh directory holding only the candidate archives and their manifests on Linux, verify the outer source checksum and the checksums inside the extracted source. `binary-provenance/BINARY-SHA256SUMS` binds the source set to the seven binary archives. `debian-binary-sources.tsv` maps the package names in those archives to the matching `.dsc` and source files under `debian-sources/`, including the GRUB code embedded in the disks.
+
+```sh
+sha256sum -c SOURCE-SHA256SUMS
+tar -xf sd-x86-corresponding-source.tar
+(cd sd-x86-source && sha256sum -c SHA256SUMS)
+sha256sum -c sd-x86-source/binary-provenance/BINARY-SHA256SUMS
+```
+
+The nested `sd-x86-production-source.tar.gz` contains the build scripts. Use its build guide to prepare the pinned Docker toolchain and match its image ID to the shipped provenance. With that toolchain already present, use `make -o container` to reuse it while rebuilding BIOS and BusyBox from the source archives supplied in `upstream/`.
+
+```sh
+tar -xf sd-x86-source/sd-x86-production-source.tar.gz
+mkdir -p sd-x86/.build/cache/busybox
+cp sd-x86-source/upstream/* sd-x86/.build/cache/busybox/
+(cd sd-x86 && SDX86_DOCKER_FETCH_NETWORK=none make -o container bios busybox)
+(cd sd-x86/artifacts/bios && sha256sum -c ../../../sd-x86-source/binary-provenance/bios/SHA256SUMS)
+(cd sd-x86/artifacts/busybox &&
+    grep -v '  provenance\.txt$' ../../../sd-x86-source/binary-provenance/busybox/SHA256SUMS | sha256sum -c -)
+```
+
+The shipped BusyBox provenance records the history of the BIOS boot correction in an appendix. The fresh build writes its own provenance, which can also reflect a different build-host kernel. Verify the delivered provenance through the source and binary archive checksums.
