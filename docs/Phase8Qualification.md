@@ -15,6 +15,8 @@ The replay set `DOCKER_BUILDKIT=0`, `SDX86_DOCKER_FETCH_NETWORK=host` and `JOBS=
 
 For the correction, the tracked GRUB disk builder used Debian GRUB 2.06-13+deb12u2 and the original verified guest partition. The rebuilt disk matched the tested nohz-only control byte for byte. Its SHA-256 is `ad2df0d91d6b5ee6d7be7728d58235ec790e3118860cc8c9e1eb23fe3db46145`. The guest kernel, initramfs and every byte after the 1 MiB partition offset matched the original candidate. The other six binary archives retained their original checksums. Build output is in `nohz-candidate-build.log`.
 
+A second rebuild used `tools/build-grub-reference-disk.py` with `--kernel`, `--initrd` and the corrected `--boot-config`, creating a fresh ext2 filesystem from the staged, manifest-verified kernel and initramfs. With e2fsprogs 1.47.0 and the pinned GRUB 2.06-13+deb12u2, both the partition and embedded GRUB reproduced the entire staged disk byte for byte. The rebuild log SHA-256 is `dd3ac6ab8f52d60ffc45289c7d4920e67043d2beb1fff0cdf9cea8bc46687a1b`.
+
 ### Debian disk reproducibility
 
 Checked the Phase 7 and staged Phase 8 disk hashes against their product manifests. Copied each ext4 partition from its 1 MiB offset with `dd bs=1M skip=1 conv=sparse` and examined it without mounting. `dumpe2fs -h` reported the same filesystem UUID and different creation times, write times and directory hash seeds. `debugfs` 1.47.0 extracted the trees with `rdump` for comparison in disposable WSL2 storage. The comparison covered path names, types, modes, owners, symlink targets and regular-file hashes. Filesystem allocation, inode timestamps, hard-link identity and extended attributes were outside the file comparison.
@@ -34,6 +36,12 @@ Native Windows extracted the corrected archive into temporary storage outside th
 The WSL2 Bash launcher passed deterministic BIOS login and guest halt with the NE2000 absent. The native terminal replay left the console open at guest halt and exited on Ctrl+]. The serial and terminal transcript SHA-256 values are `09f82d239882fc2cfd6dad75af8805756f64c79f86d0a5684d6a3db3c00701c0` and `c127d94cb6e3cd39e4d4a2b65a3de320f8c361997ea970e6a256fd9d53729660`.
 
 The corrected archive booted through BIOS on the packaged Windows and WSL2 Linux hosts in real time over isolated TAP links. Both matched the saved MAC, authenticated an independent Telnet login, and halted. The harness confirmed that the machines booted from their own media after the recipe files were moved aside. It removed both disposable packages and disks, and the Linux provisioner removed its host-only namespace. The Windows and WSL2 transcript SHA-256 values are `ce2397ea636918a57341bf0411e6c5dcccc3f5e90bac9aeb4299a386174dce02` and `bb45f6bfed30a9d7ae9605ca644e13e1b49ab621715baea28a85c43e72d5f71c`.
+
+### Standalone offline boot with an empty PATH
+
+On native Windows and Ubuntu WSL2, the packaged launcher created and inspected an offline BusyBox machine. The harness moved the executable and the machine into a separate temporary directory, then invoked `--config-help` and `--config` directly with an empty `PATH` and a minimal environment. The reference matched `machine.example.conf`. Both deterministic BIOS boots authenticated as root, confirmed that `/sys/class/net/eth0` was absent, halted, and exited zero on Ctrl+]. The saved configuration was unchanged and the harness removed both temporary directories.
+
+The first Windows test reached the root console. Its keystroke driver sent ASCII punctuation values as Windows virtual-key codes, so the shell received arrow sequences in its verification command. Using the Windows keyboard layout to map the virtual-key codes resolved the test input error. The passing Windows and WSL2 console SHA-256 values are `0a6c69ee227396762a4f407ce731838322e60f5ca76fd34f5e8d04e4a5204e1c` and `b8c4441a74b5aaeab8a81e55b65a0c95c50674bbc592b70fa24ec3083d4b3451`. The ordinary clean Windows and bare-metal Linux replays remain separate platform checks.
 
 ## Candidate binary checksums
 
