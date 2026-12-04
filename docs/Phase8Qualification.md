@@ -50,6 +50,10 @@ The first native Windows terminal trial reached the BusyBox login prompt. The au
 
 A direct Windows `--config` retry reproduced the stalled deterministic login with the same console snapshot. A Ctrl+] event ended that exact executable with status 0 at the login prompt. The direct replay in the default real-time mode also stalled at login, with snapshot SHA-256 `39b02a3c3fc55dfd30723086b6d8f9d159ac7e9c2d057d24903ff11facd34f6a`. A separate Windows `Console.ReadKey` probe received each expected character from the synthetic input tool. Its log SHA-256 is `67f6cd38087fde42fc22bccfa79c3c43c85e75210119c7984b936b6e7cc7ba97`. The Windows Phase 7 and candidate bundles agree on the method signatures, IL bodies and exception regions for all 929 first-party methods. The method comparison SHA-256 is `7c3001896c3afc3eb7b486309e2d1b2b3d00c53e778c3dee886de87e0ddc0ca4`. The interactive Windows procedure from login through guest halt to host exit remains a separate check.
 
+A disposable diagnostic build traced `root` plus carriage return from the Windows console into the virtual UART receive FIFO. The guest did not read those bytes during that trial. With redirected input on the same diagnostic build, the guest read all five bytes and printed `Password:`. The console and redirected UART trace SHA-256 values are `caed94df743bb209b60350d8a2d597a935a36b9e48be70052e07c95fbe0b3e32` and `c771871f4fc92b32ab0b75729743ee4f0d8854370334819e10b63f7580280256`. This diagnostic build is separate from the candidate executables.
+
+The follow-up interrupt trace recorded the guest acknowledging IRQ4, reading the receive FIFO and emitting `Password:` with redirected input. Its console trial stopped at an earlier boot stage and reached the diagnostic deadline before a login prompt appeared. This left the failing interrupt sequence unobserved. The redirected IRQ4 trace SHA-256 is `26046bf14e7c171d41fe7778096d3bfa0a53d64388489e9314d7d5808099d70c`. The console snapshot SHA-256 is `45d8d0a776ee6db10e89cdb2a62ad3d144850aa0f4c06373ce2901bfb7e45820`.
+
 Run `python tests/check-machine-launch.py --archives artifacts/release --logs .build/phase8/replay --recipe debian` from the checkout to repeat a deterministic case. Use a fresh log directory for each run. Select `--recipe busybox --direct-linux --disconnected` for the direct-boot case and add `--terminal-exit` on Linux to check the host console. The Python dependency belongs to the harness. The packaged executable and its boot files run from temporary storage outside the checkout with no `dotnet` on the qualification `PATH`.
 
 ## Real-time exact-archive tests
@@ -70,6 +74,8 @@ The traced Windows `debian-fast` retry ran SSH first and reproduced the EOF. The
 
 The exact Windows `debian-fast` archive passed serial, Telnet and SSH password authentication with deterministic time and the same TAP. The client matched the host key and checked root identity. The same test verified writable disk locking, normal halt and migration without changing any disk bytes. The first boot transcript SHA-256 is `5cacfbafac3bd1d8cbbac8164bb7a44b75dbd4c42a0c23dea66af5dc3276b4bf`. The SSH trace SHA-256 is `674274d1bddc55d3d3f846f4ab1ee993330f8ad2c68269cb68cc0b799a971df7`.
 
+The Windows launcher reopened that migrated `debian-fast` machine with its ext4 marker, MAC and SSH host key intact, then halted. The harness removed the disposable package. The reopen transcript SHA-256 is `a30d6bf26104b20480326ea6e422642c7d7e2bee89e73889e5bc8acd9c8c0e12`.
+
 Native Windows `debian-stock` passed serial and Telnet authentication and SSH password authentication with independent host-key verification. It reported the 15-minute serial-device allowance during boot. With the guest running, a second cooperating process was denied writable access to the same disk. The guest wrote a marker, shut down normally, and the launcher migrated the machine without changing any disk bytes. The first serial transcript SHA-256 is `aaed7cceac7c2895937f7960415370218692ecc86f068da3a30dd21b5ec056c5`. The SSH host key SHA-256 is `6715245f0e7ceec6a1ceb87fd065dc1d009eff4f5704a179f7a3b9053d9746c2`.
 
 The Windows launcher reopened the migrated `debian-stock` machine in deterministic mode with the pristine recipe media still set aside. The guest read the ext4 marker and reported the same MAC and SSH host key, then halted. The harness verified that the pristine inputs were unchanged and removed its temporary files. The reopen transcript SHA-256 is `9904d18d9a51b0c162c9c831f6b70f7c428e6fdb287e5592fea2fd66592a513d`.
@@ -83,6 +89,8 @@ Ubuntu WSL2 booted `debian-fast` in real time with Linux TAP and NAT provisioned
 The owner will provision and run the clean Windows and bare-metal Linux replays manually. [Clean-host instructions](Phase8OwnerReplay.md) use the candidate archives on an ordinary user account. Windows tests on this workstation are native, and Linux tests use WSL2. Those are separate from the two clean-host checks.
 
 The Windows default route remained on the active `Ethernet` adapter. The spare wired adapter was disconnected, and the existing dedicated TAP at `192.0.2.1/30` had forwarding and DHCP disabled and no bridge membership. Physical bridging was left untested. The native WinNAT query was denied in the ordinary session. An earlier elevated preflight identified a WSL2 ICS network that the provisioner treats as a conflict. Native WinNAT remains outside this candidate's test results. [Earlier Windows preflight and qualification](Networking.md#qualification-record)
+
+The final check found no running qualification guests and no remaining WSL2 test namespaces or Windows test-machine directories. It confirmed the dedicated Windows TAP address and the default Ethernet route.
 
 ## Frozen source review
 

@@ -21,6 +21,8 @@ tar -xf ..\sd-x86-busybox.tar.gz -C artifacts/busybox
 
 At the login prompt, use `root` / `turtel`. Run `id` to confirm the shell and `test ! -e /sys/class/net/eth0 && echo OFFLINE` to confirm the machine has no guest Ethernet interface. Run `halt`. After `System halted`, press **Ctrl+]** and record `$LASTEXITCODE`.
 
+The automated native Windows console trial reached the login prompt and failed to advance it with synthetic keyboard input. Your replay uses a regular interactive console and keyboard. If login stalls, record the last visible prompt, whether your username echoed and whether Ctrl+] exited the executable. [Phase 8 console evidence](Phase8Qualification.md#deterministic-exact-archive-tests)
+
 ## Bare-metal Linux x64
 
 Use a supported glibc-based distribution. Record `uname -smr`, `/etc/os-release`, the physical host context and the result of `systemd-detect-virt` if available. Use a regular user account.

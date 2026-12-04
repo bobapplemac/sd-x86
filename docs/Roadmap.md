@@ -142,8 +142,9 @@ Gate: verified documentation for actual commands and current scope.
 - [ ] Native Windows without WSL, Docker or TAP for offline operation. [Owner replay](Phase8OwnerReplay.md)
 - [ ] Native bare-metal Linux outside WSL2. [Owner replay](Phase8OwnerReplay.md)
 - [x] Run all four recipes with the exact packaged single-file hosts in deterministic and real-time modes. Exercise both boot methods, all Ethernet hardware states and authenticated serial and Telnet. [Package replay evidence](Phase8Qualification.md)
-- [ ] Finish supported host networking, applicable SSH, shutdown and persistence checks on the exact packages. Record the untested combinations.
-- [ ] Final readability and correctness review; document untested combinations and residual uncertainties.
+- [x] Verify attached TAP on Windows and WSL2, isolated Linux NAT, SSH in the passing combinations, disk locking, migration, persistence and guest halt. [Package replay evidence](Phase8Qualification.md#real-time-exact-archive-tests)
+- [ ] Verify the full Windows interactive console sequence and close the real-time Windows `debian-fast` SSH gap. [Observed limitations](Phase8Qualification.md)
+- [x] Review frozen source against the accepted audit and record the remaining platform gaps and uncertainties. [Source review](Phase8Qualification.md#frozen-source-review)
 Gate: owner accepts exact revision/artifacts.
 
 ## Phase 9 — v1.0
