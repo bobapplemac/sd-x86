@@ -2,7 +2,7 @@
 
 Copy the three archives for your host and `SHA256SUMS` from `artifacts/release`. Compare the manifest with the [recorded candidate hashes](Phase8Qualification.md#candidate-binary-checksums). Start in a directory you own outside any source checkout. The launcher creates an offline BusyBox machine in real-time mode by default.
 
-Run this replay before installing the .NET SDK. To build separately from a Git clone, follow the [source build prerequisites](Build.md#set-up-the-host-sdk).
+If the host has no SDK, run the archive replay before installing one. If you already installed the SDK on Linux, record it and use the standalone command below with an empty `PATH`. To build from a Git clone, follow the [source build prerequisites](Build.md#set-up-the-host-sdk).
 
 ## Windows x64 without WSL, Docker or TAP
 
@@ -60,7 +60,7 @@ tar -xf ../sd-x86-busybox.tar.gz -C artifacts/busybox
 ./sd-x86 --config-help
 ./sd-x86.sh create p8clean --recipe busybox
 ./sd-x86.sh inspect p8clean
-./sd-x86 --config machines/p8clean/machine.conf
+env -u DOTNET_ROOT -u DOTNET_ROOT_X64 PATH= ./sd-x86 --config machines/p8clean/machine.conf
 ```
 
 Run the same login, offline check and halt commands as on Windows. Press **Ctrl+]** after `System halted` and record the host exit status with `echo $?`. Record the archive hashes, console outcome and any unexpected error. Retain the disposable machine for a second test or remove its directory after closing the host. Run one real-time guest at a time on the physical host.
