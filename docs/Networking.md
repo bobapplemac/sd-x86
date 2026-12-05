@@ -126,6 +126,30 @@ DHCP runs asynchronously. Recheck the address and routes after the lease arrives
 - If SSH flags a changed host identity, compare the guest's Ed25519 public key over serial. A fresh disk generates its own key. Preserve a previously used disk's key and verify it before updating client trust.
 - If setup or teardown reports ownership drift, stop the guest and inspect the exact interface, namespace, bridge or NAT object it names. Repair that dedicated resource before retrying. The Bash tool records state under `/run/sdx86-network`, and the PowerShell tool uses `HKLM:\SOFTWARE\SD-x86\Networks`.
 
+### A bridged Linux guest cannot reach DHCP through a Docker host
+
+If both bridge ports are forwarding and the DHCP Discover appears on the TAP and bridge but never on the wired port, check `cat /proc/sys/net/bridge/bridge-nf-call-iptables` and `sudo iptables -nvL FORWARD`. With global bridge filtering enabled and a `DROP` policy, Docker's `DOCKER-USER` chain can accept traffic specifically between the guest TAP and wired bridge port. [Linux bridge netfilter](https://docs.kernel.org/networking/bridge.html#netfilter) · [Docker's iptables rules](https://docs.docker.com/engine/network/firewall-iptables/)
+
+Once these rules have been verified on the host, a systemd service can restore them after Docker starts. This example applies to a host-managed bridge with TAP `sxtest2` and wired port `enp129s0`. Substitute your own port names. Save it as `/etc/systemd/system/sdx86-bridge-firewall.service` on the Linux host. [systemd unit dependencies](https://manpages.debian.org/bookworm/systemd/systemd.unit.5.en.html)
+
+```ini
+[Unit]
+Description=Allow IPv4 forwarding between the SD-x86 TAP and wired bridge port
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -ec 'iptables -w 5 -C DOCKER-USER -m physdev --physdev-is-bridged --physdev-in sxtest2 --physdev-out enp129s0 -j ACCEPT || iptables -w 5 -I DOCKER-USER 1 -m physdev --physdev-is-bridged --physdev-in sxtest2 --physdev-out enp129s0 -j ACCEPT'
+ExecStart=/bin/sh -ec 'iptables -w 5 -C DOCKER-USER -m physdev --physdev-is-bridged --physdev-in enp129s0 --physdev-out sxtest2 -j ACCEPT || iptables -w 5 -I DOCKER-USER 1 -m physdev --physdev-is-bridged --physdev-in enp129s0 --physdev-out sxtest2 -j ACCEPT'
+
+[Install]
+WantedBy=docker.service
+```
+
+Run `sudo systemctl daemon-reload`, then `sudo systemctl enable --now sdx86-bridge-firewall.service`. On the next host reboot, verify the service is active and the two rules are present with `sudo iptables -nvL DOCKER-USER`. The host bridge and TAP still need their normal startup configuration, and the guest needs its own DHCP settings.
+
 ## Qualification record
 
 The Phase 5 checks use the accepted BIOS and guest artifacts from `e3bfaec`, with staged native single-file executables built from the Phase 5 host and machine source at `b5f68be`. The Linux executable SHA-256 is `893e755d70a710c3d9b20f264dd8742a77d453eb5c7ec6c4bdcc58b6f6ba87af`. The Windows executable SHA-256 is `006e96e4a294cd614b360585600e1b3efed30a610ed9a012476579a2ed945e48`. Raw qualification logs and identity files are under `.build/phase5-host/`. The harnesses remove their temporary writable disks.
