@@ -20,7 +20,13 @@ HOST_PROJECT = "src/SDx86.Host/SDx86.Host.csproj"
 
 
 def run_dotnet(dotnet, *args):
-    subprocess.run([dotnet, *args], cwd=ROOT, check=True)
+    try:
+        subprocess.run([dotnet, *args], cwd=ROOT, check=True)
+    except FileNotFoundError:
+        raise SystemExit(
+            f"Cannot find the .NET executable {dotnet!r}. Install the SDK pinned in global.json. "
+            "Put dotnet on PATH or pass DOTNET=/path/to/dotnet to make. See docs/Build.md."
+        ) from None
 
 
 def native_rid():

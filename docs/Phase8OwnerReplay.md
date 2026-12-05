@@ -2,6 +2,8 @@
 
 Copy the three archives for your host and `SHA256SUMS` from `artifacts/release`. Compare the manifest with the [recorded candidate hashes](Phase8Qualification.md#candidate-binary-checksums). Start in a directory you own outside any source checkout. The launcher creates an offline BusyBox machine in real-time mode by default.
 
+Run this replay before installing the .NET SDK. To build separately from a Git clone, follow the [source build prerequisites](Build.md#set-up-the-host-sdk).
+
 ## Windows x64 without WSL, Docker or TAP
 
 Use an ordinary, unelevated PowerShell session. Record the Windows version and whether `Get-Command dotnet,docker` returns either program. Record the Windows optional-feature state or the system setup that establishes WSL is absent, and confirm the machine has no TAP driver installed.
