@@ -112,10 +112,12 @@ LinkLocalAddressing=no
 UseDNS=no
 EOF
 systemctl start systemd-networkd
-networkctl status eth0
+systemctl is-active systemd-networkd
+ip -4 addr show dev eth0
+ip -4 route show dev eth0
 ```
 
-Review the lease and routes before testing network services. This setting is in `/run` and disappears on cold restart. Default NAT setup has no DHCP server. [Debian systemd network configuration](https://manpages.debian.org/bookworm/systemd/systemd.network.5.en.html)
+DHCP runs asynchronously. Recheck the address and routes after the lease arrives. The shipped minimal Debian guests have no system D-Bus daemon, so `networkctl` can report a missing system bus. Use `ip` to read the assigned address and `journalctl -b -u systemd-networkd --no-pager -n 20` to check DHCP progress. This setting is in `/run` and disappears on cold restart. Default NAT setup has no DHCP server. [Debian systemd network configuration](https://manpages.debian.org/bookworm/systemd/systemd.network.5.en.html)
 
 ## Troubleshooting
 
