@@ -1,10 +1,10 @@
 # Build and package SD-x86
 
-Run the commands from the repository root with GNU Make, Python 3.9 or newer and the .NET SDK pinned in [global.json](../global.json). The host targets work on Windows and Linux. On Windows, use `mingw32-make` if GNU Make is installed under that name. Choose local tools with `PYTHON`, `DOTNET` or `DOCKER` on the Make command line. The guest targets need a Linux x64 Docker engine, space for the kernel working tree and guest disks, and access to the official image and source archives for the first build.
+Run the commands from the repository root with GNU Make, Python 3.9 or newer and a stable .NET 10 SDK. The host targets work on Windows and Linux. On Windows, use `mingw32-make` if GNU Make is installed under that name. Choose local tools with `PYTHON`, `DOTNET` or `DOCKER` on the Make command line. The guest targets need a Linux x64 Docker engine, space for the kernel working tree and guest disks, and access to the official image and source archives for the first build.
 
 ## Set up the host SDK
 
-From the repository root, run `dotnet --version` before `make build`. It must report the exact SDK version in `global.json`. Use `dotnet --list-sdks` to see which SDK versions an installation provides. On Linux, the following commands install the pinned SDK for the current user and pass its executable directly to Make. Install any system libraries required by your distribution first. [Microsoft's Linux SDK installation guide](https://learn.microsoft.com/en-us/dotnet/core/install/linux-scripted-manual)
+From the repository root, run `dotnet --version` to see the SDK selected for `make build`. [global.json](../global.json) selects the newest installed stable SDK in the .NET 10.0 line. Use `dotnet --list-sdks` to see the available versions. The commands below install the latest stable .NET 10 SDK for the current user on Linux if needed. Install any system libraries required by your distribution first. [Microsoft's Linux SDK installation guide](https://learn.microsoft.com/en-us/dotnet/core/install/linux-scripted-manual)
 
 ```sh
 (
@@ -12,11 +12,13 @@ From the repository root, run `dotnet --version` before `make build`. It must re
     installer=$(mktemp)
     trap 'rm -f -- "$installer"' EXIT
     curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$installer"
-    bash "$installer" --jsonfile global.json --install-dir "$HOME/.dotnet" --no-path
+    bash "$installer" --channel 10.0 --quality GA --install-dir "$HOME/.dotnet" --no-path
 )
 "$HOME/.dotnet/dotnet" --version
 make build DOTNET="$HOME/.dotnet/dotnet"
 ```
+
+Use the recorded toolchain when reproducing a qualified release. For example, Phase 8 used SDK `10.0.401` and bundled runtime `10.0.12`. Install the recorded SDK into a separate directory and pass that directory's executable with `DOTNET`. Run that executable with `--version` from the checkout before building. [Phase 8 build evidence](Phase8Qualification.md#clean-builds-and-host-bundles)
 
 For the clean-host offline replay, copy the staged archives and launch the packaged executable. A fresh clone is for source builds. [Phase 8 clean-host replay](Phase8OwnerReplay.md)
 

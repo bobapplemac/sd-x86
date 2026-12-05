@@ -24,9 +24,11 @@ def run_dotnet(dotnet, *args):
         subprocess.run([dotnet, *args], cwd=ROOT, check=True)
     except FileNotFoundError:
         raise SystemExit(
-            f"Cannot find the .NET executable {dotnet!r}. Install the SDK pinned in global.json. "
+            f"Cannot find the .NET executable {dotnet!r}. Install a stable .NET 10 SDK. "
             "Put dotnet on PATH or pass DOTNET=/path/to/dotnet to make. See docs/Build.md."
         ) from None
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(error.returncode) from None
 
 
 def native_rid():
