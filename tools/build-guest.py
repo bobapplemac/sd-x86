@@ -28,12 +28,9 @@ def run_container(docker, task, output, cache):
         command += ["--network", "none"]
     elif fetch_network:
         command += ["--network", fetch_network]
-    if debian_image:
-        # The isolated chroot uses a private /proc mount while assembling Debian.
-        command += ["--cap-add", "SYS_ADMIN"]
-        if os.environ.get("SDX86_DOCKER_MOUNT_PROFILE"):
-            command += ["--security-opt", os.environ["SDX86_DOCKER_MOUNT_PROFILE"]]
-    elif task in ("bios", "busybox", "debian-kernel", "debian-fast-kernel"):
+    if debian_image and (profile := os.environ.get("SDX86_DOCKER_MOUNT_PROFILE")):
+        command += ["--security-opt", profile]
+    if task in ("bios", "busybox", "debian-kernel", "debian-fast-kernel"):
         command += ["--cap-drop", "ALL"]
         if hasattr(os, "getuid"):
             command += ["--user", f"{os.getuid()}:{os.getgid()}"]
@@ -85,4 +82,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(error.returncode) from None

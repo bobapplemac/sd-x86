@@ -70,13 +70,7 @@ umask 022
 mkdir -- "$6"
 output=$(realpath -e -- "$6")
 target=$(mktemp -d /tmp/sdx86-bookworm.XXXXXX)
-cleanup() {
-    if mountpoint -q "$target/proc"; then
-        umount -- "$target/proc" || return
-    fi
-    rm -rf -- "$target"
-}
-trap cleanup EXIT
+trap 'rm -rf --one-file-system -- "$target"' EXIT
 
 export DEBOOTSTRAP_DIR="$bootstrap/usr/share/debootstrap"
 export DEBIAN_FRONTEND=noninteractive
@@ -131,7 +125,7 @@ if [[ -n $recipe ]]; then
     python3 "$(dirname -- "$builder")/debian_timeouts.py" "$target" "$recipe"
 fi
 
-mount -t proc proc "$target/proc"
+# The stock initramfs uses the module list above. Its build needs no live /proc.
 if [[ $kernel_variant == tailored ]]; then
     install -m 0644 "$kernel/bzImage" "$target/boot/vmlinuz-$version"
     install -m 0644 "$kernel/linux.config" "$target/boot/config-$version"
@@ -151,7 +145,6 @@ else
 fi
 chroot "$target" dpkg-query -W > "$output/installed-packages.txt"
 chroot "$target" apt-get clean
-umount -- "$target/proc"
 
 partition="$output/bookworm.ext4"
 truncate -s 1536M "$partition"
