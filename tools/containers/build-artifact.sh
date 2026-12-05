@@ -108,3 +108,8 @@ case $1 in
 esac
 
 dpkg-query -W >> /out/provenance.txt
+
+# Root-run assembly hands the files back to the owner of the staging directory.
+if [[ $(id -u) == 0 && $(stat -c '%u:%g' /out) != "0:$(id -g)" ]]; then
+    chown --no-dereference --reference=/out /out/*
+fi
